@@ -278,6 +278,13 @@ ApplicationWindow {
         id: serverDialog
     }
 
+    WelcomeDialog {
+        id: welcome
+        onScanRequested: scanDialog.open()
+        // Only before any server was ever picked.
+        Component.onCompleted: if (!done && !Tv.hadServer) open()
+    }
+
     Dialog {
         id: addDialog
         title: qsTr("Add server")

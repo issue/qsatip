@@ -37,6 +37,8 @@ class TvController : public QObject
     Q_PROPERTY(int transport READ transport WRITE setTransport NOTIFY transportChanged)
     // Manual server addresses, as entered.
     Q_PROPERTY(QStringList manualServers READ manualServers NOTIFY manualServersChanged)
+    // A server was picked in an earlier run.
+    Q_PROPERTY(bool hadServer READ hadServer CONSTANT)
     Q_PROPERTY(MpvItem *player READ player WRITE setPlayer NOTIFY playerChanged)
     Q_PROPERTY(int currentServer READ currentServer NOTIFY currentServerChanged)
     Q_PROPERTY(int currentChannel READ currentChannel NOTIFY currentChannelChanged)
@@ -110,6 +112,7 @@ public:
     // list of PIDs with rates since the last call. Call about once a second.
     Q_INVOKABLE QVariantMap streamInfo();
 
+    bool hadServer() const { return m_hadServer; }
     int transport() const { return m_transport; }
     void setTransport(int transport);
     QStringList manualServers() const;
@@ -175,6 +178,7 @@ private:
     EpgUpdater *m_updater;
     LogoProvider *m_logos;
     int m_transport = RtpUdp;
+    bool m_hadServer = false;
     QTimer m_guideChangedTimer;
     std::unique_ptr<satip::si::Decoder> m_epgDecoder;
     QTimer m_epgTimer;
