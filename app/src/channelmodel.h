@@ -17,10 +17,12 @@ class ChannelModel : public QAbstractListModel
     QML_UNCREATABLE("Owned by TvController")
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
     Q_PROPERTY(int view READ view WRITE setView NOTIFY viewChanged)
+    Q_PROPERTY(bool hdOnly READ hdOnly WRITE setHdOnly NOTIFY filterChanged)
+    Q_PROPERTY(int access READ access WRITE setAccess NOTIFY filterChanged)
     Q_PROPERTY(QStringList viewNames READ viewNames NOTIFY viewNamesChanged)
     Q_PROPERTY(QStringList favouriteNames READ favouriteNames NOTIFY viewNamesChanged)
     Q_PROPERTY(bool editing READ editing WRITE setEditing NOTIFY editingChanged)
-    Q_PROPERTY(bool canReorder READ canReorder NOTIFY viewChanged)
+    Q_PROPERTY(bool canReorder READ canReorder NOTIFY reorderChanged)
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
     Q_PROPERTY(int totalCount READ totalCount NOTIFY countChanged)
     Q_PROPERTY(QString source READ source NOTIFY countChanged)
@@ -45,6 +47,8 @@ public:
     };
     // Views before the favourites lists.
     enum View { AllView, TvView, RadioView, FirstFavouriteView };
+    enum Access { AnyAccess, FreeOnly, ScrambledOnly };
+    Q_ENUM(Access)
 
     explicit ChannelModel(ChannelStore *store, QObject *parent = nullptr);
 
@@ -73,6 +77,10 @@ public:
 
     QString filter() const { return m_filter; }
     void setFilter(const QString &filter);
+    bool hdOnly() const { return m_hdOnly; }
+    void setHdOnly(bool on);
+    int access() const { return m_access; }
+    void setAccess(int access);
     int view() const { return m_view; }
     void setView(int view);
     QStringList viewNames() const;
@@ -100,6 +108,7 @@ public:
 signals:
     void filterChanged();
     void viewChanged();
+    void reorderChanged();
     void viewNamesChanged();
     void editingChanged();
     void countChanged();
@@ -119,5 +128,7 @@ private:
     QList<int> m_numbers;
     QString m_filter;
     int m_view = AllView;
+    bool m_hdOnly = false;
+    int m_access = AnyAccess;
     bool m_editing = false;
 };

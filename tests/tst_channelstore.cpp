@@ -174,6 +174,33 @@ private slots:
         QVERIFY(model.canReorder());
     }
 
+    void modelFilters()
+    {
+        ChannelStore store;
+        auto hd = service(1, "ZDF HD");
+        hd.hd = true;
+        auto pay = service(2, "RTL HD");
+        pay.hd = true;
+        pay.scrambled = true;
+        store.mergeScan(scan({hd, pay, service(3, "3sat")}));
+        ChannelModel model(&store);
+        model.reset();
+        model.setEditing(true);
+        QVERIFY(model.canReorder());
+        model.setHdOnly(true);
+        QCOMPARE(rowNames(model), (QStringList{"ZDF HD", "RTL HD"}));
+        QVERIFY(!model.canReorder());
+        model.setAccess(ChannelModel::FreeOnly);
+        QCOMPARE(rowNames(model), QStringList{"ZDF HD"});
+        model.setHdOnly(false);
+        QCOMPARE(rowNames(model), (QStringList{"ZDF HD", "3sat"}));
+        model.setAccess(ChannelModel::ScrambledOnly);
+        QCOMPARE(rowNames(model), QStringList{"RTL HD"});
+        // Zapping follows the filtered view.
+        model.setAccess(ChannelModel::FreeOnly);
+        QCOMPARE(model.neighbour(0, 1), 2);
+    }
+
     void modelMoveAndFavourites()
     {
         ChannelStore store;

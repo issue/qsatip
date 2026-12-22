@@ -111,12 +111,50 @@ Pane {
             }
         }
 
-        ComboBox {
-            id: viewBox
+        RowLayout {
             Layout.fillWidth: true
-            model: sidebar.channels.viewNames
-            currentIndex: sidebar.channels.view
-            onActivated: (index) => sidebar.channels.view = index
+            ComboBox {
+                id: viewBox
+                Layout.fillWidth: true
+                model: sidebar.channels.viewNames
+                currentIndex: sidebar.channels.view
+                onActivated: (index) => sidebar.channels.view = index
+            }
+            ToolButton {
+                id: filterButton
+                readonly property bool active: sidebar.channels.hdOnly || sidebar.channels.access !== ChannelModel.AnyAccess
+                text: active ? qsTr("Filter •") : qsTr("Filter")
+                onClicked: filterMenu.open()
+                Menu {
+                    id: filterMenu
+                    y: filterButton.height
+                    MenuItem {
+                        text: qsTr("HD only")
+                        checkable: true
+                        checked: sidebar.channels.hdOnly
+                        onTriggered: sidebar.channels.hdOnly = checked
+                    }
+                    MenuSeparator {}
+                    MenuItem {
+                        text: qsTr("Free and encrypted")
+                        checkable: true
+                        checked: sidebar.channels.access === ChannelModel.AnyAccess
+                        onTriggered: sidebar.channels.access = ChannelModel.AnyAccess
+                    }
+                    MenuItem {
+                        text: qsTr("Free only")
+                        checkable: true
+                        checked: sidebar.channels.access === ChannelModel.FreeOnly
+                        onTriggered: sidebar.channels.access = ChannelModel.FreeOnly
+                    }
+                    MenuItem {
+                        text: qsTr("Encrypted only")
+                        checkable: true
+                        checked: sidebar.channels.access === ChannelModel.ScrambledOnly
+                        onTriggered: sidebar.channels.access = ChannelModel.ScrambledOnly
+                    }
+                }
+            }
         }
 
         TextField {

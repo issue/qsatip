@@ -25,6 +25,23 @@ ApplicationWindow {
         property alias volume: player.volume
         property alias muted: player.muted
     }
+    Settings {
+        id: channelSettings
+        category: "channels"
+        property bool hdOnly: false
+        property int access: 0
+        Component.onCompleted: {
+            Tv.channels.hdOnly = hdOnly
+            Tv.channels.access = access
+        }
+    }
+    Connections {
+        target: Tv.channels
+        function onFilterChanged() {
+            channelSettings.hdOnly = Tv.channels.hdOnly
+            channelSettings.access = Tv.channels.access
+        }
+    }
 
     Shortcut { sequences: ["F", "F11"]; enabled: !window.typing; onActivated: window.toggleFullScreen() }
     Shortcut { sequence: "G"; enabled: !window.typing; onActivated: guideGrid.visible ? guideGrid.close() : guideGrid.open() }

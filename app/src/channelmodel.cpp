@@ -143,6 +143,10 @@ QList<int> ChannelModel::viewChannels(bool applyFilter) const
             return false;
         if (m_view == RadioView && c.kind != Channel::Kind::Radio)
             return false;
+        if (m_hdOnly && !c.hd)
+            return false;
+        if ((m_access == FreeOnly && c.scrambled) || (m_access == ScrambledOnly && !c.scrambled))
+            return false;
         return !applyFilter || m_filter.isEmpty() || c.name.contains(m_filter, Qt::CaseInsensitive);
     };
     if (m_view >= FirstFavouriteView) {
@@ -163,8 +167,27 @@ QList<int> ChannelModel::viewChannels(bool applyFilter) const
     return list;
 }
 
+void ChannelModel::setHdOnly(bool on)
+{
+    if (m_hdOnly == on)
+        return;
+    m_hdOnly = on;
+    rebuild();
+    emit filterChanged();
+}
+
+void ChannelModel::setAccess(int access)
+{
+    if (m_access == access)
+        return;
+    m_access = access;
+    rebuild();
+    emit filterChanged();
+}
+
 void ChannelModel::rebuild()
 {
+    emit reorderChanged();
     updateNumbers();
     beginResetModel();
     m_rows = viewChannels(true);
@@ -260,7 +283,7 @@ void ChannelModel::setEditing(bool editing)
 
 bool ChannelModel::canReorder() const
 {
-    return m_editing && m_filter.isEmpty() && (m_view == AllView || m_view >= FirstFavouriteView);
+    return m_editing && m_filter.isEmpty() && !m_hdOnly && m_access == AnyAccess && (m_view == AllView || m_view >= FirstFavouriteView);
 }
 
 FavouriteList *ChannelModel::favouriteList(int view)
