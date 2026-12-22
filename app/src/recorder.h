@@ -22,6 +22,7 @@ class StreamLease;
 struct RecordingSource
 {
     satip::Stream::Options options;
+    QList<satip::Stream::Options> fallbacks; // other servers to try
     satip::TuneRequest tune;
     QString channelName;
 };

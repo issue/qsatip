@@ -167,6 +167,43 @@ Dialog {
                     onClicked: dialog.serverDetailsRequested(index)
                 }
             }
+            Section { text: qsTr("Several servers") }
+            Switch {
+                text: qsTr("When a server has no free tuner, use another one")
+                checked: Tv.useOtherServers
+                onToggled: Tv.useOtherServers = checked
+            }
+            Note {
+                text: qsTr("Only servers whose tuners can receive the channel's system are tried. For satellite, "
+                           + "the inputs (src) of the servers must lead to the same satellites.")
+            }
+            GridLayout {
+                id: pinGrid
+                visible: Tv.currentServer >= 0
+                columns: 2
+                Layout.fillWidth: true
+                readonly property var pin: { Tv.currentServer; Tv.useOtherServers; return Tv.serverPin(Tv.currentServer) }
+                readonly property int frontends: { Tv.currentServer; return Tv.serverFrontends(Tv.currentServer) }
+                Label { text: qsTr("Tuner of this server") }
+                ComboBox {
+                    Layout.fillWidth: true
+                    model: {
+                        let list = [qsTr("Any free one")]
+                        for (let i = 1; i <= pinGrid.frontends; ++i)
+                            list.push(qsTr("Always tuner %1").arg(i))
+                        return list
+                    }
+                    currentIndex: pinGrid.pin.frontend || 0
+                    onActivated: (index) => Tv.setServerPin(Tv.currentServer, index, pinGrid.pin.only)
+                }
+                CheckBox {
+                    Layout.columnSpan: 2
+                    text: qsTr("Keep this server's channels on this server")
+                    checked: pinGrid.pin.only || false
+                    enabled: Tv.useOtherServers
+                    onToggled: Tv.setServerPin(Tv.currentServer, pinGrid.pin.frontend || 0, checked)
+                }
+            }
             Section { text: qsTr("Added by hand"); visible: Tv.manualServers.length > 0 }
             Repeater {
                 model: Tv.manualServers

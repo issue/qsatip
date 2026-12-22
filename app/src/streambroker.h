@@ -3,6 +3,7 @@
 
 #include <satip/stream.h>
 
+#include <QHash>
 #include <QList>
 #include <QObject>
 #include <QPointer>
@@ -57,10 +58,20 @@ public:
     // its session, the session is retuned instead of set up again.
     StreamLease *acquire(const satip::Stream::Options &options, const satip::TuneRequest &tune, const QString &label,
                          StreamLease *replace = nullptr);
+    // The same with servers to try in turn: the next one is used when a
+    // server has no free tuner or cannot be reached. A running session on
+    // any of them is shared.
+    StreamLease *acquire(const QList<satip::Stream::Options> &candidates, const satip::TuneRequest &tune,
+                         const QString &label, StreamLease *replace = nullptr);
     void release(StreamLease *lease);
+
+    // Always ask this server for this frontend (fe=); nullopt for any.
+    void setPinnedFrontend(const QString &host, std::optional<int> frontend);
+    std::optional<int> pinnedFrontend(const QString &host) const { return m_pins.value(host); }
 
     // Labels of the leases holding sessions on a host, for conflict messages.
     QStringList holders(const QString &host, const StreamLease *except = nullptr) const;
+    QStringList holders(const QStringList &hosts, const StreamLease *except = nullptr) const;
     Q_INVOKABLE int sessionCount() const { return int(m_sessions.size()); }
 
     static QString transponderKey(const satip::Stream::Options &options, const satip::TuneRequest &tune);
@@ -72,6 +83,7 @@ private:
         satip::Stream::Options options;
         satip::TuneRequest tune; // without PIDs
         QString key;
+        QList<satip::Stream::Options> candidates; // after options, in order
         QList<QPointer<StreamLease>> leases;
         satip::TuneRequest requested; // what the leases need, with PIDs
         QString sent;                 // the query the server last got
@@ -80,6 +92,9 @@ private:
 
     Session *sessionOf(const StreamLease *lease);
     Session *createSession(const satip::Stream::Options &options, const satip::TuneRequest &tune);
+    void startStream(Session *session);
+    bool tryNextServer(Session *session, const satip::Error &error);
+    satip::TuneRequest pinned(const satip::Stream::Options &options, satip::TuneRequest tune) const;
     void attach(Session *session, StreamLease *lease);
     void detach(Session *session, StreamLease *lease);
     void updatePids(Session *session);
@@ -93,4 +108,5 @@ private:
     // Streams being torn down: a new session on the same host waits for them,
     // because a server with one tuner refuses it until then.
     QList<QPointer<satip::Stream>> m_closing;
+    QHash<QString, std::optional<int>> m_pins;
 };

@@ -45,7 +45,8 @@ TvController::TvController(QObject *parent)
             const auto options = optionsFor(entry);
             if (!options)
                 return std::nullopt;
-            return RecordingSource{*options, entry.tune.value_or(TuneRequest{}), m_store.channels[index].name};
+            const TuneRequest tune = entry.tune.value_or(TuneRequest{});
+            return RecordingSource{*options, fallbacksFor(*options, tune), tune, m_store.channels[index].name};
         },
         QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + u"/recordings.json"_s, this);
     connect(m_recorder, &Recorder::changed, this, &TvController::recordingCurrentChanged);
@@ -101,6 +102,7 @@ TvController::TvController(QObject *parent)
         m_discovery->addManualServer(address);
 
     // Pick the last server again, or the first one found.
+    connect(m_servers, &ServerModel::countChanged, this, &TvController::applyPins);
     connect(m_servers, &ServerModel::countChanged, this, [this] {
         const int row = m_servers->indexOf(m_serverUuid);
         if (row >= 0 && row != m_currentServer)
@@ -547,17 +549,25 @@ void TvController::play(int channelIndex)
     }
     startEpgCollection(tune);
 
-    StreamLease *lease = m_broker->acquire(*options, tune, tr("Live TV"), m_lease);
+    const QList<Stream::Options> fallbacks = fallbacksFor(*options, tune);
+    StreamLease *lease = m_broker->acquire(QList<Stream::Options>{*options} + fallbacks, tune, tr("Live TV"), m_lease);
     m_lease = lease;
     updateTapPids();
     connect(lease, &StreamLease::ready, this, [this, lease] {
-        if (lease == m_lease && m_pendingLoad)
-            loadIntoPlayer();
-    });
-    connect(lease, &StreamLease::failed, this, [this, lease, host = options->host](const Error &e) {
         if (lease != m_lease)
             return;
-        const QStringList others = m_broker->holders(host, lease);
+        // Another server may have taken over.
+        watchStream(lease->stream());
+        if (m_pendingLoad)
+            loadIntoPlayer();
+    });
+    QStringList hosts{options->host};
+    for (const Stream::Options &o : fallbacks)
+        hosts << o.host;
+    connect(lease, &StreamLease::failed, this, [this, lease, hosts](const Error &e) {
+        if (lease != m_lease)
+            return;
+        const QStringList others = m_broker->holders(hosts, lease);
         // A server with one tuner refuses a second transponder while a recording runs.
         if (!others.isEmpty() && (e.kind == Error::Kind::ServiceUnavailable || e.kind == Error::Kind::NotEnoughBandwidth))
             setMessage(tr("The tuner is in use: %1").arg(others.join(u", ")));
@@ -566,6 +576,109 @@ void TvController::play(int channelIndex)
         emit tunerConflict(others);
     });
     watchStream(lease->stream());
+}
+
+namespace {
+
+// Whether a tuner of this system can take the request: DVB-S2 tuners do
+// DVB-S, T2 tuners DVB-T, C2 tuners DVB-C.
+bool canTune(DeliverySystem tuner, DeliverySystem wanted)
+{
+    if (tuner == wanted)
+        return true;
+    return (tuner == DeliverySystem::DvbS2 && wanted == DeliverySystem::DvbS)
+        || (tuner == DeliverySystem::DvbT2 && wanted == DeliverySystem::DvbT)
+        || (tuner == DeliverySystem::DvbC2 && wanted == DeliverySystem::DvbC);
+}
+
+QString pinKey(const QString &uuid, const char *what)
+{
+    return u"servers/"_s + uuid + u'/' + QLatin1String(what);
+}
+
+}
+
+bool TvController::useOtherServers() const
+{
+    return QSettings().value(u"servers/useOthers"_s, true).toBool();
+}
+
+void TvController::setUseOtherServers(bool use)
+{
+    QSettings().setValue(u"servers/useOthers"_s, use);
+    emit serverPinsChanged();
+}
+
+int TvController::serverFrontends(int row) const
+{
+    const ServerInfo *server = m_servers->server(row);
+    if (!server)
+        return 0;
+    int n = 0;
+    for (const Capability &c : server->description.capabilities)
+        n += c.frontends;
+    return n;
+}
+
+QVariantMap TvController::serverPin(int row) const
+{
+    const ServerInfo *server = m_servers->server(row);
+    if (!server)
+        return {};
+    QSettings settings;
+    return {{u"frontend"_s, settings.value(pinKey(server->uuid, "frontend"), 0).toInt()},
+            {u"only"_s, settings.value(pinKey(server->uuid, "only"), false).toBool()}};
+}
+
+void TvController::setServerPin(int row, int frontend, bool only)
+{
+    const ServerInfo *server = m_servers->server(row);
+    if (!server)
+        return;
+    QSettings settings;
+    settings.setValue(pinKey(server->uuid, "frontend"), frontend);
+    settings.setValue(pinKey(server->uuid, "only"), only);
+    applyPins();
+    emit serverPinsChanged();
+}
+
+void TvController::applyPins()
+{
+    QSettings settings;
+    for (int row = 0; row < m_servers->rowCount(); ++row) {
+        const ServerInfo *server = m_servers->server(row);
+        if (!server)
+            continue;
+        const int fe = settings.value(pinKey(server->uuid, "frontend"), 0).toInt();
+        m_broker->setPinnedFrontend(server->host(), fe > 0 ? std::optional<int>(fe) : std::nullopt);
+    }
+}
+
+QList<Stream::Options> TvController::fallbacksFor(const Stream::Options &options, const TuneRequest &tune) const
+{
+    QList<Stream::Options> list;
+    if (!useOtherServers() || !tune.msys || options.joinStreamId || options.transport == Stream::Transport::MulticastReceive)
+        return list;
+    QSettings settings;
+    for (int row = 0; row < m_servers->rowCount(); ++row) {
+        const ServerInfo *server = m_servers->server(row);
+        if (server && server->host() == options.host && settings.value(pinKey(server->uuid, "only"), false).toBool())
+            return {};
+    }
+    for (int row = 0; row < m_servers->rowCount(); ++row) {
+        const ServerInfo *server = m_servers->server(row);
+        if (!server || server->host() == options.host)
+            continue;
+        const auto &caps = server->description.capabilities;
+        if (!std::any_of(caps.cbegin(), caps.cend(), [&tune](const Capability &c) { return canTune(c.system, *tune.msys); }))
+            continue;
+        Stream::Options o = options;
+        o.host = server->host();
+        o.rtspPort = server->rtspPort();
+        o.httpPort = quint16(server->location.port(80));
+        list << o;
+    }
+    return list;
 }
 
 void TvController::toggleRecording()

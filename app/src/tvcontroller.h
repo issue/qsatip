@@ -142,6 +142,14 @@ public:
     Q_INVOKABLE void removeManualServer(const QString &address);
     // Name, model, UUID, addresses, tuners, BOOTID and so on, for the server page.
     Q_INVOKABLE QVariantMap serverDetails(int row) const;
+    // When a server has no free tuner, try the others with the same reception.
+    Q_PROPERTY(bool useOtherServers READ useOtherServers WRITE setUseOtherServers NOTIFY serverPinsChanged)
+    bool useOtherServers() const;
+    void setUseOtherServers(bool use);
+    // Per server: a fixed frontend (0 any) and whether its channels stay on it.
+    Q_INVOKABLE int serverFrontends(int row) const;
+    Q_INVOKABLE QVariantMap serverPin(int row) const;
+    Q_INVOKABLE void setServerPin(int row, int frontend, bool only);
     // Where the log file goes when it is switched on.
     Q_INVOKABLE static QString logFilePath();
 
@@ -177,11 +185,15 @@ signals:
     void channelLogoChanged();
     void transportChanged();
     void manualServersChanged();
+    void serverPinsChanged();
     // The guide got new data; at most every few seconds.
     void guideChanged();
 
 private:
     std::optional<satip::Stream::Options> optionsFor(const satip::M3uEntry &entry) const;
+    // Other servers for the same transponder, in the order to try them.
+    QList<satip::Stream::Options> fallbacksFor(const satip::Stream::Options &options, const satip::TuneRequest &tune) const;
+    void applyPins();
     satip::M3uEntry entryFor(int channelIndex) const;
     void fetchServerList(bool merge);
     void saveStore();

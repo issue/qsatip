@@ -337,7 +337,8 @@ void Recorder::begin(Recording &r)
         }
     }
     const QString id = r.id;
-    StreamLease *lease = m_broker->acquire(source->options, tune, tr("Recording “%1”").arg(r.title));
+    StreamLease *lease = m_broker->acquire(QList<Stream::Options>{source->options} + source->fallbacks, tune,
+                                           tr("Recording “%1”").arg(r.title));
     a->lease = lease;
     qCInfo(lcRec) << "start" << r.title << tune.toQuery();
     connect(lease, &StreamLease::ready, this, [this, id] {
@@ -367,8 +368,13 @@ void Recorder::begin(Recording &r)
         const auto a = m_active.value(id);
         if (!r || !a || !a->lease)
             return;
-        const QString host = a->lease->stream() ? a->lease->stream()->options().host : QString();
-        const QStringList holders = host.isEmpty() ? QStringList{} : m_broker->holders(host, a->lease);
+        QStringList hosts;
+        if (const auto source = m_resolver(r->channelKey)) {
+            hosts << source->options.host;
+            for (const Stream::Options &o : source->fallbacks)
+                hosts << o.host;
+        }
+        const QStringList holders = m_broker->holders(hosts, a->lease);
         m_broker->release(a->lease);
         a->lease.clear();
         if (a->file) {

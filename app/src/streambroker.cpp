@@ -58,16 +58,44 @@ StreamBroker::Session *StreamBroker::sessionOf(const StreamLease *lease)
     return nullptr;
 }
 
+void StreamBroker::setPinnedFrontend(const QString &host, std::optional<int> frontend)
+{
+    if (frontend)
+        m_pins.insert(host, frontend);
+    else
+        m_pins.remove(host);
+}
+
+TuneRequest StreamBroker::pinned(const Stream::Options &options, TuneRequest tune) const
+{
+    if (const auto fe = m_pins.value(options.host))
+        tune.fe = fe;
+    return tune;
+}
+
 StreamLease *StreamBroker::acquire(const Stream::Options &options, const TuneRequest &tune, const QString &label,
                                    StreamLease *replace)
 {
+    return acquire(QList<Stream::Options>{options}, tune, label, replace);
+}
+
+StreamLease *StreamBroker::acquire(const QList<Stream::Options> &candidates, const TuneRequest &requested,
+                                   const QString &label, StreamLease *replace)
+{
+    Q_ASSERT(!candidates.isEmpty());
+    const Stream::Options &options = candidates.first();
+    const TuneRequest tune = pinned(options, requested);
     auto *lease = new StreamLease(this, label, tune);
-    const QString key = transponderKey(options, tune);
     // Multicast groups and joined streams are not ours to retune or share.
     const bool shareable = options.transport != Stream::Transport::MulticastReceive && !options.joinStreamId;
+    // The session keys this transponder would have on each candidate.
+    QStringList keys;
+    for (const Stream::Options &o : candidates)
+        keys << transponderKey(o, pinned(o, requested));
+    const QString key = keys.first();
 
     Session *old = replace ? sessionOf(replace) : nullptr;
-    if (old && old->key == key && shareable) {
+    if (old && keys.contains(old->key) && shareable) {
         // Same transponder: only the PIDs change. Attach first, or the
         // session would close with its last lease gone.
         old->leases << lease;
@@ -78,7 +106,7 @@ StreamLease *StreamBroker::acquire(const Stream::Options &options, const TuneReq
     }
     if (shareable) {
         for (const auto &s : std::as_const(m_sessions)) {
-            if (s->key == key) {
+            if (keys.contains(s->key)) {
                 if (old)
                     release(replace);
                 attach(s.get(), lease);
@@ -86,14 +114,18 @@ StreamLease *StreamBroker::acquire(const Stream::Options &options, const TuneReq
             }
         }
     }
-    // Alone in a session on the same server: retune it in place.
-    if (old && shareable && old->leases.size() == 1 && old->opened && old->stream
-        && old->options.host == options.host && old->options.transport == options.transport
+    // Alone in a session on one of the servers: retune it in place.
+    const auto onCandidate = [&candidates](const Stream::Options &o) {
+        return std::any_of(candidates.cbegin(), candidates.cend(), [&o](const Stream::Options &c) {
+            return c.host == o.host && c.transport == o.transport;
+        });
+    };
+    if (old && shareable && old->leases.size() == 1 && old->opened && old->stream && onCandidate(old->options)
         && (old->stream->state() == Stream::State::Playing || old->stream->state() == Stream::State::Opening)) {
         old->leases.clear();
         replace->deleteLater();
-        old->tune = withoutPids(tune);
-        old->key = key;
+        old->tune = withoutPids(pinned(old->options, requested));
+        old->key = transponderKey(old->options, old->tune);
         old->leases << lease;
         lease->m_stream = old->stream;
         qCDebug(lcBroker) << "retune for" << label << old->tune.toQuery();
@@ -104,6 +136,7 @@ StreamLease *StreamBroker::acquire(const Stream::Options &options, const TuneReq
     if (old)
         release(replace);
     Session *s = createSession(options, tune);
+    s->candidates = candidates.mid(1);
     attach(s, lease);
     openPending();
     return lease;
@@ -120,9 +153,14 @@ void StreamBroker::release(StreamLease *lease)
 
 QStringList StreamBroker::holders(const QString &host, const StreamLease *except) const
 {
+    return holders(QStringList{host}, except);
+}
+
+QStringList StreamBroker::holders(const QStringList &hosts, const StreamLease *except) const
+{
     QStringList list;
     for (const auto &s : m_sessions) {
-        if (s->options.host != host)
+        if (!hosts.contains(s->options.host))
             continue;
         for (const auto &l : s->leases) {
             if (l && l != except)
@@ -138,9 +176,16 @@ StreamBroker::Session *StreamBroker::createSession(const Stream::Options &option
     session->options = options;
     session->tune = withoutPids(tune);
     session->key = transponderKey(options, tune);
-    session->stream = new Stream(options, this);
     Session *s = session.get();
     m_sessions << session;
+    startStream(s);
+    qCDebug(lcBroker) << "new session" << s->key;
+    return s;
+}
+
+void StreamBroker::startStream(Session *s)
+{
+    s->stream = new Stream(s->options, this);
     Stream *stream = s->stream;
     connect(stream, &Stream::readyRead, this, [this, s] { dispatch(s); });
     connect(stream, &Stream::stateChanged, this, [this, s](Stream::State state) {
@@ -153,7 +198,7 @@ StreamBroker::Session *StreamBroker::createSession(const Stream::Options &option
             }
             markReady(s);
         }
-        else if (state == Stream::State::Failed)
+        else if (state == Stream::State::Failed && !tryNextServer(s, s->stream->lastError()))
             failAll(s, s->stream->lastError());
     });
     connect(stream, &Stream::retuned, this, [this, s] { markReady(s); });
@@ -166,8 +211,38 @@ StreamBroker::Session *StreamBroker::createSession(const Stream::Options &option
             }
         }
     });
-    qCDebug(lcBroker) << "new session" << s->key;
-    return s;
+}
+
+bool StreamBroker::tryNextServer(Session *s, const Error &error)
+{
+    const bool busy = error.kind == Error::Kind::ServiceUnavailable || error.kind == Error::Kind::NotEnoughBandwidth;
+    const bool unreachable = error.kind == Error::Kind::Network || error.kind == Error::Kind::Timeout;
+    if (s->candidates.isEmpty() || !(busy || unreachable))
+        return false;
+    // Only before anything played: a session that ran keeps its server.
+    for (const auto &l : std::as_const(s->leases)) {
+        if (l && l->m_ready)
+            return false;
+    }
+    Stream *failed = s->stream;
+    failed->disconnect(this);
+    failed->deleteLater();
+    s->options = s->candidates.takeFirst();
+    s->tune = withoutPids(pinned(s->options, s->tune));
+    if (!pinnedFrontend(s->options.host))
+        s->tune.fe.reset();
+    s->key = transponderKey(s->options, s->tune);
+    s->opened = false;
+    s->requested = {};
+    qCInfo(lcBroker) << "trying" << s->options.host << "after" << error.message;
+    startStream(s);
+    for (const auto &l : std::as_const(s->leases)) {
+        if (l)
+            l->m_stream = s->stream;
+    }
+    updatePids(s);
+    QTimer::singleShot(0, this, [this] { openPending(); });
+    return true;
 }
 
 void StreamBroker::attach(Session *s, StreamLease *lease)

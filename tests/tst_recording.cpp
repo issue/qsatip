@@ -162,6 +162,52 @@ private slots:
         QCOMPARE(server.count("SETUP"), 1);
     }
 
+    // The first server has no free tuner: the second one takes the session,
+    // and a second user of the transponder joins it there.
+    void otherServer()
+    {
+        FakeRtspServer busy, free;
+        busy.busySetups = 100;
+        free.tsSource = [](const QByteArray &, int count) { return packets(count); };
+        StreamBroker broker;
+        const QList<Stream::Options> both{options(busy), options(free)};
+        StreamLease *a = broker.acquire(both, tune(610, {0, 100}), QStringLiteral("A"));
+        QVERIFY(waitFor([a] { return a->isReady(); }, 5000));
+        QCOMPARE(a->stream()->options().rtspPort, free.port());
+        QCOMPARE(free.count("SETUP"), 1);
+        QVERIFY(busy.count("SETUP") >= 1);
+
+        StreamLease *b = broker.acquire(both, tune(610, {0, 200}), QStringLiteral("B"));
+        QVERIFY(waitFor([b] { return b->isReady(); }));
+        QCOMPARE(broker.sessionCount(), 1);
+        QCOMPARE(free.count("SETUP"), 1);
+        QCOMPARE(b->stream(), a->stream());
+    }
+
+    // Nowhere free: the lease fails once all servers were tried.
+    void noServerFree()
+    {
+        FakeRtspServer one, two;
+        one.busySetups = two.busySetups = 100;
+        StreamBroker broker;
+        StreamLease *a = broker.acquire({options(one), options(two)}, tune(610, {0}), QStringLiteral("A"));
+        QSignalSpy failed(a, &StreamLease::failed);
+        QVERIFY(failed.wait(5000));
+        QCOMPARE(failed.first().first().value<Error>().kind, Error::Kind::ServiceUnavailable);
+        QVERIFY(one.count("SETUP") >= 1);
+        QVERIFY(two.count("SETUP") >= 1);
+    }
+
+    void pinnedFrontend()
+    {
+        FakeRtspServer server;
+        StreamBroker broker;
+        broker.setPinnedFrontend(QStringLiteral("127.0.0.1"), 2);
+        StreamLease *a = broker.acquire(options(server), tune(610, {0}), QStringLiteral("A"));
+        QVERIFY(waitFor([a] { return a->isReady(); }));
+        QVERIFY(server.requests.first().uri.contains("fe=2"));
+    }
+
     void recordAndStop()
     {
         FakeRtspServer server;
@@ -170,7 +216,7 @@ private slots:
         QTemporaryDir dir;
         const Stream::Options o = options(server);
         Recorder recorder(&broker, [o](const QString &) {
-            return std::optional<RecordingSource>(RecordingSource{o, tune(610, {100}), QStringLiteral("Das Erste")});
+            return std::optional<RecordingSource>(RecordingSource{o, {}, tune(610, {100}), QStringLiteral("Das Erste")});
         }, QString());
         recorder.setFolder(dir.path());
         const QDateTime now = QDateTime::currentDateTimeUtc();
@@ -226,7 +272,7 @@ private slots:
         QTemporaryDir dir;
         const Stream::Options o = options(server);
         Recorder recorder(&broker, [o](const QString &) {
-            return std::optional<RecordingSource>(RecordingSource{o, tune(626, {300}), QStringLiteral("arte")});
+            return std::optional<RecordingSource>(RecordingSource{o, {}, tune(626, {300}), QStringLiteral("arte")});
         }, QString());
         recorder.setFolder(dir.path());
         QSignalSpy conflict(&recorder, &Recorder::conflict);
