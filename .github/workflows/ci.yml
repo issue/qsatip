@@ -3,10 +3,9 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
-
-env:
-  QT_VERSION: "6.8.*"
+  workflow_dispatch:
 
 jobs:
   build:
@@ -18,38 +17,53 @@ jobs:
         include:
           - name: Linux
             os: ubuntu-24.04
+            qt: "6.8.*"
             cmake_args: ""
-          - name: Linux ASan+UBSan
+          - name: Linux ASan+UBSan (library)
             os: ubuntu-24.04
+            qt: "6.8.*"
             cmake_args: "-DSATIP_SANITIZE=ON -DSATIP_BUILD_APP=OFF"
+          # Qt 6.8 links AGL, which the macOS 26 SDK no longer has.
+          - name: macOS
+            os: macos-26
+            qt: "6.9.*"
+            cmake_args: ""
           - name: Windows
             os: windows-2022
-            cmake_args: ""
-          - name: macOS
-            os: macos-14
+            qt: "6.8.*"
             cmake_args: ""
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Linux packages
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libgl1-mesa-dev libxkbcommon-dev libvulkan-dev
+          sudo apt-get install -y ninja-build libgl1-mesa-dev libxkbcommon-dev libvulkan-dev libmpv-dev
+
+      - name: Install macOS packages
+        if: runner.os == 'macOS'
+        run: brew install ninja mpv pkgconf
 
       - name: Install Ninja
-        if: runner.os != 'Linux'
-        uses: seanmiddleditch/gha-setup-ninja@v5
+        if: runner.os == 'Windows'
+        run: pip install ninja
 
       - name: Set up MSVC
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
 
+      - name: Get libmpv
+        if: runner.os == 'Windows'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/fetch-mpv-windows.ps1
+
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: ${{ env.QT_VERSION }}
+          version: ${{ matrix.qt }}
           cache: true
 
       - name: Configure

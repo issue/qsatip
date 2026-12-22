@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 find_package(Qt6 6.5 REQUIRED COMPONENTS Gui Qml Quick QuickControls2 OpenGL Sql LinguistTools)
-find_package(PkgConfig REQUIRED)
+find_package(PkgConfig)
 
 # Homebrew keeps libarchive, which mpv's pkg-config file needs, out of the
 # default search path.
@@ -11,7 +11,28 @@ if(APPLE)
         set(ENV{PKG_CONFIG_PATH} "${_libarchive}/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}")
     endif()
 endif()
-pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
+# libmpv: pkg-config where there is one, else an mpv dev package in MPV_DIR
+# (include/mpv/client.h and mpv.lib or libmpv.dll.a), as on Windows.
+if(NOT MPV_DIR AND DEFINED ENV{MPV_DIR})
+    set(MPV_DIR $ENV{MPV_DIR})
+endif()
+if(PkgConfig_FOUND)
+    pkg_check_modules(MPV IMPORTED_TARGET mpv)
+endif()
+if(TARGET PkgConfig::MPV)
+    add_library(qsatip_mpv ALIAS PkgConfig::MPV)
+else()
+    find_path(MPV_INCLUDE_DIR mpv/client.h HINTS ${MPV_DIR} ${MPV_DIR}/include)
+    find_library(MPV_LIBRARY NAMES mpv libmpv.dll.a HINTS ${MPV_DIR} ${MPV_DIR}/lib)
+    if(NOT MPV_INCLUDE_DIR OR NOT MPV_LIBRARY)
+        message(FATAL_ERROR "libmpv not found: install its pkg-config file, or set MPV_DIR")
+    endif()
+    add_library(qsatip_mpv UNKNOWN IMPORTED)
+    set_target_properties(qsatip_mpv PROPERTIES
+        IMPORTED_LOCATION ${MPV_LIBRARY}
+        INTERFACE_INCLUDE_DIRECTORIES ${MPV_INCLUDE_DIR})
+    get_filename_component(MPV_LIBRARY_DIRS ${MPV_LIBRARY} DIRECTORY)
+endif()
 
 # The tray icon needs Qt Widgets on Linux.
 if(UNIX AND NOT APPLE)
@@ -82,7 +103,7 @@ target_link_libraries(qsatip PRIVATE
     Qt6::QuickControls2
     Qt6::OpenGL
     Qt6::Sql
-    PkgConfig::MPV
+    qsatip_mpv
 )
 if(UNIX AND NOT APPLE)
     target_link_libraries(qsatip PRIVATE Qt6::Widgets)
@@ -96,6 +117,8 @@ set_target_properties(qsatip PROPERTIES
 )
 
 if(APPLE)
+    # Homebrew's libraries run only on the macOS they were built for.
+    set(QSATIP_MACOS_MINIMUM "14.0" CACHE STRING "LSMinimumSystemVersion of the bundle")
     set(app_icns ${PROJECT_SOURCE_DIR}/packaging/icons/qsatip.icns)
     target_sources(qsatip PRIVATE ${app_icns})
     set_source_files_properties(${app_icns} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
@@ -148,7 +171,7 @@ if(QSATIP_DEPLOY)
     if(WIN32)
         # windeployqt only knows Qt; libmpv comes from the mpv dev package.
         find_file(QSATIP_MPV_DLL NAMES libmpv-2.dll mpv-2.dll
-                  HINTS ${MPV_LIBRARY_DIRS} ${MPV_LIBRARY_DIRS}/../bin ${MPV_PREFIX}/bin)
+                  HINTS ${MPV_DIR} ${MPV_LIBRARY_DIRS} ${MPV_LIBRARY_DIRS}/../bin ${MPV_PREFIX}/bin)
         if(QSATIP_MPV_DLL)
             install(FILES ${QSATIP_MPV_DLL} DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT app)
         else()

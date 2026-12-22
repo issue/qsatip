@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds the packages: on a v* tag they go into a draft release, when run
+# by hand they are kept as workflow artifacts.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+env:
+  QT_VERSION: "6.8.*"
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      # The packages take their version from CMakeLists.txt; a tag must match it.
+      - name: Compare the tag with CMakeLists.txt
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(grep -oP 'project\(qsatip VERSION \K[0-9.]+' CMakeLists.txt)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in CMakeLists.txt"
+            exit 1
+          fi
+
+  macos:
+    name: macOS dmg
+    needs: version
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install packages
+        run: brew install ninja mpv pkgconf
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.9.*"  # 6.8 links AGL, gone from the macOS 26 SDK
+          cache: true
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSATIP_BUILD_TESTS=OFF -DSATIP_BUILD_CLI=OFF \
+            -DQSATIP_MACOS_MINIMUM=$(sw_vers -productVersion | cut -d. -f1).0
+          cmake --build build
+      - name: Package
+        run: cd build && cpack
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: build/qsatip-*.dmg
+          if-no-files-found: error
+
+  windows:
+    name: Windows installer
+    needs: version
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Ninja
+        run: pip install ninja
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Get libmpv
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/fetch-mpv-windows.ps1
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          cache: true
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSATIP_BUILD_TESTS=OFF -DSATIP_BUILD_CLI=OFF
+          cmake --build build
+      - name: Package
+        run: cd build; cpack
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: build/qsatip-*.exe
+          if-no-files-found: error
+
+  appimage:
+    name: Linux AppImage
+    needs: version
+    # The oldest supported Ubuntu, so the AppImage runs on most distributions.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
+            libxcb-shape0 libvulkan-dev libmpv-dev libfuse2 file
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          cache: true
+      - name: Build
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSATIP_BUILD_TESTS=OFF \
+            -DSATIP_BUILD_CLI=OFF -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build
+          DESTDIR=$PWD/AppDir cmake --install build
+      - name: Package
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          QML_SOURCES_PATHS: ${{ github.workspace }}/app/qml
+        run: |
+          base=https://github.com/linuxdeploy
+          curl -fsSLO $base/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          curl -fsSLO $base/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy*.AppImage
+          # Only SQLite is used; the other drivers want client libraries that are not installed.
+          find "$QT_ROOT_DIR/plugins/sqldrivers" -name 'libqsql*.so' ! -name 'libqsqlite.so' -delete
+          export QMAKE=$QT_ROOT_DIR/bin/qmake
+          version=$(grep -oP 'project\(qsatip VERSION \K[0-9.]+' CMakeLists.txt)
+          export LDAI_OUTPUT=qsatip-$version-x86_64.AppImage
+          ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage \
+            --desktop-file AppDir/usr/share/applications/io.github.issue.qsatip.desktop
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: qsatip-*.AppImage
+          if-no-files-found: error
+
+  release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, windows, appimage]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft \
+            --title "qsatip ${GITHUB_REF_NAME#v}" --generate-notes packages/*

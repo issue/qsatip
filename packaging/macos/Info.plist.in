@@ -31,7 +31,7 @@
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.entertainment</string>
     <key>LSMinimumSystemVersion</key>
-    <string>12.0</string>
+    <string>@QSATIP_MACOS_MINIMUM@</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
