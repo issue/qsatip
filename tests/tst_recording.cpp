@@ -139,6 +139,29 @@ private slots:
         QCOMPARE(broker.sessionCount(), 1);
     }
 
+    // Zapping within a transponder before the session plays keeps the session.
+    void replaceWhileOpening()
+    {
+        FakeRtspServer server;
+        server.tsSource = [](const QByteArray &, int count) { return packets(count); };
+        StreamBroker broker;
+        StreamLease *first = broker.acquire(options(server), tune(610, {0, 100}), QStringLiteral("Live TV"));
+        StreamLease *second = broker.acquire(options(server), tune(610, {0, 200}), QStringLiteral("Live TV"), first);
+        QVERIFY(waitFor([second] { return second->isReady(); }));
+        QCOMPARE(broker.sessionCount(), 1);
+        QCOMPARE(server.count("TEARDOWN"), 0);
+        QVERIFY(second->stream());
+        const auto played = [&server] {
+            for (const auto &r : server.requests) {
+                if (r.method == "PLAY" && queryPids(r.uri) == QList<quint16>{0, 200})
+                    return true;
+            }
+            return false;
+        };
+        QVERIFY(waitFor(played));
+        QCOMPARE(server.count("SETUP"), 1);
+    }
+
     void recordAndStop()
     {
         FakeRtspServer server;

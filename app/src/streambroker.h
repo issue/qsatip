@@ -73,7 +73,8 @@ private:
         satip::TuneRequest tune; // without PIDs
         QString key;
         QList<QPointer<StreamLease>> leases;
-        satip::TuneRequest requested; // the last query sent, with PIDs
+        satip::TuneRequest requested; // what the leases need, with PIDs
+        QString sent;                 // the query the server last got
         bool opened = false;
     };
 

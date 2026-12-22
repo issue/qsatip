@@ -68,10 +68,12 @@ StreamLease *StreamBroker::acquire(const Stream::Options &options, const TuneReq
 
     Session *old = replace ? sessionOf(replace) : nullptr;
     if (old && old->key == key && shareable) {
-        // Same transponder: only the PIDs change.
+        // Same transponder: only the PIDs change. Attach first, or the
+        // session would close with its last lease gone.
+        old->leases << lease;
+        lease->m_stream = old->stream;
         detach(old, replace);
         replace->deleteLater();
-        attach(old, lease);
         return lease;
     }
     if (shareable) {
@@ -87,7 +89,7 @@ StreamLease *StreamBroker::acquire(const Stream::Options &options, const TuneReq
     // Alone in a session on the same server: retune it in place.
     if (old && shareable && old->leases.size() == 1 && old->opened && old->stream
         && old->options.host == options.host && old->options.transport == options.transport
-        && old->stream->state() == Stream::State::Playing) {
+        && (old->stream->state() == Stream::State::Playing || old->stream->state() == Stream::State::Opening)) {
         old->leases.clear();
         replace->deleteLater();
         old->tune = withoutPids(tune);
@@ -95,6 +97,7 @@ StreamLease *StreamBroker::acquire(const Stream::Options &options, const TuneReq
         old->leases << lease;
         lease->m_stream = old->stream;
         qCDebug(lcBroker) << "retune for" << label << old->tune.toQuery();
+        old->requested = {};
         updatePids(old);
         return lease;
     }
@@ -141,8 +144,15 @@ StreamBroker::Session *StreamBroker::createSession(const Stream::Options &option
     Stream *stream = s->stream;
     connect(stream, &Stream::readyRead, this, [this, s] { dispatch(s); });
     connect(stream, &Stream::stateChanged, this, [this, s](Stream::State state) {
-        if (state == Stream::State::Playing)
+        if (state == Stream::State::Playing) {
+            // The leases changed while the session was set up.
+            if (s->requested.toQuery() != s->sent) {
+                s->sent = s->requested.toQuery();
+                s->stream->retune(s->requested);
+                return;
+            }
             markReady(s);
+        }
         else if (state == Stream::State::Failed)
             failAll(s, s->stream->lastError());
     });
@@ -219,9 +229,10 @@ void StreamBroker::updatePids(Session *s)
     }
     if (!s->opened)
         return; // opened by openPending()
-    const Stream::State state = s->stream->state();
-    if (state == Stream::State::Playing || state == Stream::State::Opening) {
-        // New leases become ready with the retune; the others stay ready.
+    // New leases become ready with the retune; the others stay ready. While
+    // the session is still set up, the retune waits until it plays.
+    if (s->stream->state() == Stream::State::Playing) {
+        s->sent = request.toQuery();
         s->stream->retune(request);
     }
 }
@@ -237,7 +248,8 @@ void StreamBroker::openPending()
         if (waiting)
             continue;
         s->opened = true;
-        qCDebug(lcBroker) << "open" << s->requested.toQuery();
+        s->sent = s->requested.toQuery();
+        qCDebug(lcBroker) << "open" << s->sent;
         s->stream->open(s->requested);
     }
 }
