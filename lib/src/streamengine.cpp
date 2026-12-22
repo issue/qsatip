@@ -237,10 +237,10 @@ void RtspEngine::onSetupReply(const RtspResponse &response, const Error &error)
                            QStringLiteral("the server picked no multicast group and port (it answered %1)").arg(m_transportText)));
             return;
         }
-        QString error;
-        if (!m_receiver->joinMulticast(group, port, multicastInterface(m_options), &error)) {
+        QString joinError;
+        if (!m_receiver->joinMulticast(group, port, multicastInterface(m_options), &joinError)) {
             teardown(false);
-            fail(makeError(Error::Kind::Network, error));
+            fail(makeError(Error::Kind::Network, joinError));
             return;
         }
     }

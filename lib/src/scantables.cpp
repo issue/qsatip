@@ -195,7 +195,7 @@ std::optional<int> ScanTables::orbitalFromName(QStringView name)
 
 QString ScanTables::positionName(int orbital)
 {
-    return QStringLiteral("%1.%2°%3").arg(std::abs(orbital) / 10).arg(std::abs(orbital) % 10).arg(orbital < 0 ? u'W' : u'E');
+    return QStringLiteral("%1.%2°%3").arg(std::abs(orbital) / 10).arg(std::abs(orbital) % 10).arg(QChar(orbital < 0 ? u'W' : u'E'));
 }
 
 QString ScanTables::path(const QString &folder, const QString &file) const

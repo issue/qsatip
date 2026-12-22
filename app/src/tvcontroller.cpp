@@ -1079,7 +1079,7 @@ QVariantMap TvController::streamInfo()
         return info;
     const StreamStatistics st = m_stream->statistics();
     const ServerInfo *server = m_servers->server(m_currentServer);
-    info[u"server"_s] = server ? server->displayName() + u" (" + m_stream->options().host + u')' : m_stream->options().host;
+    info[u"server"_s] = server ? server->displayName() + u" ("_s + m_stream->options().host + u')' : m_stream->options().host;
     info[u"transport"_s] = m_stream->transportDescription();
     info[u"session"_s] = QString::fromLatin1(m_stream->sessionId());
     info[u"streamId"_s] = m_stream->streamId() ? QString::number(*m_stream->streamId()) : QString();
@@ -1110,7 +1110,7 @@ QVariantMap TvController::streamInfo()
         const ScanService &s = *c->service;
         names.insert(s.pmtPid, tr("PMT"));
         if (s.videoPid)
-            names.insert(s.videoPid, tr("Video") + (s.videoCodec.isEmpty() ? QString() : u" (" + s.videoCodec + u')'));
+            names.insert(s.videoPid, tr("Video") + (s.videoCodec.isEmpty() ? QString() : u" ("_s + s.videoCodec + u')'));
         for (const ScanStream &a : s.audio)
             names.insert(a.pid, streamLabel(tr("Audio"), a));
         for (const ScanStream &t : s.subtitles)

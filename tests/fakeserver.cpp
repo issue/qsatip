@@ -167,7 +167,7 @@ FakeRtspServer::FakeRtspServer(QObject *parent) : QObject(parent)
     connect(m_rtcpTimer, &QTimer::timeout, this, [this] {
         // DVB-T2 format: tuner=fe,level,lock,quality,freq,bw,msys,...
         const QByteArray text = rtcpText ? rtcpText(m_query)
-                                         : "ver=1.1;tuner=1,200,1,15,538.00,8,dvbt2,32k,256qam,1/128,23,0,,0;pids=0,16";
+                                         : QByteArray("ver=1.1;tuner=1,200,1,15,538.00,8,dvbt2,32k,256qam,1/128,23,0,,0;pids=0,16");
         sendRtcp(makeRtcpSes1(text));
     });
 }
@@ -268,7 +268,7 @@ void FakeRtspServer::handle(QTcpSocket *socket, const QByteArray &text)
         m_query = query;
         m_streamId = 7;
         QByteArray transport;
-        int timeout = sessionTimeout;
+        int setupTimeout = sessionTimeout;
         if (r.transport.startsWith("RTP/AVP/TCP") && offerTcp) {
             m_mode = Mode::Tcp;
             m_tcp = socket;
@@ -291,7 +291,7 @@ void FakeRtspServer::handle(QTcpSocket *socket, const QByteArray &text)
             transport = "Transport: RTP/AVP;multicast;destination=" + destination + ";port="
                 + QByteArray::number(requestedPort) + "-" + QByteArray::number(requestedPort ? requestedPort + 1 : 0)
                 + ";ttl=1";
-            timeout = multicastTimeout;
+            setupTimeout = multicastTimeout;
         } else {
             m_mode = Mode::Unicast;
             m_client = socket->peerAddress();
@@ -303,7 +303,7 @@ void FakeRtspServer::handle(QTcpSocket *socket, const QByteArray &text)
                 + QByteArray::number(m_udp.localPort()) + "-" + QByteArray::number(m_udpRtcp.localPort());
         }
         reply(socket, 200, cseq,
-              {"Session: " + m_session + (sendTimeout ? ";timeout=" + QByteArray::number(timeout) : QByteArray()),
+              {"Session: " + m_session + (sendTimeout ? ";timeout=" + QByteArray::number(setupTimeout) : QByteArray()),
                transport, "com.ses.streamID: " + QByteArray::number(m_streamId)});
         return;
     }
@@ -365,7 +365,7 @@ void FakeRtspServer::stopData()
 void FakeRtspServer::sendRtp(const QByteArray &payload, quint16 seq)
 {
     QByteArray packet(12, '\0');
-    packet[0] = char(0x80);
+    packet[0] = '\x80';
     packet[1] = 33;
     qToBigEndian<quint16>(seq, packet.data() + 2);
     qToBigEndian<quint32>(m_rtpCount * 900, packet.data() + 4);

@@ -630,12 +630,12 @@ QVariantList MpvItem::audioDevices() const
         return result;
     if (list.format == MPV_FORMAT_NODE_ARRAY) {
         for (int i = 0; i < list.u.list->num; ++i) {
-            const mpv_node &d = list.u.list->values[i];
-            if (d.format != MPV_FORMAT_NODE_MAP)
+            const mpv_node &device = list.u.list->values[i];
+            if (device.format != MPV_FORMAT_NODE_MAP)
                 continue;
             QVariantMap m;
-            for (int k = 0; k < d.u.list->num; ++k)
-                m.insert(QString::fromUtf8(d.u.list->keys[k]), nodeValue(d.u.list->values[k]));
+            for (int k = 0; k < device.u.list->num; ++k)
+                m.insert(QString::fromUtf8(device.u.list->keys[k]), nodeValue(device.u.list->values[k]));
             result << m;
         }
     }

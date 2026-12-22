@@ -23,7 +23,7 @@ QString describe(const si::Delivery &delivery)
     if (const auto *s = std::get_if<si::SatelliteDelivery>(&delivery)) {
         return QStringLiteral("satellite %1 %2%3  ")
                    .arg(qAbs(s->orbitalPosition) / 10.0)
-                   .arg(s->orbitalPosition < 0 ? u'W' : u'E')
+                   .arg(QChar(s->orbitalPosition < 0 ? u'W' : u'E'))
                    .arg(QString())
             + si::toTuneRequest(*s).toQuery();
     }
