@@ -216,7 +216,6 @@ ApplicationWindow {
             visible: !window.fullScreen && !window.mini
             SplitView.preferredWidth: 320
             SplitView.minimumWidth: 220
-            onAddServerRequested: addDialog.open()
             onScanRequested: scanDialog.open()
             onSettingsRequested: settingsDialog.open()
             onServerDetailsRequested: serverDialog.openFor(Tv.currentServer)
@@ -566,25 +565,5 @@ ApplicationWindow {
         onScanRequested: scanDialog.open()
         // Only before any server was ever picked.
         Component.onCompleted: if (!done && !Tv.hadServer) open()
-    }
-
-    Dialog {
-        id: addDialog
-        title: qsTr("Add server")
-        anchors.centerIn: parent
-        modal: true
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        onOpened: addressField.forceActiveFocus()
-        onAccepted: { Tv.addServer(addressField.text); addressField.text = "" }
-
-        ColumnLayout {
-            Label { text: qsTr("IP address, host:port or the URL of desc.xml") }
-            TextField {
-                id: addressField
-                Layout.preferredWidth: 320
-                placeholderText: "192.168.1.10"
-                onAccepted: addDialog.accept()
-            }
-        }
     }
 }

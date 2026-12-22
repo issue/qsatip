@@ -4,17 +4,40 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QSatip
 
-// Running, planned and finished recordings.
-Dialog {
+// Running, planned and finished recordings, in a window of their own.
+ApplicationWindow {
     id: dialog
-    modal: true
-    anchors.centerIn: parent
-    width: Math.min(640, parent.width - 40)
-    height: Math.min(520, parent.height - 40)
-    standardButtons: Dialog.Close
     title: qsTr("Recordings")
+    width: 680
+    height: 540
+    minimumWidth: 480
+    minimumHeight: 320
+    flags: Qt.Dialog
 
     property var editing: null
+
+    function open() {
+        if (!visible && transientParent) {
+            x = transientParent.x + (transientParent.width - width) / 2
+            y = transientParent.y + (transientParent.height - height) / 2
+        }
+        show()
+        raise()
+        requestActivate()
+    }
+    function play(file) {
+        Tv.playFile(file)
+        close()
+        if (transientParent) {
+            transientParent.raise()
+            transientParent.requestActivate()
+        }
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Cancel, StandardKey.Close]
+        onActivated: dialog.close()
+    }
 
     function sizeText(bytes) {
         if (bytes >= 1e9) return qsTr("%1 GB").arg((bytes / 1e9).toFixed(1))
@@ -37,6 +60,7 @@ Dialog {
 
     ColumnLayout {
         anchors.fill: parent
+        anchors.margins: 16
         spacing: 8
 
         Label {
@@ -59,7 +83,7 @@ Dialog {
                 id: item
                 required property var modelData
                 width: ListView.view.width
-                onDoubleClicked: if (modelData.state === "done") { Tv.playFile(modelData.file); dialog.close() }
+                onDoubleClicked: if (modelData.state === "done") dialog.play(modelData.file)
 
                 contentItem: RowLayout {
                     spacing: 10
@@ -95,7 +119,7 @@ Dialog {
                     Button {
                         visible: item.modelData.state === "done"
                         text: qsTr("Play")
-                        onClicked: { Tv.playFile(item.modelData.file); dialog.close() }
+                        onClicked: dialog.play(item.modelData.file)
                     }
                     Button {
                         visible: item.modelData.state === "recording" && item.modelData.waiting

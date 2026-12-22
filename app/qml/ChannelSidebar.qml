@@ -10,7 +10,6 @@ Pane {
     id: sidebar
     padding: 8
 
-    signal addServerRequested()
     signal scanRequested()
     signal settingsRequested()
     signal serverDetailsRequested()
@@ -20,6 +19,24 @@ Pane {
     readonly property ChannelModel channels: Tv.channels
     readonly property bool editing: channels.editing
     readonly property int favouriteList: channels.view - 3 // -1 and below: not a favourites view
+
+    component HeaderButton: ToolButton {
+        id: button
+        property string iconName
+        property color iconColor: palette.buttonText
+        property string tip
+        implicitWidth: 36
+        implicitHeight: 36
+        contentItem: Icon {
+            name: button.iconName
+            color: button.iconColor
+            opacity: button.enabled ? 1 : 0.4
+            implicitWidth: 20
+            implicitHeight: 20
+        }
+        ToolTip.visible: hovered && tip !== ""
+        ToolTip.text: tip
+    }
 
     function focusSearch() {
         search.forceActiveFocus()
@@ -40,32 +57,23 @@ Pane {
                 displayText: count === 0 ? qsTr("Looking for servers…") : currentText
                 onActivated: (index) => Tv.selectServer(index)
             }
-            ToolButton {
-                text: "+"
-                onClicked: sidebar.addServerRequested()
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Add a server by address")
-            }
-            ToolButton {
-                text: "●"
-                palette.buttonText: Tv.recorder.activeCount > 0 ? "#e04040" : sidebar.palette.buttonText
+            HeaderButton {
+                iconName: "record"
+                iconColor: Tv.recorder.activeCount > 0 ? "#e04040" : sidebar.palette.buttonText
                 onClicked: sidebar.recordingsRequested()
-                ToolTip.visible: hovered
-                ToolTip.text: Tv.recorder.activeCount > 0 ? qsTr("Recordings (%1 running)").arg(Tv.recorder.activeCount) : qsTr("Recordings")
+                tip: Tv.recorder.activeCount > 0 ? qsTr("Recordings (%1 running)").arg(Tv.recorder.activeCount) : qsTr("Recordings")
             }
-            ToolButton {
-                text: "⚙"
+            HeaderButton {
+                iconName: "settings"
                 onClicked: sidebar.settingsRequested()
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Settings")
+                tip: qsTr("Settings")
             }
-            ToolButton {
+            HeaderButton {
                 id: menuButton
-                text: "⋮"
+                iconName: "more"
+                tip: qsTr("Channel list")
                 enabled: Tv.currentServer >= 0
                 onClicked: mainMenu.open()
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Channel list")
 
                 Menu {
                     id: mainMenu
@@ -370,7 +378,7 @@ Pane {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                     opacity: 0.6
-                    text: Tv.servers.count === 0 ? qsTr("No servers found yet. Add one with +.")
+                    text: Tv.servers.count === 0 ? qsTr("No servers found yet. Add one in the settings.")
                           : search.text ? qsTr("No channel matches")
                           : sidebar.favouriteList >= 0 ? qsTr("This list is empty. Right-click a channel to add it.")
                           : qsTr("No channels")

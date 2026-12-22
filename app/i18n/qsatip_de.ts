@@ -58,10 +58,6 @@
         <translation>Suche nach Servern…</translation>
     </message>
     <message>
-        <source>Add a server by address</source>
-        <translation>Server über Adresse hinzufügen</translation>
-    </message>
-    <message>
         <source>Recordings (%1 running)</source>
         <translation>Aufnahmen (%1 laufen)</translation>
     </message>
@@ -206,10 +202,6 @@
         <translation>Ausblenden</translation>
     </message>
     <message>
-        <source>No servers found yet. Add one with +.</source>
-        <translation>Noch keine Server gefunden. Mit + einen hinzufügen.</translation>
-    </message>
-    <message>
         <source>No channel matches</source>
         <translation>Kein passender Sender</translation>
     </message>
@@ -302,6 +294,10 @@
     <message>
         <source>The list of this server is replaced by the imported one. A backup (.json) brings back its favourites too; for an M3U list, channels that are in both keep their names and hidden state.</source>
         <translation>Die Liste dieses Servers wird durch die importierte ersetzt. Eine Sicherung (.json) bringt auch ihre Favoriten zurück; bei einer M3U-Liste behalten Sender, die in beiden vorkommen, ihre Namen und ob sie ausgeblendet sind.</translation>
+    </message>
+    <message>
+        <source>No servers found yet. Add one in the settings.</source>
+        <translation>Noch keine Server gefunden. In den Einstellungen einen hinzufügen.</translation>
     </message>
 </context>
 <context>
@@ -583,14 +579,6 @@
     <message>
         <source>This channel needs another tuner, but the server&apos;s tuner is in use by %1.</source>
         <translation>Dieser Sender braucht einen anderen Tuner, aber der Tuner des Servers wird von %1 benutzt.</translation>
-    </message>
-    <message>
-        <source>Add server</source>
-        <translation>Server hinzufügen</translation>
-    </message>
-    <message>
-        <source>IP address, host:port or the URL of desc.xml</source>
-        <translation>IP-Adresse, Host:Port oder die URL von desc.xml</translation>
     </message>
     <message>
         <source>Keeps running in the tray, so recordings go on. Quit from the tray menu.</source>
@@ -1490,16 +1478,20 @@
         <translation>Geplante Aufnahmen laufen dann ohne Fenster weiter. Um nach der Anmeldung aufzunehmen, die App mit --hidden starten.</translation>
     </message>
     <message>
-        <source>Close</source>
-        <translation>Schließen</translation>
-    </message>
-    <message>
         <source>About</source>
         <translation>Über</translation>
     </message>
     <message>
         <source>%1 %2 · GPL-3.0-or-later · %3</source>
         <translation>%1 %2 · GPL-3.0-or-later · %3</translation>
+    </message>
+    <message>
+        <source>Add a server: IP address, host:port or the URL of desc.xml</source>
+        <translation>Server hinzufügen: IP-Adresse, Host:Port oder URL von desc.xml</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Hinzufügen</translation>
     </message>
 </context>
 <context>

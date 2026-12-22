@@ -10,9 +10,9 @@ import QSatip
 ApplicationWindow {
     id: dialog
     title: qsTr("Settings")
-    width: 720
+    width: 820
     height: 640
-    minimumWidth: 600
+    minimumWidth: 700
     minimumHeight: 440
     flags: Qt.Dialog
 
@@ -66,366 +66,398 @@ ApplicationWindow {
         opacity: 0.75
     }
 
-    header: TabBar {
-        id: tabs
-        TabButton { text: qsTr("General") }
-        TabButton { text: qsTr("Playback") }
-        TabButton { text: qsTr("Servers") }
-        TabButton { text: qsTr("Antenna") }
-        TabButton { text: qsTr("Recording") }
-        TabButton { text: qsTr("Logos") }
-        TabButton { text: qsTr("Logging") }
-    }
+    readonly property var sections: [qsTr("General"), qsTr("Playback"), qsTr("Servers"), qsTr("Antenna"),
+                                      qsTr("Recording"), qsTr("Logos"), qsTr("Logging")]
 
-    footer: DialogButtonBox {
-        Button {
-            text: qsTr("Close")
-            DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
-        }
-        onRejected: dialog.close()
-    }
-
-    StackLayout {
+    RowLayout {
         anchors.fill: parent
-        anchors.margins: 16
-        currentIndex: tabs.currentIndex
+        spacing: 0
 
-        // General.
-        Page {
-            Section { text: qsTr("Appearance") }
-            RowLayout {
-                Label { text: qsTr("Theme") }
-                ComboBox {
-                    implicitContentWidthPolicy: ComboBox.WidestText
-                    model: [qsTr("Like the system"), qsTr("Light"), qsTr("Dark")]
-                    currentIndex: Theme.mode
-                    onActivated: (index) => Theme.mode = index
+        // Section list on the left.
+        Pane {
+            Layout.fillHeight: true
+            Layout.preferredWidth: 180
+            padding: 8
+            background: Rectangle { color: Qt.darker(dialog.palette.window, Theme.dark ? 0.85 : 1.04) }
+
+            ListView {
+                id: tabs
+                anchors.fill: parent
+                model: dialog.sections
+                currentIndex: 0
+                spacing: 2
+                delegate: ItemDelegate {
+                    required property int index
+                    required property string modelData
+                    width: ListView.view.width
+                    text: modelData
+                    highlighted: ListView.isCurrentItem
+                    onClicked: tabs.currentIndex = index
                 }
+                Keys.onUpPressed: decrementCurrentIndex()
+                Keys.onDownPressed: incrementCurrentIndex()
             }
-            RowLayout {
-                Label { text: qsTr("Language") }
-                ComboBox {
-                    implicitContentWidthPolicy: ComboBox.WidestText
-                    id: languageBox
-                    // Language names stay in their own language.
-                    readonly property var codes: ["", "en", "de"]
-                    property string startLanguage
-                    Component.onCompleted: startLanguage = uiSettings.language
-                    model: [qsTr("Like the system"), "English", "Deutsch"]
-                    currentIndex: Math.max(0, codes.indexOf(uiSettings.language))
-                    onActivated: (index) => uiSettings.language = codes[index]
+        }
+
+        StackLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: 16
+            currentIndex: tabs.currentIndex
+
+            // General.
+            Page {
+                Section { text: qsTr("Appearance") }
+                RowLayout {
+                    Label { text: qsTr("Theme") }
+                    ComboBox {
+                        implicitContentWidthPolicy: ComboBox.WidestText
+                        model: [qsTr("Like the system"), qsTr("Light"), qsTr("Dark")]
+                        currentIndex: Theme.mode
+                        onActivated: (index) => Theme.mode = index
+                    }
                 }
-                Label {
-                    visible: uiSettings.language !== languageBox.startLanguage
-                    text: qsTr("Takes effect at the next start.")
-                    opacity: 0.6
+                RowLayout {
+                    Label { text: qsTr("Language") }
+                    ComboBox {
+                        implicitContentWidthPolicy: ComboBox.WidestText
+                        id: languageBox
+                        // Language names stay in their own language.
+                        readonly property var codes: ["", "en", "de"]
+                        property string startLanguage
+                        Component.onCompleted: startLanguage = uiSettings.language
+                        model: [qsTr("Like the system"), "English", "Deutsch"]
+                        currentIndex: Math.max(0, codes.indexOf(uiSettings.language))
+                        onActivated: (index) => uiSettings.language = codes[index]
+                    }
+                    Label {
+                        visible: uiSettings.language !== languageBox.startLanguage
+                        text: qsTr("Takes effect at the next start.")
+                        opacity: 0.6
+                    }
                 }
-            }
-            RowLayout {
-                Label { text: qsTr("Accent colour") }
-                Repeater {
-                    model: Theme.accents
-                    Rectangle {
-                        required property color modelData
-                        width: 26
-                        height: 26
-                        radius: 13
-                        color: modelData
-                        border.width: Qt.colorEqual(Theme.accent, modelData) ? 3 : 0
-                        border.color: palette.windowText
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: Theme.accent = parent.modelData
+                RowLayout {
+                    Label { text: qsTr("Accent colour") }
+                    Repeater {
+                        model: Theme.accents
+                        Rectangle {
+                            required property color modelData
+                            width: 26
+                            height: 26
+                            radius: 13
+                            color: modelData
+                            border.width: Qt.colorEqual(Theme.accent, modelData) ? 3 : 0
+                            border.color: palette.windowText
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Theme.accent = parent.modelData
+                            }
                         }
                     }
                 }
-            }
-            Section { text: qsTr("Tray") }
-            Switch {
-                text: qsTr("Keep running in the tray when the window is closed")
-                checked: uiSettings.tray
-                onToggled: uiSettings.tray = checked
-            }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                opacity: 0.7
-                text: qsTr("Planned recordings then go on without the window. To record after logging in, start the app with --hidden.")
-            }
-            Section { text: qsTr("About") }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                textFormat: Text.StyledText
-                linkColor: palette.highlight
-                text: qsTr("%1 %2 · GPL-3.0-or-later · %3")
-                    .arg(Qt.application.name).arg(Qt.application.version)
-                    .arg("<a href=\"https://github.com/issue/qsatip\">github.com/issue/qsatip</a>")
-                onLinkActivated: (link) => Qt.openUrlExternally(link)
-            }
-            Item { Layout.fillHeight: true }
-        }
-
-        // Playback.
-        GridLayout {
-            columns: 2
-            columnSpacing: 12
-            rowSpacing: 10
-            Label { text: qsTr("Audio language") }
-            ComboBox {
-                Layout.fillWidth: true
-                model: [qsTr("System language")].concat(dialog.languages.map(l => l.name))
-                currentIndex: dialog.player.audioLanguage === "" ? 0
-                              : dialog.indexOfCode(dialog.languages, dialog.player.audioLanguage) + 1
-                onActivated: (index) => dialog.player.audioLanguage = index === 0 ? "" : dialog.languages[index - 1].code
-            }
-            Label { text: qsTr("Subtitles") }
-            ComboBox {
-                Layout.fillWidth: true
-                model: [qsTr("Only when the broadcast asks")].concat(dialog.languages.map(l => l.name))
-                currentIndex: dialog.player.subtitleLanguage === "" ? 0
-                              : dialog.indexOfCode(dialog.languages, dialog.player.subtitleLanguage) + 1
-                onActivated: (index) => dialog.player.subtitleLanguage = index === 0 ? "" : dialog.languages[index - 1].code
-            }
-            Label { text: qsTr("Audio output") }
-            ComboBox {
-                Layout.fillWidth: true
-                model: dialog.audioDevices.map(d => d.name === "auto" ? qsTr("System default") : d.description || d.name)
-                currentIndex: Math.max(0, dialog.audioDevices.findIndex(d => d.name === dialog.player.audioDevice))
-                onActivated: (index) => dialog.player.audioDevice = dialog.audioDevices[index].name
-            }
-            Label { text: qsTr("Deinterlacing") }
-            ComboBox {
-                Layout.fillWidth: true
-                readonly property var values: ["auto", "yes", "no"]
-                model: [qsTr("Automatic"), qsTr("On"), qsTr("Off")]
-                currentIndex: values.indexOf(dialog.player.deinterlace)
-                onActivated: (index) => dialog.player.deinterlace = values[index]
-            }
-            Label { text: qsTr("Hardware decoding") }
-            Switch {
-                checked: dialog.player.hardwareDecoding
-                onToggled: dialog.player.hardwareDecoding = checked
-            }
-            Item { Layout.fillHeight: true; Layout.columnSpan: 2 }
-        }
-
-        // Servers.
-        Page {
-            Section { text: qsTr("Receiving") }
-            ComboBox {
-                Layout.fillWidth: true
-                model: [qsTr("RTP over UDP (the default)"), qsTr("RTP over the RTSP connection (TCP)"), qsTr("HTTP")]
-                currentIndex: Tv.transport
-                onActivated: (index) => Tv.transport = index
-            }
-            Note {
-                text: qsTr("TCP and HTTP get through firewalls and VPNs that drop UDP, and lose nothing on a "
-                           + "busy network, but react later to a weak signal. Applies from the next channel.")
-            }
-            Section { text: qsTr("Servers") }
-            ListView {
-                Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(contentHeight, 150)
-                clip: true
-                model: Tv.servers
-                delegate: ItemDelegate {
-                    required property int index
-                    required property string name
-                    required property string host
-                    required property string tuners
-                    required property bool manual
-                    width: ListView.view.width
-                    text: name + "  ·  " + host + (manual ? "  ·  " + qsTr("added by hand") : "")
-                          + (tuners ? "\n" + tuners : "")
-                    onClicked: dialog.serverDetailsRequested(index)
+                Section { text: qsTr("Tray") }
+                Switch {
+                    text: qsTr("Keep running in the tray when the window is closed")
+                    checked: uiSettings.tray
+                    onToggled: uiSettings.tray = checked
                 }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    opacity: 0.7
+                    text: qsTr("Planned recordings then go on without the window. To record after logging in, start the app with --hidden.")
+                }
+                Section { text: qsTr("About") }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    textFormat: Text.StyledText
+                    linkColor: palette.highlight
+                    text: qsTr("%1 %2 · GPL-3.0-or-later · %3")
+                        .arg(Qt.application.name).arg(Qt.application.version)
+                        .arg("<a href=\"https://github.com/issue/qsatip\">github.com/issue/qsatip</a>")
+                    onLinkActivated: (link) => Qt.openUrlExternally(link)
+                }
+                Item { Layout.fillHeight: true }
             }
-            Section { text: qsTr("Several servers") }
-            Switch {
-                text: qsTr("When a server has no free tuner, use another one")
-                checked: Tv.useOtherServers
-                onToggled: Tv.useOtherServers = checked
-            }
-            Note {
-                text: qsTr("Only servers whose tuners can receive the channel's system are tried. For satellite, "
-                           + "the inputs (src) of the servers must lead to the same satellites.")
-            }
+
+            // Playback.
             GridLayout {
-                id: pinGrid
-                visible: Tv.currentServer >= 0
                 columns: 2
-                Layout.fillWidth: true
-                readonly property var pin: { Tv.currentServer; Tv.useOtherServers; return Tv.serverPin(Tv.currentServer) }
-                readonly property int frontends: { Tv.currentServer; return Tv.serverFrontends(Tv.currentServer) }
-                Label { text: qsTr("Tuner of this server") }
+                columnSpacing: 12
+                rowSpacing: 10
+                Label { text: qsTr("Audio language") }
                 ComboBox {
                     Layout.fillWidth: true
-                    model: {
-                        let list = [qsTr("Any free one")]
-                        for (let i = 1; i <= pinGrid.frontends; ++i)
-                            list.push(qsTr("Always tuner %1").arg(i))
-                        return list
+                    model: [qsTr("System language")].concat(dialog.languages.map(l => l.name))
+                    currentIndex: dialog.player.audioLanguage === "" ? 0
+                                  : dialog.indexOfCode(dialog.languages, dialog.player.audioLanguage) + 1
+                    onActivated: (index) => dialog.player.audioLanguage = index === 0 ? "" : dialog.languages[index - 1].code
+                }
+                Label { text: qsTr("Subtitles") }
+                ComboBox {
+                    Layout.fillWidth: true
+                    model: [qsTr("Only when the broadcast asks")].concat(dialog.languages.map(l => l.name))
+                    currentIndex: dialog.player.subtitleLanguage === "" ? 0
+                                  : dialog.indexOfCode(dialog.languages, dialog.player.subtitleLanguage) + 1
+                    onActivated: (index) => dialog.player.subtitleLanguage = index === 0 ? "" : dialog.languages[index - 1].code
+                }
+                Label { text: qsTr("Audio output") }
+                ComboBox {
+                    Layout.fillWidth: true
+                    model: dialog.audioDevices.map(d => d.name === "auto" ? qsTr("System default") : d.description || d.name)
+                    currentIndex: Math.max(0, dialog.audioDevices.findIndex(d => d.name === dialog.player.audioDevice))
+                    onActivated: (index) => dialog.player.audioDevice = dialog.audioDevices[index].name
+                }
+                Label { text: qsTr("Deinterlacing") }
+                ComboBox {
+                    Layout.fillWidth: true
+                    readonly property var values: ["auto", "yes", "no"]
+                    model: [qsTr("Automatic"), qsTr("On"), qsTr("Off")]
+                    currentIndex: values.indexOf(dialog.player.deinterlace)
+                    onActivated: (index) => dialog.player.deinterlace = values[index]
+                }
+                Label { text: qsTr("Hardware decoding") }
+                Switch {
+                    checked: dialog.player.hardwareDecoding
+                    onToggled: dialog.player.hardwareDecoding = checked
+                }
+                Item { Layout.fillHeight: true; Layout.columnSpan: 2 }
+            }
+
+            // Servers.
+            Page {
+                Section { text: qsTr("Receiving") }
+                ComboBox {
+                    Layout.fillWidth: true
+                    model: [qsTr("RTP over UDP (the default)"), qsTr("RTP over the RTSP connection (TCP)"), qsTr("HTTP")]
+                    currentIndex: Tv.transport
+                    onActivated: (index) => Tv.transport = index
+                }
+                Note {
+                    text: qsTr("TCP and HTTP get through firewalls and VPNs that drop UDP, and lose nothing on a "
+                               + "busy network, but react later to a weak signal. Applies from the next channel.")
+                }
+                Section { text: qsTr("Servers") }
+                ListView {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(contentHeight, 150)
+                    clip: true
+                    model: Tv.servers
+                    delegate: ItemDelegate {
+                        required property int index
+                        required property string name
+                        required property string host
+                        required property string tuners
+                        required property bool manual
+                        width: ListView.view.width
+                        text: name + "  ·  " + host + (manual ? "  ·  " + qsTr("added by hand") : "")
+                              + (tuners ? "\n" + tuners : "")
+                        onClicked: dialog.serverDetailsRequested(index)
                     }
-                    currentIndex: pinGrid.pin.frontend || 0
-                    onActivated: (index) => Tv.setServerPin(Tv.currentServer, index, pinGrid.pin.only)
                 }
-                CheckBox {
-                    Layout.columnSpan: 2
-                    text: qsTr("Keep this server's channels on this server")
-                    checked: pinGrid.pin.only || false
-                    enabled: Tv.useOtherServers
-                    onToggled: Tv.setServerPin(Tv.currentServer, pinGrid.pin.frontend || 0, checked)
-                }
-            }
-            Section { text: qsTr("Added by hand"); visible: Tv.manualServers.length > 0 }
-            Repeater {
-                model: Tv.manualServers
                 RowLayout {
-                    required property string modelData
                     Layout.fillWidth: true
-                    Label { text: modelData; Layout.fillWidth: true; elide: Text.ElideMiddle }
-                    Button { text: qsTr("Remove"); onClicked: Tv.removeManualServer(modelData) }
+                    TextField {
+                        id: addressField
+                        Layout.fillWidth: true
+                        placeholderText: qsTr("Add a server: IP address, host:port or the URL of desc.xml")
+                        selectByMouse: true
+                        onAccepted: addButton.clicked()
+                    }
+                    Button {
+                        id: addButton
+                        text: qsTr("Add")
+                        enabled: addressField.text.trim() !== ""
+                        onClicked: { Tv.addServer(addressField.text.trim()); addressField.text = "" }
+                    }
                 }
-            }
-            Item { Layout.fillHeight: true }
-        }
-
-        // Antenna.
-        ColumnLayout {
-            Label {
-                visible: !Tv.scan.systems.includes("dvbs")
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: qsTr("The current server has no satellite tuners.")
-            }
-            AntennaSetup {
-                visible: Tv.scan.systems.includes("dvbs")
-                Layout.fillWidth: true
-            }
-            Section { text: qsTr("Tuning data") }
-            Note {
-                textFormat: Text.StyledText
-                onLinkActivated: (link) => Qt.openUrlExternally(link)
-                text: qsTr("Known transponders and transmitters from <a href=\"https://git.linuxtv.org/dtv-scan-tables.git\">dtv-scan-tables</a> "
-                           + "(GPL-2.0 and LGPL-2.1). The search follows the network from there, so old data is usually fine.")
-            }
-            RowLayout {
-                Label { text: Tv.scan.tablesInfo; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideRight }
-                Button {
-                    text: qsTr("Update")
-                    enabled: !Tv.scan.updatingTables
-                    onClicked: Tv.scan.updateTables()
+                Section { text: qsTr("Several servers") }
+                Switch {
+                    text: qsTr("When a server has no free tuner, use another one")
+                    checked: Tv.useOtherServers
+                    onToggled: Tv.useOtherServers = checked
                 }
-            }
-            Item { Layout.fillHeight: true }
-        }
-
-        // Recording.
-        Page {
-            Section { text: qsTr("Timeshift") }
-            RowLayout {
-                Label { text: qsTr("Keep the last") }
-                SpinBox {
-                    from: 0; to: 240; stepSize: 15
-                    value: dialog.player ? dialog.player.timeshiftMinutes : 0
-                    onValueModified: dialog.player.timeshiftMinutes = value
+                Note {
+                    text: qsTr("Only servers whose tuners can receive the channel's system are tried. For satellite, "
+                               + "the inputs (src) of the servers must lead to the same satellites.")
                 }
-                Label { text: qsTr("minutes of live TV on disk") }
-            }
-            Note {
-                text: qsTr("Pause and rewind live TV with Space, ← and →; End goes back to live. An hour of an HD channel "
-                           + "takes about 5 GB in the cache folder, at most half of the free space. 0 keeps a short buffer in memory. "
-                           + "Applies from the next channel.")
-            }
-            Section { text: qsTr("Folder") }
-            RowLayout {
-                TextField {
-                    id: folderField
-                    text: Tv.recorder.folder
-                    selectByMouse: true
+                GridLayout {
+                    id: pinGrid
+                    visible: Tv.currentServer >= 0
+                    columns: 2
                     Layout.fillWidth: true
-                    onEditingFinished: Tv.recorder.folder = text
+                    readonly property var pin: { Tv.currentServer; Tv.useOtherServers; return Tv.serverPin(Tv.currentServer) }
+                    readonly property int frontends: { Tv.currentServer; return Tv.serverFrontends(Tv.currentServer) }
+                    Label { text: qsTr("Tuner of this server") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        model: {
+                            let list = [qsTr("Any free one")]
+                            for (let i = 1; i <= pinGrid.frontends; ++i)
+                                list.push(qsTr("Always tuner %1").arg(i))
+                            return list
+                        }
+                        currentIndex: pinGrid.pin.frontend || 0
+                        onActivated: (index) => Tv.setServerPin(Tv.currentServer, index, pinGrid.pin.only)
+                    }
+                    CheckBox {
+                        Layout.columnSpan: 2
+                        text: qsTr("Keep this server's channels on this server")
+                        checked: pinGrid.pin.only || false
+                        enabled: Tv.useOtherServers
+                        onToggled: Tv.setServerPin(Tv.currentServer, pinGrid.pin.frontend || 0, checked)
+                    }
                 }
-                Button { text: qsTr("Choose…"); onClicked: folderDialog.open() }
+                Section { text: qsTr("Added by hand"); visible: Tv.manualServers.length > 0 }
+                Repeater {
+                    model: Tv.manualServers
+                    RowLayout {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        Label { text: modelData; Layout.fillWidth: true; elide: Text.ElideMiddle }
+                        Button { text: qsTr("Remove"); onClicked: Tv.removeManualServer(modelData) }
+                    }
+                }
+                Item { Layout.fillHeight: true }
             }
-            FolderDialog {
-                id: folderDialog
-                currentFolder: "file://" + Tv.recorder.folder
-                onAccepted: Tv.recorder.folder = decodeURIComponent(selectedFolder.toString().replace(/^file:\/\//, ""))
-            }
-            Section { text: qsTr("Extra time") }
-            GridLayout {
-                columns: 3
-                Label { text: qsTr("Start earlier by") }
-                SpinBox { from: 0; to: 60; value: Tv.recorder.padBefore; onValueModified: Tv.recorder.padBefore = value }
-                Label { text: qsTr("min") }
-                Label { text: qsTr("End later by") }
-                SpinBox { from: 0; to: 120; value: Tv.recorder.padAfter; onValueModified: Tv.recorder.padAfter = value }
-                Label { text: qsTr("min") }
-            }
-            Note {
-                text: qsTr("Programmes rarely run exactly on time. A recording keeps every stream of the channel, "
-                           + "with the programme details in a .json file next to it. Recordings only run while the app is open.")
-            }
-            Item { Layout.fillHeight: true }
-        }
 
-        // Logos.
-        Page {
-            Switch {
-                text: qsTr("Load logos from the tv-logos collection")
-                checked: Tv.logos.enabled
-                onToggled: Tv.logos.enabled = checked
-            }
-            Note {
-                textFormat: Text.StyledText
-                onLinkActivated: (link) => Qt.openUrlExternally(link)
-                text: qsTr("Logos come from <a href=\"https://github.com/tv-logo/tv-logos\">github.com/tv-logo/tv-logos</a> "
-                           + "and are stored on this computer. They are not part of this app: the collection is free for "
-                           + "personal use, and the logos are trademarks of their owners. Only GitHub sees which logos "
-                           + "are loaded. The logo of each channel can be chosen in its right-click menu.")
-            }
-            RowLayout {
-                visible: Tv.logos.enabled
+            // Antenna.
+            ColumnLayout {
                 Label {
+                    visible: !Tv.scan.systems.includes("dvbs")
                     Layout.fillWidth: true
-                    font.pixelSize: 12
-                    text: Tv.logos.status !== "" ? Tv.logos.status
-                        : Tv.logos.ready ? qsTr("%1 logos in the list").arg(Tv.logos.logoCount) : ""
+                    wrapMode: Text.Wrap
+                    text: qsTr("The current server has no satellite tuners.")
                 }
-                Button { text: qsTr("Reload"); onClicked: Tv.logos.clearCache() }
+                AntennaSetup {
+                    visible: Tv.scan.systems.includes("dvbs")
+                    Layout.fillWidth: true
+                }
+                Section { text: qsTr("Tuning data") }
+                Note {
+                    textFormat: Text.StyledText
+                    onLinkActivated: (link) => Qt.openUrlExternally(link)
+                    text: qsTr("Known transponders and transmitters from <a href=\"https://git.linuxtv.org/dtv-scan-tables.git\">dtv-scan-tables</a> "
+                               + "(GPL-2.0 and LGPL-2.1). The search follows the network from there, so old data is usually fine.")
+                }
+                RowLayout {
+                    Label { text: Tv.scan.tablesInfo; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideRight }
+                    Button {
+                        text: qsTr("Update")
+                        enabled: !Tv.scan.updatingTables
+                        onClicked: Tv.scan.updateTables()
+                    }
+                }
+                Item { Layout.fillHeight: true }
             }
-            Item { Layout.fillHeight: true }
-        }
 
-        // Logging.
-        Page {
-            Switch {
-                text: qsTr("Detailed log of the protocol and the app")
-                checked: logSettings.debug
-                onToggled: logSettings.debug = checked
-            }
-            Switch {
-                text: qsTr("Write the log to a file")
-                checked: logSettings.file
-                onToggled: logSettings.file = checked
-            }
-            Note { text: qsTr("Both take effect at the next start. The file is written anew each time:") }
-            RowLayout {
-                Label {
-                    text: Tv.logFilePath()
-                    font.pixelSize: 12
-                    elide: Text.ElideMiddle
-                    Layout.fillWidth: true
+            // Recording.
+            Page {
+                Section { text: qsTr("Timeshift") }
+                RowLayout {
+                    Label { text: qsTr("Keep the last") }
+                    SpinBox {
+                        from: 0; to: 240; stepSize: 15
+                        value: dialog.player ? dialog.player.timeshiftMinutes : 0
+                        onValueModified: dialog.player.timeshiftMinutes = value
+                    }
+                    Label { text: qsTr("minutes of live TV on disk") }
                 }
-                Button {
-                    text: qsTr("Open folder")
-                    onClicked: Qt.openUrlExternally("file://" + Tv.logFilePath().replace(/\/[^\/]*$/, ""))
+                Note {
+                    text: qsTr("Pause and rewind live TV with Space, ← and →; End goes back to live. An hour of an HD channel "
+                               + "takes about 5 GB in the cache folder, at most half of the free space. 0 keeps a short buffer in memory. "
+                               + "Applies from the next channel.")
                 }
+                Section { text: qsTr("Folder") }
+                RowLayout {
+                    TextField {
+                        id: folderField
+                        text: Tv.recorder.folder
+                        selectByMouse: true
+                        Layout.fillWidth: true
+                        onEditingFinished: Tv.recorder.folder = text
+                    }
+                    Button { text: qsTr("Choose…"); onClicked: folderDialog.open() }
+                }
+                FolderDialog {
+                    id: folderDialog
+                    currentFolder: "file://" + Tv.recorder.folder
+                    onAccepted: Tv.recorder.folder = decodeURIComponent(selectedFolder.toString().replace(/^file:\/\//, ""))
+                }
+                Section { text: qsTr("Extra time") }
+                GridLayout {
+                    columns: 3
+                    Label { text: qsTr("Start earlier by") }
+                    SpinBox { from: 0; to: 60; value: Tv.recorder.padBefore; onValueModified: Tv.recorder.padBefore = value }
+                    Label { text: qsTr("min") }
+                    Label { text: qsTr("End later by") }
+                    SpinBox { from: 0; to: 120; value: Tv.recorder.padAfter; onValueModified: Tv.recorder.padAfter = value }
+                    Label { text: qsTr("min") }
+                }
+                Note {
+                    text: qsTr("Programmes rarely run exactly on time. A recording keeps every stream of the channel, "
+                               + "with the programme details in a .json file next to it. Recordings only run while the app is open.")
+                }
+                Item { Layout.fillHeight: true }
             }
-            Item { Layout.fillHeight: true }
+
+            // Logos.
+            Page {
+                Switch {
+                    text: qsTr("Load logos from the tv-logos collection")
+                    checked: Tv.logos.enabled
+                    onToggled: Tv.logos.enabled = checked
+                }
+                Note {
+                    textFormat: Text.StyledText
+                    onLinkActivated: (link) => Qt.openUrlExternally(link)
+                    text: qsTr("Logos come from <a href=\"https://github.com/tv-logo/tv-logos\">github.com/tv-logo/tv-logos</a> "
+                               + "and are stored on this computer. They are not part of this app: the collection is free for "
+                               + "personal use, and the logos are trademarks of their owners. Only GitHub sees which logos "
+                               + "are loaded. The logo of each channel can be chosen in its right-click menu.")
+                }
+                RowLayout {
+                    visible: Tv.logos.enabled
+                    Label {
+                        Layout.fillWidth: true
+                        font.pixelSize: 12
+                        text: Tv.logos.status !== "" ? Tv.logos.status
+                            : Tv.logos.ready ? qsTr("%1 logos in the list").arg(Tv.logos.logoCount) : ""
+                    }
+                    Button { text: qsTr("Reload"); onClicked: Tv.logos.clearCache() }
+                }
+                Item { Layout.fillHeight: true }
+            }
+
+            // Logging.
+            Page {
+                Switch {
+                    text: qsTr("Detailed log of the protocol and the app")
+                    checked: logSettings.debug
+                    onToggled: logSettings.debug = checked
+                }
+                Switch {
+                    text: qsTr("Write the log to a file")
+                    checked: logSettings.file
+                    onToggled: logSettings.file = checked
+                }
+                Note { text: qsTr("Both take effect at the next start. The file is written anew each time:") }
+                RowLayout {
+                    Label {
+                        text: Tv.logFilePath()
+                        font.pixelSize: 12
+                        elide: Text.ElideMiddle
+                        Layout.fillWidth: true
+                    }
+                    Button {
+                        text: qsTr("Open folder")
+                        onClicked: Qt.openUrlExternally("file://" + Tv.logFilePath().replace(/\/[^\/]*$/, ""))
+                    }
+                }
+                Item { Layout.fillHeight: true }
+            }
         }
     }
 
