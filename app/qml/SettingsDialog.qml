@@ -6,15 +6,13 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import QSatip
 
-// A window of its own, so it can be moved, resized and closed.
-ApplicationWindow {
+ToolWindow {
     id: dialog
     title: qsTr("Settings")
     width: 820
     height: 640
     minimumWidth: 700
     minimumHeight: 440
-    flags: Qt.Dialog
 
     required property MpvItem player
     signal serverDetailsRequested(int row)
@@ -22,21 +20,7 @@ ApplicationWindow {
     property var languages: player.languageChoices()
     property var audioDevices: []
 
-    function open() {
-        audioDevices = player.audioDevices()
-        if (!visible && transientParent) {
-            x = transientParent.x + (transientParent.width - width) / 2
-            y = transientParent.y + (transientParent.height - height) / 2
-        }
-        show()
-        raise()
-        requestActivate()
-    }
-
-    Shortcut {
-        sequences: [StandardKey.Cancel, StandardKey.Close]
-        onActivated: dialog.close()
-    }
+    onAboutToOpen: audioDevices = player.audioDevices()
 
     function indexOfCode(list, code) {
         for (let i = 0; i < list.length; ++i)

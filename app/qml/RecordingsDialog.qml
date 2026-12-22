@@ -4,27 +4,17 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QSatip
 
-// Running, planned and finished recordings, in a window of their own.
-ApplicationWindow {
+// Running, planned and finished recordings.
+ToolWindow {
     id: dialog
     title: qsTr("Recordings")
     width: 680
     height: 540
     minimumWidth: 480
     minimumHeight: 320
-    flags: Qt.Dialog
 
     property var editing: null
 
-    function open() {
-        if (!visible && transientParent) {
-            x = transientParent.x + (transientParent.width - width) / 2
-            y = transientParent.y + (transientParent.height - height) / 2
-        }
-        show()
-        raise()
-        requestActivate()
-    }
     function play(file) {
         Tv.playFile(file)
         close()
@@ -32,11 +22,6 @@ ApplicationWindow {
             transientParent.raise()
             transientParent.requestActivate()
         }
-    }
-
-    Shortcut {
-        sequences: [StandardKey.Cancel, StandardKey.Close]
-        onActivated: dialog.close()
     }
 
     function sizeText(bytes) {

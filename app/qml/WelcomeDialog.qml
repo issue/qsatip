@@ -6,14 +6,16 @@ import QtQuick.Layouts
 import QSatip
 
 // First start: pick a server, see its tuners, then get channels.
-Dialog {
+ToolWindow {
     id: dialog
-    modal: true
-    anchors.centerIn: parent
-    width: Math.min(560, parent.width - 40)
-    height: Math.min(600, parent.height - 40)
-    closePolicy: Popup.NoAutoClose
+    modality: Qt.ApplicationModal
+    width: 560
+    height: 600
+    minimumWidth: 460
+    minimumHeight: 420
     title: qsTr("Welcome")
+    // Closing it counts as skipping, so it does not come back.
+    onClosing: setupSettings.done = true
 
     signal scanRequested()
 
@@ -33,6 +35,7 @@ Dialog {
 
     StackLayout {
         anchors.fill: parent
+        anchors.margins: 16
         currentIndex: dialog.page
 
         // Servers.

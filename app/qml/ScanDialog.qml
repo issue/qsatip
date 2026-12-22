@@ -5,22 +5,32 @@ import QtQuick.Layouts
 import QSatip
 
 // Channel search on the current server.
-Dialog {
+ToolWindow {
     id: dialog
     title: qsTr("Search for channels")
-    anchors.centerIn: parent
-    modal: true
-    closePolicy: scan.running ? Popup.NoAutoClose : Popup.CloseOnEscape
-    width: Math.min(520, parent.width - 40)
+    // It needs the tuner, so the rest of the app waits.
+    modality: Qt.ApplicationModal
+    width: 560
+    height: 520
+    minimumWidth: 480
+    minimumHeight: 400
+    // Esc can't stop a running search by accident; closing the window does.
+    closeOnEscape: !scan.running
+    onClosing: {
+        if (scan.running)
+            scan.cancel()
+        if (scan.hasResult)
+            scan.discard()
+    }
 
     readonly property ScanController scan: Tv.scan
     readonly property string system: systemBox.currentValue ?? ""
     readonly property bool idle: !scan.running && !scan.hasResult
 
-    onClosed: if (!scan.running && scan.hasResult) scan.discard()
 
     ColumnLayout {
         anchors.fill: parent
+        anchors.margins: 16
         spacing: 10
 
         // Settings, before the search.
@@ -167,6 +177,7 @@ Dialog {
         ColumnLayout {
             visible: !dialog.idle
             Layout.fillWidth: true
+            Layout.fillHeight: true
             spacing: 6
 
             ProgressBar {
@@ -190,7 +201,8 @@ Dialog {
             }
             Frame {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 200
+                Layout.fillHeight: true
+                Layout.minimumHeight: 120
                 padding: 4
                 ListView {
                     anchors.fill: parent
@@ -216,6 +228,11 @@ Dialog {
                       ? qsTr("Saving keeps your order, names and favourites for channels already in the list. New channels go to the end.")
                       : ""
             }
+        }
+        // Keeps the settings at the top.
+        Item {
+            visible: dialog.idle
+            Layout.fillHeight: true
         }
     }
 
