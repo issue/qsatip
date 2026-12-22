@@ -28,9 +28,12 @@ jobs:
           fi
 
   macos:
-    name: macOS dmg
+    name: macOS dmg (Apple silicon)
     needs: version
-    runs-on: macos-26
+    # Homebrew builds its libraries for the runner's macOS, so the oldest
+    # runner sets the oldest macOS the dmg runs on. Homebrew has no Intel
+    # packages any more, so there is no Intel dmg for now.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
       - name: Install packages
@@ -48,7 +51,7 @@ jobs:
         run: cd build && cpack
       - uses: actions/upload-artifact@v7
         with:
-          name: macos
+          name: macos-apple-silicon
           path: build/qsatip-*.dmg
           if-no-files-found: error
 
@@ -117,7 +120,7 @@ jobs:
           find "$QT_ROOT_DIR/plugins/sqldrivers" -name 'libqsql*.so' ! -name 'libqsqlite.so' -delete
           export QMAKE=$QT_ROOT_DIR/bin/qmake
           version=$(grep -oP 'project\(qsatip VERSION \K[0-9.]+' CMakeLists.txt)
-          export LDAI_OUTPUT=qsatip-$version-x86_64.AppImage
+          export LDAI_OUTPUT=qsatip-$version-linux-x86_64.AppImage
           ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage \
             --desktop-file AppDir/usr/share/applications/io.github.issue.qsatip.desktop
       - uses: actions/upload-artifact@v7
