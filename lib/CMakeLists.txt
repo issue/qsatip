@@ -2,6 +2,7 @@
 include(GenerateExportHeader)
 
 add_library(satip
+    include/satip/discovery.h
     include/satip/error.h
     include/satip/m3u.h
     include/satip/rtsp.h
@@ -10,10 +11,15 @@ add_library(satip
     include/satip/ssdp.h
     include/satip/tunerequest.h
     include/satip/version.h
+    src/discovery.cpp
     src/error.cpp
+    src/logging.cpp
+    src/logging.h
     src/m3u.cpp
     src/rtsp.cpp
     src/serverdescription.cpp
+    src/serverregistry.cpp
+    src/serverregistry.h
     src/signalstatus.cpp
     src/ssdp.cpp
     src/tunerequest.cpp

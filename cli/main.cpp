@@ -1,9 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "commands.h"
+
 #include <satip/version.h>
 
-#include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QTextStream>
+
+namespace {
+
+void usage(QTextStream &out)
+{
+    out << "Usage: satip-cli <command> [options]\n\n"
+           "Commands:\n"
+           "  discover   Find SAT>IP servers\n\n"
+           "Run 'satip-cli <command> --help' for the options of a command.\n";
+}
+
+}
 
 int main(int argc, char *argv[])
 {
@@ -11,18 +24,28 @@ int main(int argc, char *argv[])
     QCoreApplication::setApplicationName(QStringLiteral("satip-cli"));
     QCoreApplication::setApplicationVersion(satip::version());
 
-    QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("SAT>IP client tool"));
-    parser.addHelpOption();
-    parser.addVersionOption();
-    parser.addPositionalArgument(QStringLiteral("command"), QStringLiteral("Command to run."));
-    parser.process(app);
+    QStringList args = app.arguments();
+    const QString command = args.value(1);
+    QTextStream out(stdout);
+    QTextStream err(stderr);
 
-    const QStringList args = parser.positionalArguments();
-    if (args.isEmpty()) {
-        parser.showHelp(1);
+    if (command.isEmpty() || command == u"-h" || command == u"--help" || command == u"help") {
+        usage(command.isEmpty() ? err : out);
+        return command.isEmpty() ? 2 : 0;
+    }
+    if (command == u"-v" || command == u"--version") {
+        out << "satip-cli " << satip::version() << '\n';
+        return 0;
     }
 
-    QTextStream(stderr) << "Unknown command: " << args.first() << '\n';
-    return 1;
+    // Leave the program name in front so QCommandLineParser sees a normal argv.
+    args.removeAt(1);
+    args[0] = QStringLiteral("satip-cli ") + command;
+
+    if (command == u"discover")
+        return runDiscover(app, args);
+
+    err << "Unknown command: " << command << "\n\n";
+    usage(err);
+    return 2;
 }

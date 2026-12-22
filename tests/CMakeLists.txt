@@ -1,10 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
 
+# Tests of library internals include lib/src; that needs the static library.
+if(BUILD_SHARED_LIBS)
+    message(FATAL_ERROR "The tests need a static satip library")
+endif()
+
+add_library(satip_testsupport STATIC fakeserver.cpp fakeserver.h testutil.h)
+target_link_libraries(satip_testsupport PUBLIC satip::satip Qt6::Network Qt6::Test)
+target_include_directories(satip_testsupport PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/lib/src)
+target_compile_definitions(satip_testsupport PUBLIC SATIP_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+
 function(satip_add_test name)
     qt_add_executable(${name} ${name}.cpp)
-    target_link_libraries(${name} PRIVATE satip::satip Qt6::Test)
-    target_compile_definitions(${name} PRIVATE SATIP_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+    target_link_libraries(${name} PRIVATE satip_testsupport)
     set_target_properties(${name} PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
     add_test(NAME ${name} COMMAND ${name})
 endfunction()
@@ -17,3 +26,5 @@ satip_add_test(tst_rtsp)
 satip_add_test(tst_signalstatus)
 satip_add_test(tst_m3u)
 satip_add_test(tst_robustness)
+satip_add_test(tst_serverregistry)
+satip_add_test(tst_discovery)
