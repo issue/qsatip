@@ -97,8 +97,11 @@ int main(int argc, char *argv[])
                                     QStringLiteral("Add a server by address (IP, host:port or desc.xml URL)."),
                                     QStringLiteral("address"));
     parser.addOption(server);
+    const QCommandLineOption tv(QStringLiteral("tv"), QStringLiteral("Start in TV mode: full screen, for a remote."));
+    parser.addOption(tv);
     parser.process(app);
     app.setProperty("extraServers", parser.values(server));
+    app.setProperty("tvMode", parser.isSet(tv));
 
     // Ctrl+C and SIGTERM end the app normally, so the stream gets its TEARDOWN.
     std::signal(SIGINT, onQuitSignal);

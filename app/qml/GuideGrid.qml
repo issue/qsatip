@@ -41,7 +41,86 @@ Pane {
     }
     function close() {
         selected = null
+        selectedRow = -1
         visible = false
+    }
+    // Keyboard selection: the programme of a row at a time, or the one before
+    // or after it (direction -1 or 1).
+    function select(row, ms, direction) {
+        if (row < 0 || row >= list.count)
+            return
+        const channelIndex = Tv.channels.channelOfRow(row)
+        const events = Tv.guideRange(channelIndex, originMs, endMs)
+        let pick = null
+        for (const e of events) {
+            if (direction === 0 && e.startMs <= ms && ms < e.endMs)
+                pick = e
+            else if (direction > 0 && e.startMs >= ms && pick === null)
+                pick = e
+            else if (direction < 0 && e.endMs <= ms)
+                pick = e // the last one that ends before
+        }
+        // A row without a programme at that time keeps the time for the next row.
+        if (!pick && direction !== 0)
+            return
+        list.currentIndex = row
+        list.positionViewAtIndex(row, ListView.Contain)
+        if (!pick) {
+            selected = null
+            selectedRow = row
+            selectedMs = ms
+            return
+        }
+        const e = Object.assign({}, pick)
+        e.channelIndex = channelIndex
+        e.channelName = Tv.nameOf(channelIndex)
+        selected = e
+        selectedRow = row
+        selectedMs = Math.max(e.startMs, Math.min(ms, e.endMs - 1))
+        // Keep it on screen.
+        const left = xOf(e.startMs) - nameWidth
+        if (left < list.contentX || left > list.contentX + list.width - nameWidth - 120)
+            scrollTo(Math.max(e.startMs, originMs) - 15 * 60000)
+    }
+    property int selectedRow: -1
+    property double selectedMs: 0
+    function moveSelection(rows, direction) {
+        if (selectedRow < 0) {
+            const row = Math.max(0, Tv.channels.rowOfChannel(Tv.currentChannel))
+            select(row, Math.max(nowMs, originMs + list.contentX / pxPerMinute * 60000), 0)
+            return
+        }
+        if (rows !== 0) {
+            select(Math.max(0, Math.min(list.count - 1, selectedRow + rows)), selectedMs, 0)
+        } else if (selected) {
+            const before = selected.startMs
+            select(selectedRow, direction > 0 ? selected.endMs : selected.startMs, direction)
+            // Nothing before or after: move through the time instead.
+            if (selected && selected.startMs === before) {
+                selectedMs += direction * 30 * 60000
+                scrollTo(selectedMs - 30 * 60000)
+            }
+        } else {
+            // A channel without a guide: move through the time.
+            select(selectedRow, Math.max(originMs, Math.min(endMs - 1, selectedMs + direction * 30 * 60000)), 0)
+            scrollTo(selectedMs - 30 * 60000)
+        }
+    }
+    function activateSelection() {
+        if (!selected) {
+            // A channel without a guide can still be watched.
+            if (selectedRow >= 0) {
+                Tv.play(Tv.channels.channelOfRow(selectedRow))
+                close()
+            }
+            return
+        }
+        if (selected.running) {
+            Tv.play(selected.channelIndex)
+            close()
+        } else {
+            Tv.recordEvent(selected.channelIndex, selected)
+        }
     }
     function scrollTo(ms) {
         list.contentX = Math.max(0, Math.min(xOf(ms) - nameWidth, list.contentWidth - list.width))
@@ -66,7 +145,7 @@ Pane {
         function onGuideChanged() { if (grid.visible) grid.revision++ }
     }
 
-    Keys.onEscapePressed: selected ? selected = null : close()
+    Keys.onEscapePressed: close()
 
     background: Rectangle { color: palette.window }
 
@@ -111,8 +190,27 @@ Pane {
             ScrollBar.vertical: ScrollBar {}
             ScrollBar.horizontal: ScrollBar {}
 
-            Keys.onLeftPressed: contentX = Math.max(0, contentX - 30 * grid.pxPerMinute)
-            Keys.onRightPressed: contentX = Math.min(contentWidth - width, contentX + 30 * grid.pxPerMinute)
+            Keys.onLeftPressed: grid.moveSelection(0, -1)
+            Keys.onRightPressed: grid.moveSelection(0, 1)
+            Keys.onUpPressed: grid.moveSelection(-1, 0)
+            Keys.onDownPressed: grid.moveSelection(1, 0)
+            Keys.onReturnPressed: grid.activateSelection()
+            Keys.onEnterPressed: grid.activateSelection()
+            Keys.onSelectPressed: grid.activateSelection()
+            Keys.onPressed: (event) => {
+                if (event.key === Qt.Key_R || event.key === Qt.Key_MediaRecord) {
+                    if (grid.selected) Tv.recordEvent(grid.selected.channelIndex, grid.selected)
+                } else if (event.key === Qt.Key_PageUp) {
+                    grid.moveSelection(-8, 0)
+                } else if (event.key === Qt.Key_PageDown) {
+                    grid.moveSelection(8, 0)
+                } else if (event.key === Qt.Key_Back || event.key === Qt.Key_Guide) {
+                    grid.close()
+                } else {
+                    return
+                }
+                event.accepted = true
+            }
 
             // Time line: hours and half hours.
             header: Item {
@@ -238,6 +336,8 @@ Pane {
                                 e.channelIndex = row.channelIndex
                                 e.channelName = row.name
                                 grid.selected = e
+                                grid.selectedRow = row.index
+                                grid.selectedMs = e.startMs
                             }
                             onDoubleClicked: if (cell.modelData.running) Tv.play(row.channelIndex)
                         }
@@ -258,7 +358,7 @@ Pane {
                     x: list.contentX
                     width: grid.nameWidth
                     height: parent.height
-                    color: palette.window
+                    color: grid.selectedRow === row.index ? grid.tint(palette.highlight, 0.45) : palette.window
                     z: 2
                     RowLayout {
                         anchors.fill: parent

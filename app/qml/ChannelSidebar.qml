@@ -15,6 +15,7 @@ Pane {
     signal settingsRequested()
     signal serverDetailsRequested()
     signal recordingsRequested()
+    signal tvModeRequested()
 
     readonly property ChannelModel channels: Tv.channels
     readonly property bool editing: channels.editing
@@ -71,6 +72,7 @@ Pane {
                     y: menuButton.height
                     MenuItem { text: qsTr("Search for channels…"); onTriggered: sidebar.scanRequested() }
                     MenuItem { text: qsTr("Server details…"); onTriggered: sidebar.serverDetailsRequested() }
+                    MenuItem { text: qsTr("TV mode (F10)"); onTriggered: sidebar.tvModeRequested() }
                     MenuItem {
                         text: sidebar.editing ? qsTr("Finish editing") : qsTr("Edit channel list")
                         onTriggered: sidebar.channels.editing = !sidebar.editing

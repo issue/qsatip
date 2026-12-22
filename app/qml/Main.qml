@@ -13,6 +13,27 @@ ApplicationWindow {
     title: Tv.channelName ? Tv.channelName + " – " + Qt.application.name : Qt.application.name
 
     property bool fullScreen: visibility === Window.FullScreen
+    // Full screen and run with arrow keys, OK and Back, as on a TV.
+    property bool tvMode: false
+    font.pixelSize: tvMode ? 20 : Qt.application.font.pixelSize
+    onTvModeChanged: {
+        if (tvMode) {
+            mini = false
+            visibility = Window.FullScreen
+        } else {
+            visibility = Window.Windowed
+        }
+        uiSettings.tvMode = tvMode
+    }
+    Component.onCompleted: tvMode = uiSettings.tvMode || Qt.application.arguments.indexOf("--tv") >= 0
+    Settings {
+        id: uiSettings
+        category: "ui"
+        property bool tvMode: false
+    }
+    // Something over the picture that takes the keys.
+    readonly property bool overlayOpen: channelOverlay.visible || tvMenu.visible || teletext.visible
+                                        || guide.visible || guideGrid.visible
     property bool stayOnTop: false
     // A small borderless window on top with only the picture.
     property bool mini: false
@@ -101,7 +122,8 @@ ApplicationWindow {
     Shortcut { sequences: ["+", "="]; enabled: !window.typing; onActivated: player.volume += 5 }
     Shortcut { sequence: "-"; enabled: !window.typing; onActivated: player.volume -= 5 }
     Shortcut { sequence: "Backspace"; enabled: !window.typing && numberEntry.text === ""; onActivated: Tv.playPrevious() }
-    Shortcut { sequence: "Esc"; enabled: window.fullScreen || window.mini; onActivated: window.mini ? window.mini = false : window.visibility = Window.Windowed }
+    Shortcut { sequence: "Esc"; enabled: (window.fullScreen || window.mini) && !window.tvMode; onActivated: window.mini ? window.mini = false : window.visibility = Window.Windowed }
+    Shortcut { sequence: "F10"; onActivated: window.tvMode = !window.tvMode }
     Shortcut { sequence: "PgUp"; onActivated: Tv.zap(-1) }
     Shortcut { sequence: "PgDown"; onActivated: Tv.zap(1) }
     Shortcut { sequence: StandardKey.Preferences; onActivated: settingsDialog.open() }
@@ -120,6 +142,7 @@ ApplicationWindow {
             onSettingsRequested: settingsDialog.open()
             onServerDetailsRequested: serverDialog.openFor(Tv.currentServer)
             onRecordingsRequested: recordingsDialog.open()
+            onTvModeRequested: window.tvMode = true
         }
 
         Rectangle {
@@ -134,17 +157,64 @@ ApplicationWindow {
             Keys.onLeftPressed: (event) => { player.seekBy(event.modifiers & Qt.ShiftModifier ? -60 : -10); controls.show() }
             Keys.onRightPressed: (event) => { player.seekBy(event.modifiers & Qt.ShiftModifier ? 60 : 10); controls.show() }
             Keys.onPressed: (event) => {
-                if (event.key === Qt.Key_End) {
+                const k = event.key
+                if (k === Qt.Key_End) {
                     player.goLive()
                     controls.show()
-                    event.accepted = true
-                } else if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9) {
-                    numberEntry.add(event.key - Qt.Key_0)
-                    event.accepted = true
-                } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && numberEntry.text !== "") {
+                } else if (k >= Qt.Key_0 && k <= Qt.Key_9) {
+                    numberEntry.add(k - Qt.Key_0)
+                } else if ((k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select) && numberEntry.text !== "") {
                     numberEntry.commit()
-                    event.accepted = true
+                } else if ((k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Select) && window.tvMode) {
+                    channelOverlay.open()
+                } else if ((k === Qt.Key_Escape || k === Qt.Key_Back || k === Qt.Key_Menu) && window.tvMode) {
+                    tvMenu.open()
+                } else if (k === Qt.Key_Menu) {
+                    tvMenu.open()
+                // Remote control keys.
+                } else if (k === Qt.Key_ChannelUp) {
+                    Tv.zap(-1)
+                } else if (k === Qt.Key_ChannelDown) {
+                    Tv.zap(1)
+                } else if (k === Qt.Key_LastNumberRedial) {
+                    Tv.playPrevious()
+                } else if (k === Qt.Key_Guide) {
+                    guideGrid.open()
+                } else if (k === Qt.Key_Info) {
+                    guide.visible ? guide.close() : guide.open()
+                } else if (k === Qt.Key_MediaRecord) {
+                    Tv.toggleRecording()
+                } else if (k === Qt.Key_MediaTogglePlayPause || k === Qt.Key_MediaPlay || k === Qt.Key_MediaPause || k === Qt.Key_Play) {
+                    player.paused = k === Qt.Key_MediaPlay || k === Qt.Key_Play ? false : k === Qt.Key_MediaPause ? true : !player.paused
+                    controls.show()
+                } else if (k === Qt.Key_MediaStop) {
+                    player.goLive()
+                } else if (k === Qt.Key_AudioRewind || k === Qt.Key_MediaPrevious) {
+                    player.seekBy(-30)
+                    controls.show()
+                } else if (k === Qt.Key_AudioForward || k === Qt.Key_MediaNext) {
+                    player.seekBy(30)
+                    controls.show()
+                } else if (k === Qt.Key_Subtitle) {
+                    player.cycleSubtitle()
+                    controls.show()
+                } else if (k === Qt.Key_AudioCycleTrack) {
+                    player.cycleAudio()
+                    controls.show()
+                } else if (k === Qt.Key_VolumeUp) {
+                    player.volume += 5
+                } else if (k === Qt.Key_VolumeDown) {
+                    player.volume -= 5
+                } else if (k === Qt.Key_VolumeMute) {
+                    player.muted = !player.muted
+                } else if (k === Qt.Key_Settings) {
+                    settingsDialog.open()
+                } else if (k === Qt.Key_Red || k === Qt.Key_Green || k === Qt.Key_Yellow || k === Qt.Key_Blue) {
+                    if (Tv.teletext.available) teletext.open()
+                } else {
+                    return
                 }
+                event.accepted = true
             }
 
             MpvItem {
@@ -245,11 +315,42 @@ ApplicationWindow {
                 wrapMode: Text.Wrap
                 color: "white"
                 font.pixelSize: 18
-                visible: !player.videoRunning || Tv.message !== ""
+                visible: (!player.videoRunning || Tv.message !== "") && !window.overlayOpen
                 text: Tv.message !== "" ? Tv.message
                       : Tv.currentChannel < 0 ? qsTr("Pick a channel") : ""
                 style: Text.Outline
                 styleColor: "#80000000"
+            }
+
+            ChannelOverlay {
+                id: channelOverlay
+                anchors.fill: parent
+                z: 5
+                onVisibleChanged: if (!visible) videoArea.forceActiveFocus()
+            }
+
+            TvMenu {
+                id: tvMenu
+                anchors.fill: parent
+                z: 6
+                onVisibleChanged: if (!visible && !window.overlayOpen) videoArea.forceActiveFocus()
+                entries: {
+                    let list = [[qsTr("Channels"), () => channelOverlay.open()],
+                                [qsTr("Programme guide"), () => guideGrid.open()],
+                                [qsTr("Now and next"), () => guide.open()],
+                                [qsTr("Recordings"), () => recordingsDialog.open()]]
+                    if (Tv.teletext.available)
+                        list.push([qsTr("Teletext"), () => teletext.open()])
+                    if (player.audioTracks.length > 1)
+                        list.push([qsTr("Next audio track"), () => { player.cycleAudio(); controls.show() }])
+                    if (player.subtitleTracks.length > 0)
+                        list.push([qsTr("Next subtitles"), () => { player.cycleSubtitle(); controls.show() }])
+                    list.push([Tv.recordingCurrent ? qsTr("Stop recording") : qsTr("Record"), () => Tv.toggleRecording()])
+                    list.push([qsTr("Settings"), () => settingsDialog.open()])
+                    list.push([window.tvMode ? qsTr("Leave TV mode") : qsTr("TV mode"), () => window.tvMode = !window.tvMode])
+                    list.push([qsTr("Quit"), () => Qt.quit()])
+                    return list
+                }
             }
 
             TeletextPanel {

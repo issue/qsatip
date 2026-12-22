@@ -40,7 +40,7 @@ qt_add_qml_module(qsatip
     URI QSatip
     VERSION 1.0
     QML_FILES qml/Main.qml qml/Osd.qml qml/PlayerControls.qml qml/ChannelSidebar.qml qml/ScanDialog.qml qml/TextDialog.qml qml/GuidePanel.qml qml/GuideGrid.qml qml/StreamInfo.qml qml/ChannelLogo.qml qml/LogoDialog.qml qml/SettingsDialog.qml qml/ServerDialog.qml
-        qml/RecordingsDialog.qml qml/TeletextPanel.qml qml/WelcomeDialog.qml qml/AntennaSetup.qml
+        qml/RecordingsDialog.qml qml/TeletextPanel.qml qml/ChannelOverlay.qml qml/TvMenu.qml qml/WelcomeDialog.qml qml/AntennaSetup.qml
 )
 
 target_include_directories(qsatip PRIVATE src)
