@@ -5,6 +5,7 @@
 #include <satip/discovery.h>
 
 #include <QNetworkInterface>
+#include <QRegularExpression>
 #include <QSignalSpy>
 
 using namespace satip;
@@ -43,6 +44,49 @@ private slots:
         QVERIFY(!loopbackName().isEmpty());
         qRegisterMetaType<satip::ServerInfo>();
         qRegisterMetaType<satip::Error>();
+    }
+
+    // Like the first start on macOS, where sends fail until the user allows
+    // local network access: the search is tried again every two seconds,
+    // with fresh sockets each time.
+    void failedSearchIsRetried()
+    {
+#ifdef Q_OS_WIN
+        QSKIP("Windows sends to port 0, so the send can't be made to fail");
+#endif
+        Discovery::Options o = localOptions(1900);
+        o.searchPort = 0; // Linux and macOS refuse to send to port 0
+        QTest::ignoreMessage(QtInfoMsg, QRegularExpression(QStringLiteral("search could not be sent, trying again every 2 s")));
+        Discovery discovery(o);
+        discovery.start();
+        QTest::qWait(4500);
+    }
+
+    // The first searches get no answer (on macOS: dropped while the local
+    // network prompt is open). Searching goes on until a server answers.
+    void searchesUntilAServerAnswers()
+    {
+        FakeHttpServer http;
+        http.setFile("/desc.xml", readTestFile("satpi/desc-dvbt.xml"));
+        FakeSsdpResponder ssdp;
+        ssdp.location = http.baseUrl() + "/desc.xml";
+        ssdp.answer = false;
+
+        Discovery discovery(localOptions(ssdp.port()));
+        QSignalSpy added(&discovery, &Discovery::serverAdded);
+        discovery.start();
+        // Three copies at once, again after 2 s.
+        QTRY_VERIFY_WITH_TIMEOUT(ssdp.searchesReceived() >= 6, 4000);
+        QVERIFY(added.isEmpty());
+
+        ssdp.answer = true;
+        QVERIFY(added.wait(6000));
+
+        // Found: back to the slow schedule.
+        QTest::qWait(200); // the rest of the three copies
+        const int searches = ssdp.searchesReceived();
+        QTest::qWait(5000);
+        QCOMPARE(ssdp.searchesReceived(), searches);
     }
 
     void searchFindsServer()

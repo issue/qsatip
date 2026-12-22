@@ -10,6 +10,8 @@
 #include <QNetworkReply>
 #include <QPointer>
 #include <QTimer>
+
+#include <algorithm>
 #include <QUdpSocket>
 
 namespace satip {
@@ -79,9 +81,17 @@ struct Discovery::Private
     QTimer expireTimer;
     QTimer pollTimer;
     QTimer researchTimer;
+    // Until a server answers or after a failed send: rebuild the sockets and
+    // search again, backing off.
+    QTimer retryTimer;
+    int retryDelayMs = 0;
+    bool sendFailed = false;
+    bool wasFailing = false;
     QString interfaceSignature;
     bool running = false;
 
+    bool foundAny() const;
+    void planRetry();
     QList<Interface> suitableInterfaces() const;
     QString signatureOf(const QList<Interface> &list) const;
     void rebuildSockets();
@@ -90,6 +100,39 @@ struct Discovery::Private
     void apply(const QList<ServerRegistry::Event> &events);
     void tryManual(const QString &address, const QList<QUrl> &candidates);
 };
+
+bool Discovery::Private::foundAny() const
+{
+    const QList<ServerInfo> list = registry.servers();
+    return std::any_of(list.cbegin(), list.cend(), [](const ServerInfo &s) { return !s.manual; });
+}
+
+// macOS blocks local traffic until the user allows it in the local network
+// prompt: some sends fail, others are dropped without an error, and the
+// sockets may need to be made anew. While sends fail, search again every two
+// seconds, so servers show up right after the user allows it. While nobody
+// answers, back off to once a minute.
+void Discovery::Private::planRetry()
+{
+    if (sendFailed) {
+        if (!wasFailing)
+            qCInfo(lcSsdp) << "search could not be sent, trying again every 2 s";
+        wasFailing = true;
+        retryDelayMs = 0;
+        retryTimer.start(2000);
+        return;
+    }
+    if (wasFailing)
+        qCInfo(lcSsdp) << "search sent again";
+    wasFailing = false;
+    if (foundAny()) {
+        retryDelayMs = 0;
+        return;
+    }
+    retryDelayMs = retryDelayMs ? qMin(retryDelayMs * 2, 60000) : 2000;
+    qCDebug(lcSsdp) << "no server answered yet, searching again in" << retryDelayMs << "ms";
+    retryTimer.start(retryDelayMs);
+}
 
 QList<Discovery::Private::Interface> Discovery::Private::suitableInterfaces() const
 {
@@ -297,6 +340,17 @@ Discovery::Discovery(const Options &options, QObject *parent) : QObject(parent),
 
     d->researchTimer.setInterval(options.researchIntervalMs);
     connect(&d->researchTimer, &QTimer::timeout, this, &Discovery::searchNow);
+
+    d->retryTimer.setSingleShot(true);
+    connect(&d->retryTimer, &QTimer::timeout, this, [this] {
+        // A server may have answered since this was planned.
+        if (!d->sendFailed && d->foundAny()) {
+            d->retryDelayMs = 0;
+            return;
+        }
+        d->rebuildSockets();
+        searchNow();
+    });
 }
 
 Discovery::~Discovery()
@@ -322,6 +376,9 @@ void Discovery::stop()
     d->expireTimer.stop();
     d->pollTimer.stop();
     d->researchTimer.stop();
+    d->retryTimer.stop();
+    d->retryDelayMs = 0;
+    d->wasFailing = false;
     d->closeSockets();
 }
 
@@ -332,11 +389,17 @@ void Discovery::searchNow()
     const QByteArray request = buildSearchRequest(2, "Qt/6 UPnP/1.1 libsatip/1.0");
     // Three copies within 100 ms (spec 3.3.4).
     for (int delay : {0, 40, 80}) {
-        QTimer::singleShot(delay, this, [this, request] {
+        QTimer::singleShot(delay, this, [this, request, first = delay == 0, last = delay == 80] {
+            if (first)
+                d->sendFailed = false;
             for (const auto &i : std::as_const(d->interfaces)) {
-                if (i.search)
-                    i.search->writeDatagram(request, d->options.searchAddress, d->options.searchPort);
+                if (i.search && i.search->writeDatagram(request, d->options.searchAddress, d->options.searchPort) < 0) {
+                    qCDebug(lcSsdp) << "search on" << i.name << "failed:" << i.search->errorString();
+                    d->sendFailed = true;
+                }
             }
+            if (last && d->running)
+                d->planRetry();
         });
     }
 }
