@@ -28,6 +28,11 @@ class MpvItem : public QQuickFramebufferObject
     // "auto", "yes" or "no".
     Q_PROPERTY(QString deinterlace READ deinterlace WRITE setDeinterlace NOTIFY pictureChanged)
     Q_PROPERTY(bool hardwareDecoding READ hardwareDecoding WRITE setHardwareDecoding NOTIFY pictureChanged)
+    // ISO 639-2 codes; empty audio means the system language.
+    Q_PROPERTY(QString audioLanguage READ audioLanguage WRITE setAudioLanguage NOTIFY languagesChanged)
+    Q_PROPERTY(QString subtitleLanguage READ subtitleLanguage WRITE setSubtitleLanguage NOTIFY languagesChanged)
+    // mpv's device name, "auto" for the system default.
+    Q_PROPERTY(QString audioDevice READ audioDevice WRITE setAudioDevice NOTIFY audioDeviceChanged)
 
 public:
     explicit MpvItem(QQuickItem *parent = nullptr);
@@ -60,6 +65,17 @@ public:
     void setDeinterlace(const QString &mode);
     bool hardwareDecoding() const { return m_hwdec; }
     void setHardwareDecoding(bool on);
+    QString audioLanguage() const { return m_audioLanguage; }
+    void setAudioLanguage(const QString &code);
+    QString subtitleLanguage() const { return m_subtitleLanguage; }
+    void setSubtitleLanguage(const QString &code);
+    QString audioDevice() const { return m_audioDevice; }
+    void setAudioDevice(const QString &device);
+    // {name, description} of the outputs mpv knows.
+    Q_INVOKABLE QVariantList audioDevices() const;
+    // {code, name} of common broadcast languages, sorted by name.
+    Q_INVOKABLE QVariantList languageChoices() const;
+
     // Back to the automatic aspect, no fill and no zoom.
     Q_INVOKABLE void resetPicture();
 
@@ -75,6 +91,8 @@ signals:
     void tracksChanged();
     void volumeChanged();
     void pictureChanged();
+    void languagesChanged();
+    void audioDeviceChanged();
     void playbackError(const QString &message);
 
 private:
@@ -82,6 +100,7 @@ private:
     void setVideoRunning(bool running);
     void refreshInfo();
     void refreshTracks();
+    void applyLanguages();
 
     mpv_handle *m_mpv = nullptr;
     bool m_videoRunning = false;
@@ -95,6 +114,9 @@ private:
     int m_zoom = 0;
     QString m_deinterlace = QStringLiteral("auto");
     bool m_hwdec = true;
+    QString m_audioLanguage;
+    QString m_subtitleLanguage;
+    QString m_audioDevice = QStringLiteral("auto");
 
     friend class MpvRenderer;
 };

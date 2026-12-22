@@ -71,6 +71,7 @@ TvController::TvController(QObject *parent)
         setMessage(tr("%n channel(s) in the list", nullptr, int(m_store.channels.size())));
     });
     QSettings settings;
+    m_transport = qBound(0, settings.value(QStringLiteral("stream/transport"), int(RtpUdp)).toInt(), 2);
     m_serverUuid = settings.value(QStringLiteral("last/server")).toString();
     m_restoreChannel = settings.value(QStringLiteral("last/channel")).toString();
     QStringList manual = settings.value(QStringLiteral("servers/manual")).toStringList();
@@ -99,6 +100,7 @@ TvController::TvController(QObject *parent)
             settings.setValue(QStringLiteral("servers/manual"), list);
         }
     });
+    connect(m_discovery, &Discovery::manualServerAdded, this, &TvController::manualServersChanged);
     connect(m_discovery, &Discovery::manualServerFailed, this, [this](const QString &address, const Error &e) {
         setMessage(tr("%1: %2").arg(address, e.message));
     });
@@ -164,6 +166,73 @@ QString TvController::statsText() const
     if (m_player && !m_player->videoInfo().isEmpty())
         text += QStringLiteral(", ") + m_player->videoInfo();
     return text;
+}
+
+void TvController::setTransport(int transport)
+{
+    transport = qBound(0, transport, 2);
+    if (transport == m_transport)
+        return;
+    m_transport = transport;
+    QSettings().setValue(QStringLiteral("stream/transport"), transport);
+    emit transportChanged();
+}
+
+QStringList TvController::manualServers() const
+{
+    return QSettings().value(QStringLiteral("servers/manual")).toStringList();
+}
+
+void TvController::removeManualServer(const QString &address)
+{
+    QSettings settings;
+    QStringList list = settings.value(QStringLiteral("servers/manual")).toStringList();
+    list.removeAll(address);
+    settings.setValue(QStringLiteral("servers/manual"), list);
+    // The server stays while discovery still sees it on the network.
+    for (int row = 0; row < m_servers->rowCount(); ++row) {
+        const ServerInfo *server = m_servers->server(row);
+        if (server && server->manual && (address.contains(server->host()) || server->location.toString() == address)) {
+            m_discovery->removeManualServer(server->uuid);
+            break;
+        }
+    }
+    emit manualServersChanged();
+}
+
+QVariantMap TvController::serverDetails(int row) const
+{
+    const ServerInfo *s = m_servers->server(row);
+    if (!s)
+        return {};
+    const ServerDescription &d = s->description;
+    QStringList tuners;
+    for (const Capability &c : d.capabilities)
+        tuners << tr("%n tuner(s) %1", nullptr, c.frontends).arg(toQueryValue(c.system).toUpper());
+    QStringList locations;
+    for (const QUrl &u : s->locations)
+        locations << u.toString();
+    auto text = [](const QString &v) { return v.isEmpty() ? QStringLiteral("–") : v; };
+    return {{QStringLiteral("name"), s->displayName()},
+            {QStringLiteral("manufacturer"), text(d.manufacturer)},
+            {QStringLiteral("model"), text(QStringList{d.modelName, d.modelNumber}.join(u' ').trimmed())},
+            {QStringLiteral("description"), text(d.modelDescription)},
+            {QStringLiteral("serial"), text(d.serialNumber)},
+            {QStringLiteral("uuid"), s->uuid},
+            {QStringLiteral("server"), text(s->serverHeader)},
+            {QStringLiteral("locations"), locations.join(u'\n')},
+            {QStringLiteral("tuners"), tuners.isEmpty() ? tr("none announced") : tuners.join(QStringLiteral(", "))},
+            {QStringLiteral("bootId"), s->bootId ? QString::number(*s->bootId) : QStringLiteral("–")},
+            {QStringLiteral("configId"), s->configId ? QString::number(*s->configId) : QStringLiteral("–")},
+            {QStringLiteral("deviceId"), s->deviceId ? QString::number(*s->deviceId) : QStringLiteral("–")},
+            {QStringLiteral("manual"), s->manual},
+            {QStringLiteral("lastSeen"), QLocale().toString(s->lastSeen.toLocalTime(), QLocale::ShortFormat)},
+            {QStringLiteral("web"), d.presentationUrl.isValid() ? s->location.resolved(d.presentationUrl).toString() : QString()}};
+}
+
+QString TvController::logFilePath()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/qsatip.log");
 }
 
 void TvController::selectServer(int row)
@@ -378,8 +447,23 @@ std::optional<Stream::Options> TvController::optionsFor(const M3uEntry &entry) c
     case M3uEntry::Type::Rtsp:
         o.transport = Stream::Transport::RtpUnicast;
         o.rtspPort = quint16(entry.url.port(554));
-        if (entry.streamId && !entry.tune)
+        if (entry.streamId && !entry.tune) {
             o.joinStreamId = entry.streamId;
+            return o;
+        }
+        if (m_transport == RtpTcp) {
+            o.transport = Stream::Transport::RtpTcp;
+        } else if (m_transport == Http) {
+            // The HTTP port is not announced; servers that move it (SatPI)
+            // serve the description on the same port.
+            o.transport = Stream::Transport::Http;
+            o.httpPort = 80;
+            for (int row = 0; row < m_servers->rowCount(); ++row) {
+                const ServerInfo *server = m_servers->server(row);
+                if (server && server->host() == o.host)
+                    o.httpPort = quint16(server->location.port(80));
+            }
+        }
         return o;
     case M3uEntry::Type::Http:
         o.transport = Stream::Transport::Http;

@@ -23,6 +23,7 @@ Pane {
     property int revision: 0
     property var selected: null
 
+    function tint(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
     function xOf(ms) { return nameWidth + (ms - originMs) / 60000 * pxPerMinute }
 
     function open() {
@@ -67,7 +68,7 @@ Pane {
 
     Keys.onEscapePressed: selected ? selected = null : close()
 
-    background: Rectangle { color: "#f0141414" }
+    background: Rectangle { color: palette.window }
 
     ColumnLayout {
         anchors.fill: parent
@@ -118,7 +119,7 @@ Pane {
                 z: 3
                 width: list.contentWidth
                 height: 28
-                Rectangle { anchors.fill: parent; color: "#ff1e1e1e" }
+                Rectangle { anchors.fill: parent; color: palette.base }
                 Repeater {
                     model: grid.days * 48
                     Label {
@@ -149,7 +150,7 @@ Pane {
                     x: list.contentX
                     width: grid.nameWidth
                     height: parent.height
-                    color: "#ff1e1e1e"
+                    color: palette.base
                     Label {
                         anchors.centerIn: parent
                         text: new Date(grid.originMs + Math.max(0, list.contentX) / grid.pxPerMinute * 60000)
@@ -183,7 +184,7 @@ Pane {
 
                 Rectangle {
                     anchors.fill: parent
-                    color: row.channelIndex === Tv.currentChannel ? "#22ffffff" : "transparent"
+                    color: row.channelIndex === Tv.currentChannel ? grid.tint(palette.highlight, 0.12) : "transparent"
                 }
 
                 Repeater {
@@ -200,7 +201,7 @@ Pane {
                         height: row.height - 4
                         visible: onScreen
                         radius: 4
-                        color: modelData.running ? "#3a4a6a" : (cellMouse.containsMouse ? "#3a3a3a" : "#2a2a2a")
+                        color: modelData.running ? grid.tint(palette.highlight, Theme.dark ? 0.35 : 0.22) : (cellMouse.containsMouse ? palette.midlight : palette.button)
                         border.color: grid.selected && grid.selected.startMs === modelData.startMs
                                       && grid.selected.channelIndex === row.channelIndex ? palette.highlight : "transparent"
                         border.width: 2
@@ -255,7 +256,7 @@ Pane {
                     x: list.contentX
                     width: grid.nameWidth
                     height: parent.height
-                    color: "#ff1a1a1a"
+                    color: palette.window
                     z: 2
                     RowLayout {
                         anchors.fill: parent
@@ -281,7 +282,7 @@ Pane {
                     anchors.bottom: parent.bottom
                     width: parent.width
                     height: 1
-                    color: "#20ffffff"
+                    color: grid.tint(palette.windowText, 0.1)
                 }
             }
 
@@ -301,7 +302,7 @@ Pane {
             visible: grid.selected !== null
             Layout.fillWidth: true
             Layout.maximumHeight: grid.height * 0.4
-            background: Rectangle { color: "#ff202020" }
+            background: Rectangle { color: palette.base }
             ColumnLayout {
                 anchors.fill: parent
                 spacing: 4

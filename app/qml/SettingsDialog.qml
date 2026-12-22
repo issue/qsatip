@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -9,43 +10,240 @@ Dialog {
     title: qsTr("Settings")
     modal: true
     anchors.centerIn: parent
-    width: Math.min(560, parent.width - 40)
+    width: Math.min(620, parent.width - 40)
+    height: Math.min(560, parent.height - 40)
     standardButtons: Dialog.Close
+    padding: 0
 
-    ColumnLayout {
+    required property MpvItem player
+    signal serverDetailsRequested(int row)
+
+    property var languages: player.languageChoices()
+    property var audioDevices: []
+    onOpened: audioDevices = player.audioDevices()
+
+    function indexOfCode(list, code) {
+        for (let i = 0; i < list.length; ++i)
+            if (list[i].code === code) return i
+        return -1
+    }
+
+    component Section: Label {
+        font.bold: true
+        topPadding: 6
+    }
+    component Note: Label {
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        font.pixelSize: 12
+        opacity: 0.75
+    }
+
+    header: TabBar {
+        id: tabs
+        TabButton { text: qsTr("General") }
+        TabButton { text: qsTr("Playback") }
+        TabButton { text: qsTr("Servers") }
+        TabButton { text: qsTr("Logos") }
+        TabButton { text: qsTr("Logging") }
+    }
+
+    StackLayout {
         anchors.fill: parent
-        spacing: 10
+        anchors.margins: 16
+        currentIndex: tabs.currentIndex
 
-        Label { text: qsTr("Channel logos"); font.bold: true }
-        Switch {
-            text: qsTr("Load logos from the tv-logos collection")
-            checked: Tv.logos.enabled
-            onToggled: Tv.logos.enabled = checked
+        // General.
+        ColumnLayout {
+            spacing: 10
+            Section { text: qsTr("Appearance") }
+            RowLayout {
+                Label { text: qsTr("Theme") }
+                ComboBox {
+                    model: [qsTr("Like the system"), qsTr("Light"), qsTr("Dark")]
+                    currentIndex: Theme.mode
+                    onActivated: (index) => Theme.mode = index
+                }
+            }
+            RowLayout {
+                Label { text: qsTr("Accent colour") }
+                Repeater {
+                    model: Theme.accents
+                    Rectangle {
+                        required property color modelData
+                        width: 26
+                        height: 26
+                        radius: 13
+                        color: modelData
+                        border.width: Qt.colorEqual(Theme.accent, modelData) ? 3 : 0
+                        border.color: palette.windowText
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: Theme.accent = parent.modelData
+                        }
+                    }
+                }
+            }
+            Item { Layout.fillHeight: true }
         }
-        Label {
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            font.pixelSize: 12
-            opacity: 0.75
-            textFormat: Text.StyledText
-            onLinkActivated: (link) => Qt.openUrlExternally(link)
-            text: qsTr("Logos come from <a href=\"https://github.com/tv-logo/tv-logos\">github.com/tv-logo/tv-logos</a> "
-                       + "and are stored on this computer. They are not part of this app: the collection is free for "
-                       + "personal use, and the logos are trademarks of their owners. Only GitHub sees which logos "
-                       + "are loaded. The logo of each channel can be chosen in its right-click menu.")
-        }
-        RowLayout {
-            visible: Tv.logos.enabled
-            Label {
+
+        // Playback.
+        GridLayout {
+            columns: 2
+            columnSpacing: 12
+            rowSpacing: 10
+            Label { text: qsTr("Audio language") }
+            ComboBox {
                 Layout.fillWidth: true
-                font.pixelSize: 12
-                text: Tv.logos.status !== "" ? Tv.logos.status
-                    : Tv.logos.ready ? qsTr("%1 logos in the list").arg(Tv.logos.logoCount) : ""
+                model: [qsTr("System language")].concat(dialog.languages.map(l => l.name))
+                currentIndex: dialog.player.audioLanguage === "" ? 0
+                              : dialog.indexOfCode(dialog.languages, dialog.player.audioLanguage) + 1
+                onActivated: (index) => dialog.player.audioLanguage = index === 0 ? "" : dialog.languages[index - 1].code
             }
-            Button {
-                text: qsTr("Reload")
-                onClicked: Tv.logos.clearCache()
+            Label { text: qsTr("Subtitles") }
+            ComboBox {
+                Layout.fillWidth: true
+                model: [qsTr("Only when the broadcast asks")].concat(dialog.languages.map(l => l.name))
+                currentIndex: dialog.player.subtitleLanguage === "" ? 0
+                              : dialog.indexOfCode(dialog.languages, dialog.player.subtitleLanguage) + 1
+                onActivated: (index) => dialog.player.subtitleLanguage = index === 0 ? "" : dialog.languages[index - 1].code
             }
+            Label { text: qsTr("Audio output") }
+            ComboBox {
+                Layout.fillWidth: true
+                model: dialog.audioDevices.map(d => d.name === "auto" ? qsTr("System default") : d.description || d.name)
+                currentIndex: Math.max(0, dialog.audioDevices.findIndex(d => d.name === dialog.player.audioDevice))
+                onActivated: (index) => dialog.player.audioDevice = dialog.audioDevices[index].name
+            }
+            Label { text: qsTr("Deinterlacing") }
+            ComboBox {
+                Layout.fillWidth: true
+                readonly property var values: ["auto", "yes", "no"]
+                model: [qsTr("Automatic"), qsTr("On"), qsTr("Off")]
+                currentIndex: values.indexOf(dialog.player.deinterlace)
+                onActivated: (index) => dialog.player.deinterlace = values[index]
+            }
+            Label { text: qsTr("Hardware decoding") }
+            Switch {
+                checked: dialog.player.hardwareDecoding
+                onToggled: dialog.player.hardwareDecoding = checked
+            }
+            Item { Layout.fillHeight: true; Layout.columnSpan: 2 }
         }
+
+        // Servers.
+        ColumnLayout {
+            spacing: 10
+            Section { text: qsTr("Receiving") }
+            ComboBox {
+                Layout.fillWidth: true
+                model: [qsTr("RTP over UDP (the default)"), qsTr("RTP over the RTSP connection (TCP)"), qsTr("HTTP")]
+                currentIndex: Tv.transport
+                onActivated: (index) => Tv.transport = index
+            }
+            Note {
+                text: qsTr("TCP and HTTP get through firewalls and VPNs that drop UDP, and lose nothing on a "
+                           + "busy network, but react later to a weak signal. Applies from the next channel.")
+            }
+            Section { text: qsTr("Servers") }
+            ListView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, 150)
+                clip: true
+                model: Tv.servers
+                delegate: ItemDelegate {
+                    required property int index
+                    required property string name
+                    required property string host
+                    required property string tuners
+                    required property bool manual
+                    width: ListView.view.width
+                    text: name + "  ·  " + host + (manual ? "  ·  " + qsTr("added by hand") : "")
+                          + (tuners ? "\n" + tuners : "")
+                    onClicked: dialog.serverDetailsRequested(index)
+                }
+            }
+            Section { text: qsTr("Added by hand"); visible: Tv.manualServers.length > 0 }
+            Repeater {
+                model: Tv.manualServers
+                RowLayout {
+                    required property string modelData
+                    Layout.fillWidth: true
+                    Label { text: modelData; Layout.fillWidth: true; elide: Text.ElideMiddle }
+                    Button { text: qsTr("Remove"); onClicked: Tv.removeManualServer(modelData) }
+                }
+            }
+            Item { Layout.fillHeight: true }
+        }
+
+        // Logos.
+        ColumnLayout {
+            spacing: 10
+            Switch {
+                text: qsTr("Load logos from the tv-logos collection")
+                checked: Tv.logos.enabled
+                onToggled: Tv.logos.enabled = checked
+            }
+            Note {
+                textFormat: Text.StyledText
+                onLinkActivated: (link) => Qt.openUrlExternally(link)
+                text: qsTr("Logos come from <a href=\"https://github.com/tv-logo/tv-logos\">github.com/tv-logo/tv-logos</a> "
+                           + "and are stored on this computer. They are not part of this app: the collection is free for "
+                           + "personal use, and the logos are trademarks of their owners. Only GitHub sees which logos "
+                           + "are loaded. The logo of each channel can be chosen in its right-click menu.")
+            }
+            RowLayout {
+                visible: Tv.logos.enabled
+                Label {
+                    Layout.fillWidth: true
+                    font.pixelSize: 12
+                    text: Tv.logos.status !== "" ? Tv.logos.status
+                        : Tv.logos.ready ? qsTr("%1 logos in the list").arg(Tv.logos.logoCount) : ""
+                }
+                Button { text: qsTr("Reload"); onClicked: Tv.logos.clearCache() }
+            }
+            Item { Layout.fillHeight: true }
+        }
+
+        // Logging.
+        ColumnLayout {
+            spacing: 10
+            Switch {
+                text: qsTr("Detailed log of the protocol and the app")
+                checked: logSettings.debug
+                onToggled: logSettings.debug = checked
+            }
+            Switch {
+                text: qsTr("Write the log to a file")
+                checked: logSettings.file
+                onToggled: logSettings.file = checked
+            }
+            Note { text: qsTr("Both take effect at the next start. The file is written anew each time:") }
+            RowLayout {
+                Label {
+                    text: Tv.logFilePath()
+                    font.pixelSize: 12
+                    elide: Text.ElideMiddle
+                    Layout.fillWidth: true
+                }
+                Button {
+                    text: qsTr("Open folder")
+                    onClicked: Qt.openUrlExternally("file://" + Tv.logFilePath().replace(/\/[^\/]*$/, ""))
+                }
+            }
+            Item { Layout.fillHeight: true }
+        }
+    }
+
+    QtObject {
+        id: logSettings
+        property bool debug: false
+        property bool file: false
+    }
+    Settings {
+        category: "log"
+        property alias debug: logSettings.debug
+        property alias file: logSettings.file
     }
 }

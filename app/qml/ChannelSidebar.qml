@@ -13,6 +13,7 @@ Pane {
     signal addServerRequested()
     signal scanRequested()
     signal settingsRequested()
+    signal serverDetailsRequested()
 
     readonly property ChannelModel channels: Tv.channels
     readonly property bool editing: channels.editing
@@ -44,6 +45,12 @@ Pane {
                 ToolTip.text: qsTr("Add a server by address")
             }
             ToolButton {
+                text: "⚙"
+                onClicked: sidebar.settingsRequested()
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Settings")
+            }
+            ToolButton {
                 id: menuButton
                 text: "⋮"
                 enabled: Tv.currentServer >= 0
@@ -55,7 +62,7 @@ Pane {
                     id: mainMenu
                     y: menuButton.height
                     MenuItem { text: qsTr("Search for channels…"); onTriggered: sidebar.scanRequested() }
-                    MenuItem { text: qsTr("Settings…"); onTriggered: sidebar.settingsRequested() }
+                    MenuItem { text: qsTr("Server details…"); onTriggered: sidebar.serverDetailsRequested() }
                     MenuItem {
                         text: sidebar.editing ? qsTr("Finish editing") : qsTr("Edit channel list")
                         onTriggered: sidebar.channels.editing = !sidebar.editing

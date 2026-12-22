@@ -166,20 +166,7 @@ MpvItem::MpvItem(QQuickItem *parent) : QQuickFramebufferObject(parent)
     mpv_set_option_string(m_mpv, "deinterlace", "auto");
     mpv_set_option_string(m_mpv, "sub-auto", "no");
     mpv_set_option_string(m_mpv, "sid", "auto");
-    // Audio in the system language first, then English. DVB uses ISO 639-2
-    // codes, both the B ("ger") and T ("deu") forms.
-    {
-        const QLocale::Language lang = QLocale::system().language();
-        QStringList codes{QLocale::languageToCode(lang, QLocale::ISO639Part2), QLocale::languageToCode(lang, QLocale::ISO639Part1)};
-        if (lang == QLocale::German)
-            codes << QStringLiteral("ger");
-        else if (lang == QLocale::French)
-            codes << QStringLiteral("fre");
-        codes << QStringLiteral("eng") << QStringLiteral("en");
-        codes.removeAll(QString());
-        codes.removeDuplicates();
-        mpv_set_option_string(m_mpv, "alang", codes.join(u',').toUtf8().constData());
-    }
+    applyLanguages();
     mpv_set_option_string(m_mpv, "keep-open", "yes");
     mpv_set_option_string(m_mpv, "osc", "no");
     mpv_set_option_string(m_mpv, "input-default-bindings", "no");
@@ -422,6 +409,111 @@ void MpvItem::setHardwareDecoding(bool on)
     setMpvProperty(u"hwdec"_s, on ? u"auto-safe"_s : u"no"_s);
     emit pictureChanged();
     refreshInfo();
+}
+
+namespace {
+
+// Both ISO 639-2 forms, B ("ger") and T ("deu"), are in use on air.
+QStringList languageCodes(const QString &code)
+{
+    static const QHash<QString, QString> other{
+        {u"deu"_s, u"ger"_s}, {u"fra"_s, u"fre"_s}, {u"nld"_s, u"dut"_s}, {u"ces"_s, u"cze"_s},
+        {u"slk"_s, u"slo"_s}, {u"ron"_s, u"rum"_s}, {u"ell"_s, u"gre"_s}, {u"sqi"_s, u"alb"_s},
+        {u"isl"_s, u"ice"_s}, {u"zho"_s, u"chi"_s}, {u"fas"_s, u"per"_s}, {u"mkd"_s, u"mac"_s}};
+    QStringList codes{code};
+    if (other.contains(code))
+        codes << other.value(code);
+    const QLocale locale(QLocale::codeToLanguage(code, QLocale::ISO639Part2));
+    if (locale.language() != QLocale::C)
+        codes << QLocale::languageToCode(locale.language(), QLocale::ISO639Part1);
+    codes.removeAll(QString());
+    return codes;
+}
+
+}
+
+void MpvItem::applyLanguages()
+{
+    QString audio = m_audioLanguage;
+    if (audio.isEmpty())
+        audio = QLocale::languageToCode(QLocale::system().language(), QLocale::ISO639Part2T);
+    QStringList alang = languageCodes(audio);
+    alang << u"eng"_s << u"en"_s;
+    alang.removeDuplicates();
+    mpv_set_option_string(m_mpv, "alang", alang.join(u',').toUtf8().constData());
+    const QStringList slang = m_subtitleLanguage.isEmpty() ? QStringList() : languageCodes(m_subtitleLanguage);
+    mpv_set_option_string(m_mpv, "slang", slang.join(u',').toUtf8().constData());
+}
+
+void MpvItem::setAudioLanguage(const QString &code)
+{
+    if (code == m_audioLanguage)
+        return;
+    m_audioLanguage = code;
+    applyLanguages();
+    emit languagesChanged();
+}
+
+void MpvItem::setSubtitleLanguage(const QString &code)
+{
+    if (code == m_subtitleLanguage)
+        return;
+    m_subtitleLanguage = code;
+    applyLanguages();
+    emit languagesChanged();
+}
+
+void MpvItem::setAudioDevice(const QString &device)
+{
+    const QString value = device.isEmpty() ? u"auto"_s : device;
+    if (value == m_audioDevice)
+        return;
+    m_audioDevice = value;
+    setMpvProperty(u"audio-device"_s, value);
+    emit audioDeviceChanged();
+}
+
+QVariantList MpvItem::audioDevices() const
+{
+    QVariantList result;
+    mpv_node list;
+    if (mpv_get_property(m_mpv, "audio-device-list", MPV_FORMAT_NODE, &list) < 0)
+        return result;
+    if (list.format == MPV_FORMAT_NODE_ARRAY) {
+        for (int i = 0; i < list.u.list->num; ++i) {
+            const mpv_node &d = list.u.list->values[i];
+            if (d.format != MPV_FORMAT_NODE_MAP)
+                continue;
+            QVariantMap m;
+            for (int k = 0; k < d.u.list->num; ++k)
+                m.insert(QString::fromUtf8(d.u.list->keys[k]), nodeValue(d.u.list->values[k]));
+            result << m;
+        }
+    }
+    mpv_free_node_contents(&list);
+    return result;
+}
+
+QVariantList MpvItem::languageChoices() const
+{
+    static const char *codes[] = {"deu", "eng", "fra", "ita", "spa", "por", "nld", "pol", "ces", "slk", "hun",
+                                  "ron", "bul", "hrv", "srp", "slv", "ell", "tur", "rus", "ukr", "dan", "swe",
+                                  "nor", "fin", "ara", "heb", "zho", "jpn", "kor", "hin", "lit", "sqi"};
+    QVariantList list;
+    for (const char *c : codes) {
+        const QString code = QString::fromLatin1(c);
+        QLocale::Language language = QLocale::codeToLanguage(code, QLocale::ISO639Part2);
+        if (code == u"nor")
+            language = QLocale::NorwegianBokmal;
+        if (language == QLocale::AnyLanguage || language == QLocale::C)
+            continue;
+        const QString name = code == u"nor" ? u"Norwegian"_s : QLocale::languageToString(language);
+        list << QVariantMap{{u"code"_s, code}, {u"name"_s, name}};
+    }
+    std::sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value(u"name"_s).toString().localeAwareCompare(b.toMap().value(u"name"_s).toString()) < 0;
+    });
+    return list;
 }
 
 void MpvItem::resetPicture()

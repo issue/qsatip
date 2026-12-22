@@ -58,6 +58,9 @@ ApplicationWindow {
         property alias muted: player.muted
         property alias deinterlace: player.deinterlace
         property alias hardwareDecoding: player.hardwareDecoding
+        property alias audioLanguage: player.audioLanguage
+        property alias subtitleLanguage: player.subtitleLanguage
+        property alias audioDevice: player.audioDevice
     }
     Settings {
         id: channelSettings
@@ -107,6 +110,7 @@ ApplicationWindow {
             onAddServerRequested: addDialog.open()
             onScanRequested: scanDialog.open()
             onSettingsRequested: settingsDialog.open()
+            onServerDetailsRequested: serverDialog.openFor(Tv.currentServer)
         }
 
         Rectangle {
@@ -266,6 +270,12 @@ ApplicationWindow {
 
     SettingsDialog {
         id: settingsDialog
+        player: player
+        onServerDetailsRequested: (row) => serverDialog.openFor(row)
+    }
+
+    ServerDialog {
+        id: serverDialog
     }
 
     Dialog {

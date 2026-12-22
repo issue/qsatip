@@ -33,6 +33,10 @@ class TvController : public QObject
     Q_PROPERTY(EpgUpdater *guideUpdate READ guideUpdate CONSTANT)
     Q_PROPERTY(LogoProvider *logos READ logos CONSTANT)
     Q_PROPERTY(QString channelLogo READ channelLogo NOTIFY channelLogoChanged)
+    // How RTSP channels are received; see Transport.
+    Q_PROPERTY(int transport READ transport WRITE setTransport NOTIFY transportChanged)
+    // Manual server addresses, as entered.
+    Q_PROPERTY(QStringList manualServers READ manualServers NOTIFY manualServersChanged)
     Q_PROPERTY(MpvItem *player READ player WRITE setPlayer NOTIFY playerChanged)
     Q_PROPERTY(int currentServer READ currentServer NOTIFY currentServerChanged)
     Q_PROPERTY(int currentChannel READ currentChannel NOTIFY currentChannelChanged)
@@ -55,6 +59,9 @@ class TvController : public QObject
     Q_PROPERTY(QString nextTime READ nextTime NOTIFY nowNextChanged)
 
 public:
+    enum Transport { RtpUdp, RtpTcp, Http };
+    Q_ENUM(Transport)
+
     explicit TvController(QObject *parent = nullptr);
     ~TvController() override;
 
@@ -103,6 +110,15 @@ public:
     // list of PIDs with rates since the last call. Call about once a second.
     Q_INVOKABLE QVariantMap streamInfo();
 
+    int transport() const { return m_transport; }
+    void setTransport(int transport);
+    QStringList manualServers() const;
+    Q_INVOKABLE void removeManualServer(const QString &address);
+    // Name, model, UUID, addresses, tuners, BOOTID and so on, for the server page.
+    Q_INVOKABLE QVariantMap serverDetails(int row) const;
+    // Where the log file goes when it is switched on.
+    Q_INVOKABLE static QString logFilePath();
+
     Q_INVOKABLE void selectServer(int row);
     Q_INVOKABLE void addServer(const QString &address);
     Q_INVOKABLE void reloadChannels();
@@ -129,6 +145,8 @@ signals:
     void statsChanged();
     void nowNextChanged();
     void channelLogoChanged();
+    void transportChanged();
+    void manualServersChanged();
     // The guide got new data; at most every few seconds.
     void guideChanged();
 
@@ -156,6 +174,7 @@ private:
     EpgStore *m_epg;
     EpgUpdater *m_updater;
     LogoProvider *m_logos;
+    int m_transport = RtpUdp;
     QTimer m_guideChangedTimer;
     std::unique_ptr<satip::si::Decoder> m_epgDecoder;
     QTimer m_epgTimer;
