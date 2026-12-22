@@ -108,6 +108,7 @@ private:
         QPointer<StreamLease> lease;
         std::unique_ptr<QFile> file;
         QDateTime lastTry;
+        QDateTime lastData; // the last packets written
         bool conflictReported = false;
     };
 

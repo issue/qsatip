@@ -21,6 +21,7 @@ using namespace Qt::StringLiterals;
 namespace {
 
 constexpr int RetrySeconds = 30;
+constexpr int StallSeconds = 20;
 
 QString stateName(Recording::State s)
 {
@@ -303,6 +304,19 @@ void Recorder::check(const QDateTime &now)
                 continue;
             }
             const auto a = m_active.value(r.id);
+            // Data stopped (the server went away or restarted): start over, into the same file.
+            if (a && a->lease && a->file && a->lastData.isValid() && a->lastData.secsTo(now) >= StallSeconds) {
+                qCInfo(lcRec) << "no data for" << r.title << "- setting up again";
+                m_broker->release(a->lease);
+                a->lease.clear();
+                a->file->close();
+                a->file.reset();
+                a->lastData = {};
+                r.error = tr("Interrupted, trying again");
+                a->lastTry = now.addSecs(-RetrySeconds + 5);
+                dirty = true;
+                continue;
+            }
             if (!a || (!a->lease && a->lastTry.secsTo(now) >= RetrySeconds) || (!a->lease && !a->lastTry.isValid()))
                 begin(r);
         }
@@ -356,6 +370,7 @@ void Recorder::begin(Recording &r)
             return;
         }
         a->file = std::move(file);
+        a->lastData = QDateTime::currentDateTimeUtc();
         a->conflictReported = false;
         r->error.clear();
         writeSidecar(*r);
@@ -439,6 +454,7 @@ void Recorder::drain()
             }
             continue;
         }
+        a->lastData = QDateTime::currentDateTimeUtc();
         if (Recording *r = find(it.key()))
             r->bytes += data.size();
     }

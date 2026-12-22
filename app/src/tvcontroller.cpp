@@ -123,6 +123,21 @@ TvController::TvController(QObject *parent)
         }
     });
     connect(m_discovery, &Discovery::manualServerAdded, this, &TvController::manualServersChanged);
+    connect(m_discovery, &Discovery::serverAdded, this, &TvController::serverSeen);
+    connect(m_discovery, &Discovery::serverChanged, this, &TvController::serverSeen);
+    m_reconnectTimer.setSingleShot(true);
+    connect(&m_reconnectTimer, &QTimer::timeout, this, &TvController::reconnect);
+    // No data for this long while playing: the session is taken as lost.
+    m_stallTimer.setSingleShot(true);
+    m_stallTimer.setInterval(8000);
+    connect(&m_stallTimer, &QTimer::timeout, this, [this] {
+        // Reports still come: the server is there, the tuner has no signal.
+        if (m_lastSignal.isValid() && m_lastSignal.elapsed() < m_stallTimer.interval()) {
+            m_stallTimer.start();
+            return;
+        }
+        scheduleReconnect(tr("no data from the server"));
+    });
     connect(m_discovery, &Discovery::manualServerFailed, this, [this](const QString &address, const Error &e) {
         setMessage(tr("%1: %2").arg(address, e.message));
     });
@@ -514,6 +529,7 @@ void TvController::play(int channelIndex)
         return;
     }
     m_updater->cancel();
+    m_reconnectTimer.stop();
     const M3uEntry entryValue = entryFor(channelIndex);
     const M3uEntry *entry = &entryValue;
     const auto options = optionsFor(*entry);
@@ -558,6 +574,8 @@ void TvController::play(int channelIndex)
             return;
         // Another server may have taken over.
         watchStream(lease->stream());
+        m_reconnectAttempts = 0;
+        m_reconnectTimer.stop();
         if (m_pendingLoad)
             loadIntoPlayer();
     });
@@ -567,6 +585,12 @@ void TvController::play(int channelIndex)
     connect(lease, &StreamLease::failed, this, [this, lease, hosts](const Error &e) {
         if (lease != m_lease)
             return;
+        // It played and the connection went: try again rather than give up.
+        const bool lost = e.kind == Error::Kind::Network || e.kind == Error::Kind::Timeout;
+        if (lease->isReady() || (lost && m_reconnectAttempts > 0)) {
+            scheduleReconnect(e.message);
+            return;
+        }
         const QStringList others = m_broker->holders(hosts, lease);
         // A server with one tuner refuses a second transponder while a recording runs.
         if (!others.isEmpty() && (e.kind == Error::Kind::ServiceUnavailable || e.kind == Error::Kind::NotEnoughBandwidth))
@@ -760,6 +784,8 @@ void TvController::watchStream(Stream *stream)
         return;
     if (m_stream)
         m_stream->disconnect(this);
+    m_stallTimer.stop();
+    m_lastSignal.invalidate();
     m_stream = stream;
     m_lastBytes = 0;
     if (!stream)
@@ -771,6 +797,7 @@ void TvController::watchStream(Stream *stream)
             setMessage(e.message);
     });
     connect(stream, &Stream::signalStatusChanged, this, [this](const SignalStatus &s) {
+        m_lastSignal.start();
         const bool wasLocked = m_signal && m_signal->lock;
         m_signal = s;
         emit statsChanged();
@@ -784,8 +811,12 @@ void TvController::watchStream(Stream *stream)
             setMessage(tr("Tuning…"));
     });
     connect(stream, &Stream::aliveChanged, this, [this](bool alive) {
-        if (!alive && m_stream->state() == Stream::State::Playing)
+        if (alive) {
+            m_stallTimer.stop();
+        } else if (m_stream->state() == Stream::State::Playing) {
             setMessage(tr("No data from the server"));
+            m_stallTimer.start();
+        }
     });
 }
 
@@ -1167,8 +1198,54 @@ void TvController::dropStream()
     m_lease.clear();
 }
 
+void TvController::scheduleReconnect(const QString &why)
+{
+    if (m_currentKey.isEmpty() || m_reconnectTimer.isActive())
+        return;
+    static const int delays[] = {2, 5, 10, 20, 30};
+    const int delay = delays[qMin(m_reconnectAttempts, 4)];
+    qCInfo(lcTv) << "connection lost:" << why << "- again in" << delay << "s";
+    setMessage(tr("Connection lost (%1). Trying again…").arg(why));
+    m_stallTimer.stop();
+    m_reconnectTimer.start(delay * 1000);
+}
+
+void TvController::reconnect()
+{
+    m_reconnectTimer.stop();
+    const int index = currentChannel();
+    if (index < 0)
+        return;
+    ++m_reconnectAttempts;
+    // A fresh session: the old one may be gone with the server.
+    dropStream();
+    if (m_player)
+        m_player->stop();
+    // play() skips the channel that plays; this one has to start over.
+    const QString previous = m_previousKey;
+    m_currentKey.clear();
+    play(index);
+    m_previousKey = previous;
+}
+
+void TvController::serverSeen(const ServerInfo &server)
+{
+    const bool restarted = server.bootId && m_bootIds.contains(server.uuid) && m_bootIds.value(server.uuid) != *server.bootId;
+    if (server.bootId)
+        m_bootIds.insert(server.uuid, *server.bootId);
+    const bool ours = m_stream && m_stream->options().host == server.host();
+    if (restarted)
+        qCInfo(lcTv) << server.displayName() << "restarted";
+    // Back after an outage, or restarted under a running session: go now.
+    if ((m_reconnectTimer.isActive() && (ours || server.uuid == m_serverUuid)) || (restarted && ours))
+        reconnect();
+}
+
 void TvController::stop()
 {
+    m_reconnectTimer.stop();
+    m_stallTimer.stop();
+    m_reconnectAttempts = 0;
     if (m_player)
         m_player->stop();
     dropStream();

@@ -200,6 +200,10 @@ private:
     void startEpgCollection(const satip::TuneRequest &tune);
     void drainEpg();
     void updateTapPids();
+    // Plays the current channel again after the connection was lost.
+    void scheduleReconnect(const QString &why);
+    void reconnect();
+    void serverSeen(const satip::ServerInfo &server);
     void updateNowNext();
     QVariantMap eventMap(const EpgEvent &e) const;
     void dropStream();
@@ -239,6 +243,11 @@ private:
     QPointer<satip::Stream> m_stream; // the session of m_lease
     Recorder *m_recorder;
     TeletextModel *m_teletext;
+    QTimer m_reconnectTimer;
+    QTimer m_stallTimer;
+    int m_reconnectAttempts = 0;
+    QElapsedTimer m_lastSignal; // the last RTCP report of the live session
+    QHash<QString, quint32> m_bootIds; // per server UUID
     QString m_playingFile;
     int m_currentServer = -1;
     QString m_serverUuid;
