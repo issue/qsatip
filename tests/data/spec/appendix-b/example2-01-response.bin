@@ -1,0 +1,7 @@
+RTSP/1.0 200 OK
+CSeq: 1
+Date: Sat, Jan 01 2000 01:29:39 GMT
+Transport: RTP/AVP;multicast;destination=224.16.16.1;source=192.168.128.192;port=42128-42129;ttl=5
+Session: 62EBC2D8
+com.ses.streamID: 25
+

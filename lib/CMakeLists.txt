@@ -2,7 +2,21 @@
 include(GenerateExportHeader)
 
 add_library(satip
+    include/satip/error.h
+    include/satip/m3u.h
+    include/satip/rtsp.h
+    include/satip/serverdescription.h
+    include/satip/signalstatus.h
+    include/satip/ssdp.h
+    include/satip/tunerequest.h
     include/satip/version.h
+    src/error.cpp
+    src/m3u.cpp
+    src/rtsp.cpp
+    src/serverdescription.cpp
+    src/signalstatus.cpp
+    src/ssdp.cpp
+    src/tunerequest.cpp
     src/version.cpp
 )
 add_library(satip::satip ALIAS satip)

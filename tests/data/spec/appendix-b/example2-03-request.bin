@@ -1,0 +1,5 @@
+TEARDOWN rtsp://192.168.128.192:554/stream=25 RTSP/1.0
+CSeq:3
+Session:62EBC2D8
+Connection:close
+

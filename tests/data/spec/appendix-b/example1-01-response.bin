@@ -1,0 +1,7 @@
+RTSP/1.0 200 OK
+CSeq: 1
+Date: Sat, Jan 01 2000 01:31:47 GMT
+Transport: RTP/AVP;unicast;destination=192.168.128.100;source=192.168.128.192;client_port=37786-37787;server_port=6970-6971
+Session: FD2C298E
+com.ses.streamID: 20
+

@@ -1,0 +1,6 @@
+RTSP/1.0 200 OK
+CSeq: 5
+Date: Sat, Jan 01 2000 01:32:17 GMT
+Session: FD2C298E
+RTP-Info: url=rtsp://192.168.128.192/stream=20;seq=51068;rtptime=2824669761
+

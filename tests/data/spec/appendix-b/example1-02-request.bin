@@ -1,0 +1,5 @@
+PLAY rtsp://192.168.128.192:554/stream=20 RTSP/1.0
+CSeq:2
+Session:FD2C298E
+Connection:close
+

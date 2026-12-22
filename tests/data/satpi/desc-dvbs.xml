@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<root xmlns="urn:schemas-upnp-org:device-1-0" configId="0">
+	<specVersion>
+		<major>1</major>
+		<minor>1</minor>
+	</specVersion>
+	<device>
+		<deviceType>urn:ses-com:device:SatIPServer:1</deviceType>
+		<!-- filled in by server -->
+		<friendlyName>SatPI Server (192.0.2.73)</friendlyName>
+		<!-- filled in by server -->
+		<manufacturer>Marc Postema</manufacturer>
+		<manufacturerURL>https://github.com/Barracuda09/SATPI</manufacturerURL>
+		<modelDescription>SatPI is a SAT&gt;IP Server for Linux</modelDescription>
+		<!-- filled in by server -->
+		<modelName>SatPI Server (192.0.2.73)</modelName>
+		<!-- filled in by server -->
+		<modelNumber>SatPI/2.1.4.27~g9f4fd200 Enigma</modelNumber>
+		<!-- filled in by server -->
+		<modelURL>https://github.com/Barracuda09/SATPI</modelURL>
+		<serialNumber>1S81A31231000007</serialNumber>
+		<!-- filled in by server -->
+		<UDN>uuid:53617450-495F-5365-7276-0000000000bb</UDN>
+		<!-- filled in by server -->
+		<UPC>123456789012</UPC>
+		<iconList>
+			<icon>
+				<mimetype>image/png</mimetype>
+				<width>48</width>
+				<height>48</height>
+				<depth>24</depth>
+				<url>/assets/images/icons/sm.png</url>
+			</icon>
+			<icon>
+				<mimetype>image/png</mimetype>
+				<width>120</width>
+				<height>120</height>
+				<depth>24</depth>
+				<url>/assets/images/icons/lr.png</url>
+			</icon>
+			<icon>
+				<mimetype>image/jpeg</mimetype>
+				<width>48</width>
+				<height>48</height>
+				<depth>24</depth>
+				<url>/assets/images/icons/sm.jpg</url>
+			</icon>
+			<icon>
+				<mimetype>image/jpeg</mimetype>
+				<width>120</width>
+				<height>120</height>
+				<depth>24</depth>
+				<url>/assets/images/icons/lr.jpg</url>
+			</icon>
+		</iconList>
+		<!-- filled in by server -->
+		<presentationURL>http://192.0.2.73:8875/</presentationURL>
+		<!-- filled in by server -->
+		<!-- filled in by server -->
+		<satip:X_SATIPCAP xmlns:satip="urn:ses-com:satip">DVBS2-8</satip:X_SATIPCAP>
+		<!-- filled in by server -->
+		<!-- filled in by server -->
+		<satip:X_SATIPM3U xmlns:satip="urn:ses-com:satip">/channellist_de.m3u</satip:X_SATIPM3U>
+		<!-- filled in by server -->
+	</device>
+</root>

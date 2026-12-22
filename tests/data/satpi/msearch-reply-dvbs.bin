@@ -1,0 +1,10 @@
+HTTP/1.1 200 OK
+CACHE-CONTROL: max-age=1800
+EXT:
+LOCATION: http://192.0.2.73:8875/desc.xml
+SERVER: Linux/1.0 UPnP/1.1 SatPI/2.1.4.27~g9f4fd200 Enigma
+ST: urn:ses-com:device:SatIPServer:1
+USN: uuid:53617450-495F-5365-7276-0000000000bb::urn:ses-com:device:SatIPServer:1
+BOOTID.UPNP.ORG: 12
+CONFIGID.UPNP.ORG: 0
+

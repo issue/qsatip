@@ -1,0 +1,5 @@
+PLAY rtsp://192.168.128.192:554/stream=20?src=1&freq=12603&pol=h&ro=0.35&msys=dvbs&mtype=qpsk&plts=off&sr=22000&fec=56&pids=0,1290,2290,6290,7290 RTSP/1.0
+CSeq:4
+Session:FD2C298E
+Connection:close
+

@@ -1,0 +1,5 @@
+SETUP rtsp://192.168.128.192:554/?src=1&freq=10744&pol=h&ro=0.35&msys=dvbs&mtype=qpsk&plts=off&sr=22000&fec=56&pids=0,400,401,402 RTSP/1.0
+CSeq:1
+Transport: RTP/AVP;unicast;client_port=37786-37787
+Connection:close
+
