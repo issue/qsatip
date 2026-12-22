@@ -88,7 +88,7 @@ private slots:
                 c = char(rng.bounded(256));
             // Make some of them look like RTCP or RTSP so the parsers go deeper.
             if (round % 3 == 0 && data.size() > 1)
-                data[0] = char(0x80);
+                data[0] = '\x80';
             if (round % 3 == 1)
                 data.prepend("RTSP/1.0 200 OK\r\nContent-Length: 5\r\n\r\n");
             feedAll(data);

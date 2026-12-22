@@ -16,7 +16,7 @@ QByteArray rtpPacket(quint16 seq, const QByteArray &payload, int csrc = 0, int e
 {
     QByteArray p(12, '\0');
     p[0] = char(0x80 | (padding ? 0x20 : 0) | (extensionWords >= 0 ? 0x10 : 0) | csrc);
-    p[1] = char(0x80 | 33);
+    p[1] = '\xa1'; // marker bit, payload type 33 (MP2T)
     qToBigEndian<quint16>(seq, p.data() + 2);
     qToBigEndian<quint32>(0x01020304, p.data() + 4);
     qToBigEndian<quint32>(0xcafebabe, p.data() + 8);
@@ -101,7 +101,7 @@ private slots:
         QVERIFY(!RtpHeader::parse(v1.constData(), v1.size()));
         // CSRC count larger than the packet.
         QByteArray csrc = rtpPacket(1, {});
-        csrc[0] = char(0x8f);
+        csrc[0] = '\x8f';
         QVERIFY(!RtpHeader::parse(csrc.constData(), csrc.size()));
         // Extension length beyond the end.
         QByteArray ext = rtpPacket(1, {}, 0, 0);
@@ -109,7 +109,7 @@ private slots:
         QVERIFY(!RtpHeader::parse(ext.constData(), ext.size()));
         // Padding count larger than the payload.
         QByteArray pad = rtpPacket(1, "ab", 0, -1, 2);
-        pad[pad.size() - 1] = char(200);
+        pad[pad.size() - 1] = '\xc8';
         QVERIFY(!RtpHeader::parse(pad.constData(), pad.size()));
         pad[pad.size() - 1] = 0;
         QVERIFY(!RtpHeader::parse(pad.constData(), pad.size()));
@@ -356,7 +356,7 @@ private slots:
     {
         TsBuffer buffer;
         auto packet = [](quint16 pid) {
-            QByteArray p(188, char(0xff));
+            QByteArray p(188, '\xff');
             p[0] = 0x47;
             p[1] = char(pid >> 8);
             p[2] = char(pid & 0xff);
@@ -381,7 +381,7 @@ private slots:
     {
         TsBuffer buffer;
         auto packet = [](quint16 pid, int cc, bool scrambled = false, bool error = false) {
-            QByteArray p(188, char(0xff));
+            QByteArray p(188, '\xff');
             p[0] = 0x47;
             p[1] = char((error ? 0x80 : 0) | pid >> 8);
             p[2] = char(pid & 0xff);

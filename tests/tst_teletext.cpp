@@ -69,20 +69,20 @@ QByteArray ts(quint16 pid, const QList<QByteArray> &packets)
     for (const QByteArray &p : packets) {
         body += char(0x02);
         body += char(44);
-        body += char(0xe0);
-        body += char(0xe4);
+        body += '\xe0';
+        body += '\xe4';
         for (char c : p)
             body += char(reverse(quint8(c)));
     }
     // A header of 36 bytes keeps the PES a multiple of 184, as EN 300 472 asks.
-    QByteArray head = QByteArray::fromHex("8080") + char(36) + QByteArray(36, char(0xff));
+    QByteArray head = QByteArray::fromHex("8080") + char(36) + QByteArray(36, '\xff');
     const int length = int(head.size() + body.size());
     pes += char(length >> 8);
     pes += char(length & 0xff);
     pes += head + body;
     QByteArray out;
     for (qsizetype off = 0; off < pes.size(); off += 184) {
-        QByteArray tsp(188, char(0xff));
+        QByteArray tsp(188, '\xff');
         tsp[0] = 0x47;
         tsp[1] = char((off == 0 ? 0x40 : 0) | (pid >> 8));
         tsp[2] = char(pid & 0xff);

@@ -357,12 +357,14 @@ private slots:
         QSignalSpy alive(&stream, &Stream::aliveChanged);
         stream.open(tune(538));
         QVERIFY(waitForState(stream, Stream::State::Playing));
-        QVERIFY(alive.wait(1000));
+        // The first packet may come in while we wait for Playing.
+        QTRY_VERIFY_WITH_TIMEOUT(!alive.isEmpty(), 2000);
         QCOMPARE(alive.first().first().toBool(), true);
         QTest::qWait(800);
         QCOMPARE(alive.size(), 1);
         QCOMPARE(stream.bytesAvailable(), 0);
-        QVERIFY(stream.statistics().rtp.emptyPackets > 50);
+        // Slow machines fire the fake server's timer less often.
+        QTRY_VERIFY_WITH_TIMEOUT(stream.statistics().rtp.emptyPackets > 50, 5000);
     }
 
     void deadStream()
@@ -386,9 +388,13 @@ private slots:
     {
         FakeRtspServer server;
         Stream stream(options(server));
+        QSignalSpy states(&stream, &Stream::stateChanged);
         stream.open(tune(538));
         stream.close();
-        QVERIFY(waitForState(stream, Stream::State::Idle));
+        // open() and close() only queue the work, so the state is Idle at first;
+        // wait for the engine to come back to it.
+        QTRY_VERIFY_WITH_TIMEOUT(!states.isEmpty() && states.last().first().value<Stream::State>() == Stream::State::Idle,
+                                 5000);
         QTest::qWait(100);
         // Whatever got set up was torn down again.
         QVERIFY(!server.playing());

@@ -32,7 +32,7 @@ QByteArray packets(int count)
     static const quint16 pids[] = {0, 100, 200, 300};
     QByteArray out;
     for (int i = 0; i < count; ++i) {
-        QByteArray p(188, char(0xff));
+        QByteArray p(188, '\xff');
         const quint16 pid = pids[n++ % 4];
         p[0] = 0x47;
         p[1] = char(pid >> 8);
@@ -240,10 +240,13 @@ private slots:
         QCOMPARE(recorder.activeCount(), 0);
         const Recording &r = recorder.list().last();
         QCOMPARE(r.state, Recording::State::Done);
-        QVERIFY(r.file.endsWith(QStringLiteral("Das Erste - Wetter - ") + now.toLocalTime().toString(u"yyyy-MM-dd HHmm") + u".ts"));
-        QFile f(r.file);
-        QVERIFY(f.open(QIODevice::ReadOnly));
-        QCOMPARE(pidsIn(f.readAll()), (QSet<quint16>{0, 100}));
+        QVERIFY(r.file.endsWith(QStringLiteral("Das Erste - Wetter - ") + now.toLocalTime().toString(u"yyyy-MM-dd HHmm") + QStringLiteral(".ts")));
+        {
+            // Closed again before the rename below: Windows can't rename an open file.
+            QFile f(r.file);
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QCOMPARE(pidsIn(f.readAll()), (QSet<quint16>{0, 100}));
+        }
         QVERIFY(QFile::exists(r.file + QStringLiteral(".json")));
         QVERIFY(waitFor([&server] { return server.count("TEARDOWN") == 1; }));
 

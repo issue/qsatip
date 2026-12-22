@@ -54,7 +54,7 @@ QList<QByteArray> packets(quint16 pid, const QByteArray &sec)
     QByteArray rest = sec;
     bool first = true;
     while (!rest.isEmpty()) {
-        QByteArray p(188, char(0xff));
+        QByteArray p(188, '\xff');
         p[0] = 0x47;
         p[1] = char((first ? 0x40 : 0) | (pid >> 8));
         p[2] = char(pid & 0xff);
@@ -204,10 +204,10 @@ private:
         QByteArray out;
         for (int i = 0; i < count; ++i) {
             if (m_cached.isEmpty()) {
-                QByteArray null(188, char(0xff));
+                QByteArray null(188, '\xff');
                 null[0] = 0x47;
                 null[1] = 0x1f;
-                null[2] = char(0xff);
+                null[2] = '\xff';
                 null[3] = 0x10;
                 out += null;
                 continue;

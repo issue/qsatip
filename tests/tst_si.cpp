@@ -38,7 +38,7 @@ QByteArray packetize(quint16 pid, const QList<QByteArray> &sections, int &cc)
         QByteArray rest = section;
         bool first = true;
         while (!rest.isEmpty() || first) {
-            QByteArray packet(188, char(0xff));
+            QByteArray packet(188, '\xff');
             packet[0] = char(0x47);
             packet[1] = char((first ? 0x40 : 0) | (pid >> 8));
             packet[2] = char(pid & 0xff);
@@ -170,7 +170,7 @@ private slots:
         demux.addPid(0);
         const QByteArray a = longSection(0, 1, 0, 0, 0, bytesOf({0, 1, 0xE1, 0}));
         const QByteArray b = longSection(0, 2, 0, 0, 0, bytesOf({0, 2, 0xE2, 0}));
-        QByteArray packet(188, char(0xff));
+        QByteArray packet(188, '\xff');
         packet[0] = 0x47;
         packet[1] = 0x40;
         packet[2] = 0;
@@ -191,7 +191,7 @@ private slots:
         demux.addPid(0x20);
         const QByteArray a = longSection(0x42, 1, 0, 0, 0, QByteArray(200, 'a'));
         const QByteArray b = longSection(0x42, 2, 0, 0, 0, QByteArray(20, 'b'));
-        QByteArray p1(188, char(0xff)), p2(188, char(0xff));
+        QByteArray p1(188, '\xff'), p2(188, '\xff');
         p1[0] = p2[0] = 0x47;
         p1[1] = 0x40;
         p2[1] = 0x40;

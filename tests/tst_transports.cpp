@@ -6,6 +6,7 @@
 #include <QNetworkInterface>
 #include <QSignalSpy>
 #include <QTcpSocket>
+#include <QUdpSocket>
 #include <QTest>
 #include <QtEndian>
 
@@ -68,6 +69,32 @@ void verifyInOrder(const QByteArray &data, int tsPerRtp, quint64 maxLost)
 }
 
 // An interface that can send multicast to itself, for the multicast tests.
+// Some machines, such as CI virtual machines, do not deliver multicast to
+// themselves; the multicast tests cannot run there.
+bool multicastLoopsBack(const QNetworkInterface &iface)
+{
+    static int result = -1;
+    if (result >= 0)
+        return result == 1;
+    const QHostAddress group(QStringLiteral("239.255.44.45"));
+    QUdpSocket receiver;
+    QUdpSocket sender;
+    result = 0;
+    if (!receiver.bind(QHostAddress::AnyIPv4, 0, QUdpSocket::ShareAddress)
+        || !receiver.joinMulticastGroup(group, iface))
+        return false;
+    sender.setMulticastInterface(iface);
+    sender.setSocketOption(QAbstractSocket::MulticastLoopbackOption, 1);
+    for (int i = 0; i < 10 && result == 0; ++i) {
+        sender.writeDatagram("probe", group, receiver.localPort());
+        if (receiver.waitForReadyRead(200))
+            result = 1;
+    }
+    if (result == 0)
+        qInfo("multicast does not come back on %s", qPrintable(iface.name()));
+    return result == 1;
+}
+
 QNetworkInterface multicastInterface()
 {
     for (const QNetworkInterface &iface : QNetworkInterface::allInterfaces()) {
@@ -78,7 +105,7 @@ QNetworkInterface multicastInterface()
             continue;
         for (const QNetworkAddressEntry &e : iface.addressEntries()) {
             if (e.ip().protocol() == QAbstractSocket::IPv4Protocol)
-                return iface;
+                return multicastLoopsBack(iface) ? iface : QNetworkInterface();
         }
     }
     return {};
@@ -224,7 +251,7 @@ private slots:
     {
         const QNetworkInterface iface = multicastInterface();
         if (!iface.isValid())
-            QSKIP("no multicast interface");
+            QSKIP("no interface that delivers multicast to this machine");
         FakeRtspServer server;
         server.multicastInterface = iface;
         Stream::Options o = rtspOptions(server, Stream::Transport::RtpMulticast);
@@ -252,7 +279,7 @@ private slots:
     {
         const QNetworkInterface iface = multicastInterface();
         if (!iface.isValid())
-            QSKIP("no multicast interface");
+            QSKIP("no interface that delivers multicast to this machine");
         FakeRtspServer server;
         server.multicastInterface = iface;
         server.pickMulticastGroup = false;
@@ -285,7 +312,7 @@ private slots:
     {
         const QNetworkInterface iface = multicastInterface();
         if (!iface.isValid())
-            QSKIP("no multicast interface");
+            QSKIP("no interface that delivers multicast to this machine");
         const QHostAddress group(QStringLiteral("239.255.44.44"));
         const quint16 port = 47200;
 
@@ -310,7 +337,7 @@ private slots:
         int sendFailures = 0;
         connect(&timer, &QTimer::timeout, this, [&] {
             QByteArray p(12, '\0');
-            p[0] = char(0x80);
+            p[0] = '\x80';
             p[1] = 33;
             qToBigEndian<quint16>(seq++, p.data() + 2);
             p += makeTsPackets(index, 7);
