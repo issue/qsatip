@@ -273,8 +273,10 @@ void TvController::play(int channelIndex)
         emit statsChanged();
         if (m_player && m_player->videoRunning())
             return;
-        if (!s.lock)
+        if (!s.lock && s.level > 0)
             setMessage(tr("No signal (level %1 %)").arg(qRound(s.levelPercent())));
+        else if (!s.lock)
+            setMessage(tr("No signal"));
         else if (!wasLocked)
             setMessage(tr("Tuning…"));
     });

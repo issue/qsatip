@@ -54,11 +54,18 @@ Rectangle {
                 font.pixelSize: 12
             }
         }
+        // Some tuners report lock but no level or quality at all.
+        Label {
+            visible: Tv.hasSignal && Tv.locked && Tv.signalLevel === 0 && Tv.signalQuality === 0
+            text: qsTr("lock (the server reports no level)")
+            color: "#7fd67f"
+            font.pixelSize: 12
+        }
         GridLayout {
             columns: 3
             rowSpacing: 4
             columnSpacing: 8
-            visible: Tv.hasSignal
+            visible: Tv.hasSignal && !(Tv.locked && Tv.signalLevel === 0 && Tv.signalQuality === 0)
 
             Label { text: qsTr("Level"); color: "#c0c0c0"; font.pixelSize: 12 }
             ProgressBar { from: 0; to: 100; value: Tv.signalLevel; Layout.preferredWidth: 120 }

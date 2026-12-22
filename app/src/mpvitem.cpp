@@ -156,6 +156,9 @@ MpvItem::MpvItem(QQuickItem *parent) : QQuickFramebufferObject(parent)
 
     mpv_set_option_string(m_mpv, "vo", "libmpv");
     mpv_set_option_string(m_mpv, "hwdec", "auto-safe");
+    // Broadcasts are never rotated; a damaged display orientation SEI would
+    // otherwise turn the picture by a random angle.
+    mpv_set_option_string(m_mpv, "video-rotate", "no");
     mpv_set_option_string(m_mpv, "deinterlace", "auto");
     mpv_set_option_string(m_mpv, "sub-auto", "no");
     mpv_set_option_string(m_mpv, "sid", "auto");
