@@ -8,13 +8,22 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
 env:
   QT_VERSION: "6.8.*"
+  # Qt 6.8 links AGL, which newer macOS SDKs no longer have.
+  QT_VERSION_MACOS: "6.9.*"
 
 jobs:
   version:
     name: Check the version
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
       # The packages take their version from CMakeLists.txt; a tag must match it.
@@ -30,6 +39,7 @@ jobs:
   macos:
     name: macOS dmg (Apple silicon)
     needs: version
+    timeout-minutes: 60
     # Homebrew builds its libraries for the runner's macOS, so the oldest
     # runner sets the oldest macOS the dmg runs on. Homebrew has no Intel
     # packages any more, so there is no Intel dmg for now.
@@ -40,7 +50,7 @@ jobs:
         run: brew install ninja mpv pkgconf
       - uses: jurplel/install-qt-action@v4
         with:
-          version: "6.9.*"  # 6.8 links AGL, gone from the macOS 26 SDK
+          version: ${{ env.QT_VERSION_MACOS }}
           cache: true
       - name: Build
         run: |
@@ -59,11 +69,13 @@ jobs:
     name: Windows installer
     needs: version
     runs-on: windows-2022
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - name: Install Ninja
         run: pip install ninja
-      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Set up MSVC
+        run: .github/scripts/msvc-env.ps1
       - name: Get libmpv
         env:
           GH_TOKEN: ${{ github.token }}
@@ -89,6 +101,7 @@ jobs:
     needs: version
     # The oldest supported Ubuntu, so the AppImage runs on most distributions.
     runs-on: ubuntu-22.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - name: Install packages
@@ -134,6 +147,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [macos, windows, appimage]
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -141,6 +155,8 @@ jobs:
         with:
           path: packages
           merge-multiple: true
+      - name: Checksums
+        run: cd packages && sha256sum qsatip-* > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Create the draft
         env:
           GH_TOKEN: ${{ github.token }}
