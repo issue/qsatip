@@ -8,6 +8,7 @@ add_library(satip
     include/satip/rtp.h
     include/satip/rtsp.h
     include/satip/serverdescription.h
+    include/satip/si.h
     include/satip/signalstatus.h
     include/satip/ssdp.h
     include/satip/stream.h
@@ -31,6 +32,12 @@ add_library(satip
     src/serverdescription.cpp
     src/serverregistry.cpp
     src/serverregistry.h
+    src/sidecoder.cpp
+    src/sidemux.cpp
+    src/sitables.cpp
+    src/sitext.cpp
+    src/sitexttables.cpp
+    src/sitexttables.h
     src/signalstatus.cpp
     src/ssdp.cpp
     src/stream.cpp
