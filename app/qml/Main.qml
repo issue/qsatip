@@ -85,7 +85,12 @@ ApplicationWindow {
     Shortcut { sequence: "G"; enabled: !window.typing; onActivated: guideGrid.visible ? guideGrid.close() : guideGrid.open() }
     Shortcut { sequence: "I"; enabled: !window.typing; onActivated: guide.visible ? guide.close() : guide.open() }
     Shortcut { sequence: "Z"; enabled: !window.typing; onActivated: player.fill = !player.fill }
-    Shortcut { sequence: "T"; enabled: !window.typing; onActivated: window.stayOnTop = !window.stayOnTop }
+    Shortcut { sequence: "Shift+T"; enabled: !window.typing; onActivated: window.stayOnTop = !window.stayOnTop }
+    Shortcut {
+        sequence: "T"
+        enabled: !window.typing && !teletext.visible
+        onActivated: Tv.teletext.available ? teletext.open() : Tv.showMessage(qsTr("This channel has no teletext"))
+    }
     Shortcut { sequence: "P"; enabled: !window.typing; onActivated: window.mini = !window.mini }
     Shortcut { sequence: "D"; enabled: !window.typing; onActivated: streamInfo.toggle() }
     Shortcut { sequence: "R"; enabled: !window.typing; onActivated: Tv.toggleRecording() }
@@ -228,6 +233,7 @@ ApplicationWindow {
                 onInfoClicked: streamInfo.toggle()
                 stayOnTop: window.stayOnTop
                 onStayOnTopClicked: window.stayOnTop = !window.stayOnTop
+                onTeletextClicked: teletext.open()
                 onMiniClicked: window.mini = true
             }
 
@@ -244,6 +250,17 @@ ApplicationWindow {
                       : Tv.currentChannel < 0 ? qsTr("Pick a channel") : ""
                 style: Text.Outline
                 styleColor: "#80000000"
+            }
+
+            TeletextPanel {
+                id: teletext
+                anchors.fill: parent
+                z: 4
+                onVisibleChanged: if (!visible) videoArea.forceActiveFocus()
+                Connections {
+                    target: Tv
+                    function onCurrentChannelChanged() { if (!Tv.teletext.available) teletext.close() }
+                }
             }
 
             StreamInfo {

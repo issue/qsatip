@@ -11,6 +11,7 @@ Rectangle {
     signal fullScreenClicked()
     signal guideClicked()
     signal infoClicked()
+    signal teletextClicked()
     signal stayOnTopClicked()
     signal miniClicked()
     property bool stayOnTop: false
@@ -228,6 +229,13 @@ Rectangle {
             ToolButton {
                 text: qsTr("Info")
                 onClicked: controls.infoClicked()
+            }
+            ToolButton {
+                visible: Tv.teletext.available
+                text: qsTr("Text")
+                onClicked: controls.teletextClicked()
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Teletext (T)")
             }
             ToolButton {
                 id: windowButton

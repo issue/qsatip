@@ -11,6 +11,7 @@ add_library(satip
     include/satip/scantables.h
     include/satip/serverdescription.h
     include/satip/si.h
+    include/satip/teletext.h
     include/satip/signalstatus.h
     include/satip/ssdp.h
     include/satip/stream.h
@@ -34,6 +35,7 @@ add_library(satip
     src/scanner.cpp
     src/scanresult.cpp
     src/scantables.cpp
+    src/teletext.cpp
     src/serverdescription.cpp
     src/serverregistry.cpp
     src/serverregistry.h

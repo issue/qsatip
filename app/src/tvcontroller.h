@@ -10,6 +10,7 @@
 #include "scancontroller.h"
 #include "servermodel.h"
 #include "streambroker.h"
+#include "teletextmodel.h"
 
 #include <satip/discovery.h>
 #include <satip/stream.h>
@@ -32,6 +33,7 @@ class TvController : public QObject
     Q_PROPERTY(ServerModel *servers READ servers CONSTANT)
     Q_PROPERTY(StreamBroker *broker READ broker CONSTANT)
     Q_PROPERTY(Recorder *recorder READ recorder CONSTANT)
+    Q_PROPERTY(TeletextModel *teletext READ teletext CONSTANT)
     // Whether the channel that plays is being recorded.
     Q_PROPERTY(bool recordingCurrent READ recordingCurrent NOTIFY recordingCurrentChanged)
     // A recording plays instead of live TV.
@@ -77,6 +79,7 @@ public:
 
     StreamBroker *broker() const { return m_broker; }
     Recorder *recorder() const { return m_recorder; }
+    TeletextModel *teletext() const { return m_teletext; }
     bool recordingCurrent() const { return !m_currentKey.isEmpty() && m_recorder->isRecording(m_currentKey); }
     QString playingFile() const { return m_playingFile; }
     // Starts recording the channel that plays until its programme ends, or stops it.
@@ -85,6 +88,8 @@ public:
     Q_INVOKABLE bool recordEvent(int channelIndex, const QVariantMap &event);
     Q_INVOKABLE bool isPlanned(int channelIndex, double startMs) const;
     Q_INVOKABLE void playFile(const QString &path);
+    // A short note in the status line.
+    Q_INVOKABLE void showMessage(const QString &text) { setMessage(text); }
     ServerModel *servers() const { return m_servers; }
     ChannelModel *channels() const { return m_channels; }
     ScanController *scan() const { return m_scan; }
@@ -182,6 +187,7 @@ private:
     void saveStore();
     void startEpgCollection(const satip::TuneRequest &tune);
     void drainEpg();
+    void updateTapPids();
     void updateNowNext();
     QVariantMap eventMap(const EpgEvent &e) const;
     void dropStream();
@@ -220,6 +226,7 @@ private:
     QPointer<StreamLease> m_lease; // live TV
     QPointer<satip::Stream> m_stream; // the session of m_lease
     Recorder *m_recorder;
+    TeletextModel *m_teletext;
     QString m_playingFile;
     int m_currentServer = -1;
     QString m_serverUuid;

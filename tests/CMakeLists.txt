@@ -33,6 +33,7 @@ satip_add_test(tst_stream)
 satip_add_test(tst_transports)
 satip_add_test(tst_si)
 satip_add_test(tst_scanner)
+satip_add_test(tst_teletext)
 
 # The app's channel list logic, without the GUI.
 if(TARGET qsatip)

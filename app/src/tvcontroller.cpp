@@ -32,7 +32,8 @@ TvController::TvController(QObject *parent)
       m_logos(new LogoProvider(this)),
       m_nam(new QNetworkAccessManager(this)),
       m_broker(new StreamBroker(this)),
-      m_recorder(nullptr)
+      m_recorder(nullptr),
+      m_teletext(new TeletextModel(this))
 {
     m_recorder = new Recorder(
         m_broker,
@@ -68,7 +69,7 @@ TvController::TvController(QObject *parent)
         setMessage(tr("Programme guide updated: %n programme(s)", nullptr, events));
     });
     connect(this, &TvController::currentChannelChanged, this, &TvController::updateNowNext);
-    m_epgTimer.setInterval(1000);
+    m_epgTimer.setInterval(300); // teletext pages come in quickly
     connect(&m_epgTimer, &QTimer::timeout, this, &TvController::drainEpg);
     m_epgTimer.start();
     m_saveTimer.setSingleShot(true);
@@ -548,7 +549,7 @@ void TvController::play(int channelIndex)
 
     StreamLease *lease = m_broker->acquire(*options, tune, tr("Live TV"), m_lease);
     m_lease = lease;
-    m_lease->buffer()->setTapPids({si::Pid::Pat, si::Pid::Sdt, si::Pid::Eit});
+    updateTapPids();
     connect(lease, &StreamLease::ready, this, [this, lease] {
         if (lease == m_lease && m_pendingLoad)
             loadIntoPlayer();
@@ -689,8 +690,26 @@ void TvController::startEpgCollection(const TuneRequest &tune)
     if (m_lease)
         m_lease->buffer()->takeTapped(); // the old transponder's
 
+    // Teletext: from the scan, else from the PMT once the PAT names it.
+    const Channel *current = m_channels->channel(currentChannel());
+    quint16 teletextPid = 0;
+    if (current && current->service && !current->service->teletext.isEmpty())
+        teletextPid = current->service->teletext.first().pid;
+    m_teletext->setPid(teletextPid);
+
     si::Decoder::Callbacks cb;
     cb.eit = [this](const si::Eit &eit) { m_epg->add(eit); };
+    cb.pmt = [this](const si::Pmt &pmt) {
+        if (m_teletext->pid() || !m_learnedSid || pmt.programNumber != *m_learnedSid)
+            return;
+        for (const si::ElementaryStream &es : pmt.streams) {
+            if (es.kind == si::ElementaryStream::Kind::Teletext && (m_tunedPids.isEmpty() || m_tunedPids.contains(es.pid))) {
+                m_teletext->setPid(es.pid);
+                updateTapPids();
+                break;
+            }
+        }
+    };
     // For a channel without a known service: its PMT PID is in the request,
     // the PAT names the service of that PMT, the SDT the network and stream.
     auto learn = [this] {
@@ -705,8 +724,11 @@ void TvController::startEpgCollection(const TuneRequest &tune)
     cb.pat = [this, learn](const si::Pat &pat) {
         for (const si::Pat::Program &p : pat.programs) {
             if (m_tunedPids.contains(p.pmtPid)) {
+                const bool known = m_learnedPmtPid == p.pmtPid;
                 m_learnedSid = p.programNumber;
                 m_learnedPmtPid = p.pmtPid;
+                if (!known && !m_teletext->pid())
+                    updateTapPids();
                 break;
             }
         }
@@ -718,7 +740,7 @@ void TvController::startEpgCollection(const TuneRequest &tune)
         learn();
     };
     si::Decoder::Options o;
-    o.pmt = false;
+    o.pmt = true;
     o.nit = false;
     o.time = false;
     o.eitSchedule = true;
@@ -726,13 +748,27 @@ void TvController::startEpgCollection(const TuneRequest &tune)
     m_epgDecoder = std::make_unique<si::Decoder>(cb, o);
 }
 
+void TvController::updateTapPids()
+{
+    if (!m_lease)
+        return;
+    QList<quint16> pids{si::Pid::Pat, si::Pid::Sdt, si::Pid::Eit};
+    if (m_teletext->pid())
+        pids << m_teletext->pid();
+    else if (m_learnedPmtPid)
+        pids << *m_learnedPmtPid;
+    m_lease->buffer()->setTapPids(pids);
+}
+
 void TvController::drainEpg()
 {
     if (!m_lease || !m_epgDecoder)
         return;
     const QByteArray data = m_lease->buffer()->takeTapped();
-    if (!data.isEmpty())
+    if (!data.isEmpty()) {
         m_epgDecoder->feed(data);
+        m_teletext->feed(data);
+    }
 }
 
 void TvController::updateNowNext()
