@@ -1347,7 +1347,7 @@
         </message>
         <message>
             <source>When a server has no free tuner, use another one</source>
-            <translation>Wenn ein Server keinen freien Tuner hat, einen anderen benutzen</translation>
+            <translation>Anderen Server nutzen, wenn kein Tuner frei ist</translation>
         </message>
         <message>
             <source>Only servers whose tuners can receive the channel's system are tried. For satellite, the inputs (src) of the servers must lead to the same satellites.</source>
@@ -1367,7 +1367,7 @@
         </message>
         <message>
             <source>Keep this server's channels on this server</source>
-            <translation>Sender dieses Servers nur auf diesem Server empfangen</translation>
+            <translation>Sender dieses Servers nur hier empfangen</translation>
         </message>
         <message>
             <source>Added by hand</source>
@@ -1455,7 +1455,7 @@
         </message>
         <message>
             <source>Detailed log of the protocol and the app</source>
-            <translation>Ausführliches Protokoll des Netzwerkprotokolls und der App</translation>
+            <translation>Ausführliches Protokoll (Netzwerk und App)</translation>
         </message>
         <message>
             <source>Write the log to a file</source>
@@ -1483,11 +1483,15 @@
         </message>
         <message>
             <source>Keep running in the tray when the window is closed</source>
-            <translation>Beim Schließen des Fensters im Infobereich weiterlaufen</translation>
+            <translation>Beim Schließen im Infobereich weiterlaufen</translation>
         </message>
         <message>
             <source>Planned recordings then go on without the window. To record after logging in, start the app with --hidden.</source>
             <translation>Geplante Aufnahmen laufen dann ohne Fenster weiter. Um nach der Anmeldung aufzunehmen, die App mit --hidden starten.</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Schließen</translation>
         </message>
     </context>
     <context>

@@ -37,8 +37,12 @@ QString ScanController::tablesInfo() const
     QFile f(u":/dtv-scan-tables/SOURCE"_s);
     if (f.open(QIODevice::ReadOnly)) {
         for (const QByteArray &line : f.readAll().split('\n')) {
-            if (line.startsWith("Last-Modified:"))
-                return tr("From the app, as of %1").arg(QString::fromLatin1(line.mid(14).trimmed()));
+            if (line.startsWith("Last-Modified:")) {
+                const QString text = QString::fromLatin1(line.mid(14).trimmed());
+                const QDateTime when = QDateTime::fromString(text, Qt::RFC2822Date);
+                return tr("From the app, as of %1")
+                    .arg(when.isValid() ? QLocale().toString(when.date(), QLocale::ShortFormat) : text);
+            }
         }
     }
     return {};

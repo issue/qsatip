@@ -6,22 +6,37 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import QSatip
 
-Dialog {
+// A window of its own, so it can be moved, resized and closed.
+ApplicationWindow {
     id: dialog
     title: qsTr("Settings")
-    modal: true
-    anchors.centerIn: parent
-    width: Math.min(620, parent.width - 40)
-    height: Math.min(560, parent.height - 40)
-    standardButtons: Dialog.Close
-    padding: 0
+    width: 720
+    height: 640
+    minimumWidth: 600
+    minimumHeight: 440
+    flags: Qt.Dialog
 
     required property MpvItem player
     signal serverDetailsRequested(int row)
 
     property var languages: player.languageChoices()
     property var audioDevices: []
-    onOpened: audioDevices = player.audioDevices()
+
+    function open() {
+        audioDevices = player.audioDevices()
+        if (!visible && transientParent) {
+            x = transientParent.x + (transientParent.width - width) / 2
+            y = transientParent.y + (transientParent.height - height) / 2
+        }
+        show()
+        raise()
+        requestActivate()
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Cancel, StandardKey.Close]
+        onActivated: dialog.close()
+    }
 
     function indexOfCode(list, code) {
         for (let i = 0; i < list.length; ++i)
@@ -29,6 +44,17 @@ Dialog {
         return -1
     }
 
+    // A page that scrolls when its content is taller than the window.
+    component Page: ScrollView {
+        id: page
+        default property alias content: column.data
+        contentWidth: availableWidth
+        ColumnLayout {
+            id: column
+            width: page.availableWidth
+            spacing: 10
+        }
+    }
     component Section: Label {
         font.bold: true
         topPadding: 6
@@ -51,18 +77,26 @@ Dialog {
         TabButton { text: qsTr("Logging") }
     }
 
+    footer: DialogButtonBox {
+        Button {
+            text: qsTr("Close")
+            DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+        }
+        onRejected: dialog.close()
+    }
+
     StackLayout {
         anchors.fill: parent
         anchors.margins: 16
         currentIndex: tabs.currentIndex
 
         // General.
-        ColumnLayout {
-            spacing: 10
+        Page {
             Section { text: qsTr("Appearance") }
             RowLayout {
                 Label { text: qsTr("Theme") }
                 ComboBox {
+                    implicitContentWidthPolicy: ComboBox.WidestText
                     model: [qsTr("Like the system"), qsTr("Light"), qsTr("Dark")]
                     currentIndex: Theme.mode
                     onActivated: (index) => Theme.mode = index
@@ -71,6 +105,7 @@ Dialog {
             RowLayout {
                 Label { text: qsTr("Language") }
                 ComboBox {
+                    implicitContentWidthPolicy: ComboBox.WidestText
                     id: languageBox
                     // Language names stay in their own language.
                     readonly property var codes: ["", "en", "de"]
@@ -166,8 +201,7 @@ Dialog {
         }
 
         // Servers.
-        ColumnLayout {
-            spacing: 10
+        Page {
             Section { text: qsTr("Receiving") }
             ComboBox {
                 Layout.fillWidth: true
@@ -278,8 +312,7 @@ Dialog {
         }
 
         // Recording.
-        ColumnLayout {
-            spacing: 10
+        Page {
             Section { text: qsTr("Timeshift") }
             RowLayout {
                 Label { text: qsTr("Keep the last") }
@@ -329,8 +362,7 @@ Dialog {
         }
 
         // Logos.
-        ColumnLayout {
-            spacing: 10
+        Page {
             Switch {
                 text: qsTr("Load logos from the tv-logos collection")
                 checked: Tv.logos.enabled
@@ -358,8 +390,7 @@ Dialog {
         }
 
         // Logging.
-        ColumnLayout {
-            spacing: 10
+        Page {
             Switch {
                 text: qsTr("Detailed log of the protocol and the app")
                 checked: logSettings.debug
