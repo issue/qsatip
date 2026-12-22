@@ -109,6 +109,10 @@ if(UNIX AND NOT APPLE)
     target_link_libraries(qsatip PRIVATE Qt6::Widgets)
     target_compile_definitions(qsatip PRIVATE QSATIP_WIDGETS)
 endif()
+if(WIN32)
+    # For the OpenGL check in main.cpp.
+    target_link_libraries(qsatip PRIVATE opengl32 gdi32)
+endif()
 
 set_target_properties(qsatip PROPERTIES
     MACOSX_BUNDLE ON
@@ -150,6 +154,9 @@ if(QSATIP_DEPLOY)
         OUTPUT_SCRIPT deploy_script
         NO_UNSUPPORTED_PLATFORM_ERROR
         NO_TRANSLATIONS
+        # The runtime DLLs go next to the app instead (below), so nothing has to
+        # run vc_redist.
+        NO_COMPILER_RUNTIME
     )
     install(SCRIPT ${deploy_script} COMPONENT app)
     if(APPLE)
@@ -169,6 +176,9 @@ if(QSATIP_DEPLOY)
         " COMPONENT app)
     endif()
     if(WIN32)
+        set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ${CMAKE_INSTALL_BINDIR})
+        set(CMAKE_INSTALL_SYSTEM_RUNTIME_COMPONENT app)
+        include(InstallRequiredSystemLibraries)
         # windeployqt only knows Qt; libmpv comes from the mpv dev package.
         find_file(QSATIP_MPV_DLL NAMES libmpv-2.dll mpv-2.dll
                   HINTS ${MPV_DIR} ${MPV_LIBRARY_DIRS} ${MPV_LIBRARY_DIRS}/../bin ${MPV_PREFIX}/bin)
