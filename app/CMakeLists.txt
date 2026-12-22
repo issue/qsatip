@@ -16,6 +16,8 @@ pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
 qt_add_executable(qsatip
     src/main.cpp
     src/channelmodel.cpp src/channelmodel.h
+    src/channelstore.cpp src/channelstore.h
+    src/scancontroller.cpp src/scancontroller.h
     src/mpvitem.cpp src/mpvitem.h
     src/mpvsource.cpp src/mpvsource.h
     src/servermodel.cpp src/servermodel.h
@@ -29,7 +31,7 @@ endif()
 qt_add_qml_module(qsatip
     URI QSatip
     VERSION 1.0
-    QML_FILES qml/Main.qml qml/Osd.qml qml/PlayerControls.qml
+    QML_FILES qml/Main.qml qml/Osd.qml qml/PlayerControls.qml qml/ChannelSidebar.qml qml/ScanDialog.qml qml/TextDialog.qml
 )
 
 target_include_directories(qsatip PRIVATE src)

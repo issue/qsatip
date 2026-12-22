@@ -18,9 +18,27 @@ TvController::TvController(QObject *parent)
     : QObject(parent),
       m_discovery(new Discovery(this)),
       m_servers(new ServerModel(m_discovery, this)),
-      m_channels(new ChannelModel(this)),
+      m_channels(new ChannelModel(&m_store, this)),
+      m_scan(new ScanController(this)),
       m_nam(new QNetworkAccessManager(this))
 {
+    m_saveTimer.setSingleShot(true);
+    m_saveTimer.setInterval(500);
+    connect(&m_saveTimer, &QTimer::timeout, this, &TvController::saveStore);
+    connect(m_channels, &ChannelModel::changed, this, [this] {
+        m_saveTimer.start();
+        emit currentChannelChanged(); // the number may have moved
+    });
+    connect(m_scan, &ScanController::aboutToStart, this, &TvController::stop);
+    connect(m_scan, &ScanController::errorOccurred, this, &TvController::setMessage);
+    connect(m_scan, &ScanController::saveRequested, this, [this](const ChannelList &list) {
+        m_store.mergeScan(list);
+        m_store.sortByLcn();
+        saveStore();
+        m_channels->reset();
+        emit currentChannelChanged();
+        setMessage(tr("%n channel(s) in the list", nullptr, int(m_store.channels.size())));
+    });
     QSettings settings;
     m_serverUuid = settings.value(QStringLiteral("last/server")).toString();
     m_restoreChannel = settings.value(QStringLiteral("last/channel")).toString();
@@ -63,6 +81,8 @@ TvController::TvController(QObject *parent)
 
 TvController::~TvController()
 {
+    if (m_saveTimer.isActive())
+        saveStore();
     delete m_stream;
 }
 
@@ -88,13 +108,13 @@ void TvController::setPlayer(MpvItem *player)
 
 QString TvController::channelName() const
 {
-    const M3uEntry *e = m_channels->entry(m_currentChannel);
-    return e ? e->name : QString();
+    const Channel *c = m_channels->channel(currentChannel());
+    return c ? c->name : QString();
 }
 
 int TvController::channelNumber() const
 {
-    return m_currentChannel >= 0 ? m_channels->number(m_currentChannel) : 0;
+    return m_channels->number(currentChannel());
 }
 
 bool TvController::streaming() const
@@ -143,15 +163,52 @@ void TvController::addServer(const QString &address)
 void TvController::reloadChannels()
 {
     const ServerInfo *server = m_servers->server(m_currentServer);
-    m_channels->setEntries({});
-    m_currentChannel = -1;
-    m_previousChannel = -1;
+    if (m_saveTimer.isActive())
+        saveStore();
+    m_store = ChannelStore{};
+    m_channels->reset();
+    m_currentKey.clear();
+    m_previousKey.clear();
     emit currentChannelChanged();
+    if (!server) {
+        m_scan->setServer({}, 554, {});
+        return;
+    }
+    QStringList systems;
+    for (const Capability &c : server->description.capabilities) {
+        const QString name = isSatellite(c.system) ? QStringLiteral("dvbs")
+                           : isCable(c.system)     ? QStringLiteral("dvbc")
+                                                   : QStringLiteral("dvbt");
+        if (!systems.contains(name))
+            systems << name;
+    }
+    m_scan->setServer(server->host(), 554, systems);
+
+    // The saved list, or the server's own to begin with.
+    QString error;
+    if (auto stored = ChannelStore::load(ChannelStore::pathFor(server->uuid), &error); stored && !stored->isEmpty()) {
+        m_store = *stored;
+        m_channels->reset();
+        restoreLastChannel();
+        return;
+    }
+    fetchServerList(false);
+}
+
+void TvController::importServerList()
+{
+    fetchServerList(true);
+}
+
+void TvController::fetchServerList(bool merge)
+{
+    const ServerInfo *server = m_servers->server(m_currentServer);
     if (!server)
         return;
     const QUrl url = server->description.m3uUrl;
     if (!url.isValid()) {
-        setMessage(tr("%1 offers no channel list").arg(server->displayName()));
+        setMessage(m_store.isEmpty() ? tr("%1 offers no channel list. Search for channels to fill it.").arg(server->displayName())
+                                     : tr("%1 offers no channel list").arg(server->displayName()));
         return;
     }
     m_loadingChannels = true;
@@ -159,7 +216,7 @@ void TvController::reloadChannels()
     QNetworkReply *reply = m_nam->get(QNetworkRequest(url));
     const QString uuid = server->uuid;
     const QUrl serverUrl = server->location;
-    connect(reply, &QNetworkReply::finished, this, [this, reply, uuid, serverUrl] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, uuid, serverUrl, merge] {
         reply->deleteLater();
         if (uuid != m_serverUuid)
             return;
@@ -169,19 +226,48 @@ void TvController::reloadChannels()
             setMessage(tr("Could not load the channel list: %1").arg(reply->errorString()));
             return;
         }
-        m_channels->setEntries(parseM3u(reply->readAll(), serverUrl));
-        if (m_channels->totalCount() == 0)
-            setMessage(tr("The channel list is empty"));
-        else
+        const QList<M3uEntry> entries = parseM3u(reply->readAll(), serverUrl);
+        if (entries.isEmpty()) {
+            setMessage(tr("The server's channel list is empty"));
+            return;
+        }
+        if (!merge)
+            m_store = ChannelStore{};
+        m_store.mergeM3u(entries);
+        saveStore();
+        m_channels->reset();
+        emit currentChannelChanged();
+        if (!merge)
             restoreLastChannel();
     });
 }
 
+void TvController::saveStore()
+{
+    m_saveTimer.stop();
+    if (m_serverUuid.isEmpty())
+        return;
+    QString error;
+    if (!m_store.save(ChannelStore::pathFor(m_serverUuid), &error))
+        setMessage(tr("Could not save the channel list: %1").arg(error));
+}
+
 void TvController::restoreLastChannel()
 {
-    const int index = m_channels->indexOfName(m_restoreChannel);
+    // Saved as the key; older versions saved the name.
+    int index = m_channels->indexOfKey(m_restoreChannel);
+    for (int i = 0; index < 0 && i < m_store.channels.size(); ++i) {
+        if (m_store.channels[i].name == m_restoreChannel)
+            index = i;
+    }
     if (index >= 0)
         play(index);
+}
+
+M3uEntry TvController::entryFor(int channelIndex) const
+{
+    const ServerInfo *server = m_servers->server(m_currentServer);
+    return m_store.entry(channelIndex, server ? server->host() : QString());
 }
 
 std::optional<Stream::Options> TvController::optionsFor(const M3uEntry &entry) const
@@ -214,25 +300,31 @@ std::optional<Stream::Options> TvController::optionsFor(const M3uEntry &entry) c
 
 void TvController::play(int channelIndex)
 {
-    const M3uEntry *entry = m_channels->entry(channelIndex);
-    if (!entry)
+    const Channel *channel = m_channels->channel(channelIndex);
+    if (!channel)
         return;
+    if (m_scan->running()) {
+        setMessage(tr("A channel search is running"));
+        return;
+    }
+    const M3uEntry entryValue = entryFor(channelIndex);
+    const M3uEntry *entry = &entryValue;
     const auto options = optionsFor(*entry);
     if (!options) {
         setMessage(tr("Cannot play %1").arg(entry->rawUrl));
         return;
     }
     // A second click on the channel that is starting or playing changes nothing.
-    if (channelIndex == m_currentChannel && m_stream
+    if (channel->key == m_currentKey && m_stream
         && (m_stream->state() == Stream::State::Opening || m_stream->state() == Stream::State::Playing))
         return;
-    if (channelIndex != m_currentChannel)
-        m_previousChannel = m_currentChannel;
-    m_currentChannel = channelIndex;
+    if (channel->key != m_currentKey)
+        m_previousKey = m_currentKey;
+    m_currentKey = channel->key;
     emit currentChannelChanged();
     qCInfo(lcTv) << "play" << entry->name << entry->url.toString();
-    m_restoreChannel = entry->name;
-    QSettings().setValue(QStringLiteral("last/channel"), entry->name);
+    m_restoreChannel = channel->key;
+    QSettings().setValue(QStringLiteral("last/channel"), channel->key);
     m_signal.reset();
     setMessage(tr("Tuning…"));
     m_pendingLoad = true;
@@ -308,17 +400,9 @@ void TvController::loadIntoPlayer()
 
 void TvController::zap(int delta)
 {
-    const int total = m_channels->totalCount();
-    if (total == 0)
-        return;
-    int index = m_currentChannel < 0 ? 0 : m_currentChannel;
-    for (int i = 0; i < total; ++i) {
-        index = ((index + delta) % total + total) % total;
-        const M3uEntry *e = m_channels->entry(index);
-        if (e && e->type != M3uEntry::Type::Other)
-            break;
-    }
-    play(index);
+    const int next = m_channels->neighbour(currentChannel(), delta);
+    if (next >= 0)
+        play(next);
 }
 
 bool TvController::playNumber(int number)
@@ -334,8 +418,9 @@ bool TvController::playNumber(int number)
 
 void TvController::playPrevious()
 {
-    if (m_previousChannel >= 0)
-        play(m_previousChannel);
+    const int index = m_channels->indexOfKey(m_previousKey);
+    if (index >= 0)
+        play(index);
 }
 
 void TvController::dropStream()

@@ -33,3 +33,15 @@ satip_add_test(tst_stream)
 satip_add_test(tst_transports)
 satip_add_test(tst_si)
 satip_add_test(tst_scanner)
+
+# The app's channel list logic, without the GUI.
+if(TARGET qsatip)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Qml)
+    qt_add_executable(tst_channelstore tst_channelstore.cpp
+        ${PROJECT_SOURCE_DIR}/app/src/channelstore.cpp ${PROJECT_SOURCE_DIR}/app/src/channelstore.h
+        ${PROJECT_SOURCE_DIR}/app/src/channelmodel.cpp ${PROJECT_SOURCE_DIR}/app/src/channelmodel.h)
+    target_include_directories(tst_channelstore PRIVATE ${PROJECT_SOURCE_DIR}/app/src)
+    target_link_libraries(tst_channelstore PRIVATE satip_testsupport Qt6::Qml)
+    set_target_properties(tst_channelstore PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
+    add_test(NAME tst_channelstore COMMAND tst_channelstore)
+endif()

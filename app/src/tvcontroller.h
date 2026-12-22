@@ -2,6 +2,8 @@
 #pragma once
 
 #include "channelmodel.h"
+#include "channelstore.h"
+#include "scancontroller.h"
 #include "servermodel.h"
 
 #include <satip/discovery.h>
@@ -24,6 +26,7 @@ class TvController : public QObject
     QML_SINGLETON
     Q_PROPERTY(ServerModel *servers READ servers CONSTANT)
     Q_PROPERTY(ChannelModel *channels READ channels CONSTANT)
+    Q_PROPERTY(ScanController *scan READ scan CONSTANT)
     Q_PROPERTY(MpvItem *player READ player WRITE setPlayer NOTIFY playerChanged)
     Q_PROPERTY(int currentServer READ currentServer NOTIFY currentServerChanged)
     Q_PROPERTY(int currentChannel READ currentChannel NOTIFY currentChannelChanged)
@@ -45,11 +48,12 @@ public:
 
     ServerModel *servers() const { return m_servers; }
     ChannelModel *channels() const { return m_channels; }
+    ScanController *scan() const { return m_scan; }
     MpvItem *player() const { return m_player; }
     void setPlayer(MpvItem *player);
 
     int currentServer() const { return m_currentServer; }
-    int currentChannel() const { return m_currentChannel; }
+    int currentChannel() const { return m_channels->indexOfKey(m_currentKey); }
     QString channelName() const;
     int channelNumber() const;
     bool loadingChannels() const { return m_loadingChannels; }
@@ -65,6 +69,8 @@ public:
     Q_INVOKABLE void selectServer(int row);
     Q_INVOKABLE void addServer(const QString &address);
     Q_INVOKABLE void reloadChannels();
+    // Merges the server's M3U list into the channel list.
+    Q_INVOKABLE void importServerList();
     Q_INVOKABLE void play(int channelIndex);
     Q_INVOKABLE void zap(int delta);
     // By channel number; false when no channel has it.
@@ -82,6 +88,9 @@ signals:
 
 private:
     std::optional<satip::Stream::Options> optionsFor(const satip::M3uEntry &entry) const;
+    satip::M3uEntry entryFor(int channelIndex) const;
+    void fetchServerList(bool merge);
+    void saveStore();
     void dropStream();
     void loadIntoPlayer();
     void setMessage(const QString &message);
@@ -90,14 +99,17 @@ private:
 
     satip::Discovery *m_discovery;
     ServerModel *m_servers;
+    ChannelStore m_store;
     ChannelModel *m_channels;
+    ScanController *m_scan;
+    QTimer m_saveTimer;
     QNetworkAccessManager *m_nam;
     QPointer<MpvItem> m_player;
     QPointer<satip::Stream> m_stream;
     int m_currentServer = -1;
     QString m_serverUuid;
-    int m_currentChannel = -1;
-    int m_previousChannel = -1;
+    QString m_currentKey;
+    QString m_previousKey;
     bool m_loadingChannels = false;
     bool m_pendingLoad = false;
     QString m_message;

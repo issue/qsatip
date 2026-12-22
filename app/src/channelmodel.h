@@ -1,52 +1,113 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include <satip/m3u.h>
+#include "channelstore.h"
 
 #include <QAbstractListModel>
 #include <QtQml/qqmlregistration.h>
 
-// The channels of one server, from its M3U list. Rows are filtered by name;
-// channel indexes refer to the whole list.
+// The channels of one server as rows of a view: all channels, TV, radio or a
+// favourites list, filtered by name. Channel indexes refer to the store.
 class ChannelModel : public QAbstractListModel
 {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Owned by TvController")
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
+    Q_PROPERTY(int view READ view WRITE setView NOTIFY viewChanged)
+    Q_PROPERTY(QStringList viewNames READ viewNames NOTIFY viewNamesChanged)
+    Q_PROPERTY(QStringList favouriteNames READ favouriteNames NOTIFY viewNamesChanged)
+    Q_PROPERTY(bool editing READ editing WRITE setEditing NOTIFY editingChanged)
+    Q_PROPERTY(bool canReorder READ canReorder NOTIFY viewChanged)
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
     Q_PROPERTY(int totalCount READ totalCount NOTIFY countChanged)
+    Q_PROPERTY(QString source READ source NOTIFY countChanged)
 
 public:
-    enum Role { NumberRole = Qt::UserRole + 1, NameRole, InitialsRole, ChannelIndexRole, PlayableRole };
+    enum Role {
+        NumberRole = Qt::UserRole + 1,
+        NameRole,
+        InitialsRole,
+        ChannelIndexRole,
+        PlayableRole,
+        HiddenRole,
+        RadioRole,
+        HdRole,
+        ScrambledRole,
+        FavouriteRole,
+        RenamedRole,
+        OriginalNameRole
+    };
+    // Views before the favourites lists.
+    enum View { AllView, TvView, RadioView, FirstFavouriteView };
 
-    explicit ChannelModel(QObject *parent = nullptr);
+    explicit ChannelModel(ChannelStore *store, QObject *parent = nullptr);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    void setEntries(const QList<satip::M3uEntry> &entries);
-    int totalCount() const { return int(m_entries.size()); }
-    const satip::M3uEntry *entry(int channelIndex) const;
+    // After the store was replaced or loaded.
+    void reset();
+
+    int totalCount() const { return int(m_store->channels.size()); }
+    const Channel *channel(int channelIndex) const;
+    // Position among the channels that are not hidden, from 1; 0 for hidden ones.
     int number(int channelIndex) const;
-    int indexOfName(const QString &name) const;
+    int indexOfKey(const QString &key) const { return m_store->indexOf(key); }
+    // The next channel of the current view (hidden and filtered ones skipped).
+    int neighbour(int channelIndex, int delta) const;
+    QString source() const;
 
     Q_INVOKABLE int rowOfChannel(int channelIndex) const;
     Q_INVOKABLE int channelOfRow(int row) const;
 
     QString filter() const { return m_filter; }
     void setFilter(const QString &filter);
+    int view() const { return m_view; }
+    void setView(int view);
+    QStringList viewNames() const;
+    QStringList favouriteNames() const;
+    bool editing() const { return m_editing; }
+    void setEditing(bool editing);
+    bool canReorder() const;
+
+    // Editing; each change is saved by the controller.
+    Q_INVOKABLE void moveRow(int from, int to);
+    Q_INVOKABLE void rename(int channelIndex, const QString &name);
+    Q_INVOKABLE void setHidden(int channelIndex, bool hidden);
+    Q_INVOKABLE void removeChannel(int channelIndex);
+    Q_INVOKABLE void sortByName();
+    Q_INVOKABLE void sortByNumber();
+    Q_INVOKABLE bool isFavourite(int channelIndex, int list) const;
+    Q_INVOKABLE void setFavourite(int channelIndex, int list, bool favourite);
+    // Returns the view of the new list.
+    Q_INVOKABLE int addFavouriteList(const QString &name);
+    Q_INVOKABLE void renameFavouriteList(int list, const QString &name);
+    Q_INVOKABLE void removeFavouriteList(int list);
 
     static QString initials(const QString &name);
 
 signals:
     void filterChanged();
+    void viewChanged();
+    void viewNamesChanged();
+    void editingChanged();
     void countChanged();
+    // The store changed and should be saved.
+    void changed();
 
 private:
+    QList<int> viewChannels(bool applyFilter) const;
+    void rebuild();
+    void updateNumbers();
+    void emitRowChanged(int channelIndex);
+    FavouriteList *favouriteList(int view);
 
-    QList<satip::M3uEntry> m_entries;
-    QList<int> m_visible;
+    ChannelStore *m_store;
+    QList<int> m_rows;
+    QList<int> m_numbers;
     QString m_filter;
+    int m_view = AllView;
+    bool m_editing = false;
 };

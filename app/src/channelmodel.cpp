@@ -1,33 +1,49 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "channelmodel.h"
 
-using namespace satip;
-
-ChannelModel::ChannelModel(QObject *parent) : QAbstractListModel(parent) {}
+ChannelModel::ChannelModel(ChannelStore *store, QObject *parent) : QAbstractListModel(parent), m_store(store) {}
 
 int ChannelModel::rowCount(const QModelIndex &parent) const
 {
-    return parent.isValid() ? 0 : int(m_visible.size());
+    return parent.isValid() ? 0 : int(m_rows.size());
 }
 
 QVariant ChannelModel::data(const QModelIndex &index, int role) const
 {
-    if (index.row() < 0 || index.row() >= m_visible.size())
+    if (index.row() < 0 || index.row() >= m_rows.size())
         return {};
-    const int channel = m_visible[index.row()];
-    const M3uEntry &e = m_entries[channel];
+    const int i = m_rows[index.row()];
+    const Channel &c = m_store->channels[i];
     switch (role) {
     case Qt::DisplayRole:
     case NameRole:
-        return e.name;
+        return c.name;
     case NumberRole:
-        return number(channel);
+        return number(i);
     case InitialsRole:
-        return initials(e.name);
+        return initials(c.name);
     case ChannelIndexRole:
-        return channel;
+        return i;
     case PlayableRole:
-        return e.type != M3uEntry::Type::Other;
+        return c.kind != Channel::Kind::Other;
+    case HiddenRole:
+        return c.hidden;
+    case RadioRole:
+        return c.kind == Channel::Kind::Radio;
+    case HdRole:
+        return c.hd;
+    case ScrambledRole:
+        return c.scrambled;
+    case FavouriteRole:
+        for (const FavouriteList &f : std::as_const(m_store->favourites)) {
+            if (f.keys.contains(c.key))
+                return true;
+        }
+        return false;
+    case RenamedRole:
+        return c.renamed();
+    case OriginalNameRole:
+        return c.originalName;
     }
     return {};
 }
@@ -38,50 +54,118 @@ QHash<int, QByteArray> ChannelModel::roleNames() const
             {NameRole, "name"},
             {InitialsRole, "initials"},
             {ChannelIndexRole, "channelIndex"},
-            {PlayableRole, "playable"}};
+            {PlayableRole, "playable"},
+            {HiddenRole, "hidden"},
+            {RadioRole, "radio"},
+            {HdRole, "hd"},
+            {ScrambledRole, "scrambled"},
+            {FavouriteRole, "favourite"},
+            {RenamedRole, "renamed"},
+            {OriginalNameRole, "originalName"}};
 }
 
-void ChannelModel::setEntries(const QList<M3uEntry> &entries)
+void ChannelModel::reset()
 {
-    beginResetModel();
-    m_entries = entries;
-    m_visible.clear();
-    for (int i = 0; i < m_entries.size(); ++i) {
-        if (m_filter.isEmpty() || m_entries[i].name.contains(m_filter, Qt::CaseInsensitive))
-            m_visible.append(i);
+    if (m_view >= FirstFavouriteView + m_store->favourites.size()) {
+        m_view = AllView;
+        emit viewChanged();
     }
-    endResetModel();
-    emit countChanged();
+    emit viewNamesChanged();
+    rebuild();
 }
 
-const M3uEntry *ChannelModel::entry(int channelIndex) const
+const Channel *ChannelModel::channel(int channelIndex) const
 {
-    return channelIndex >= 0 && channelIndex < m_entries.size() ? &m_entries[channelIndex] : nullptr;
+    return channelIndex >= 0 && channelIndex < m_store->channels.size() ? &m_store->channels[channelIndex] : nullptr;
 }
 
 int ChannelModel::number(int channelIndex) const
 {
-    const M3uEntry *e = entry(channelIndex);
-    return e && e->lcn ? *e->lcn : channelIndex + 1;
+    return channelIndex >= 0 && channelIndex < m_numbers.size() ? m_numbers[channelIndex] : 0;
 }
 
-int ChannelModel::indexOfName(const QString &name) const
+QString ChannelModel::source() const
 {
-    for (int i = 0; i < m_entries.size(); ++i) {
-        if (m_entries[i].name == name)
-            return i;
+    switch (m_store->source) {
+    case ChannelStore::Source::Scan: return QStringLiteral("scan");
+    case ChannelStore::Source::M3u: return QStringLiteral("m3u");
+    case ChannelStore::Source::None: break;
     }
-    return -1;
+    return {};
+}
+
+QList<int> ChannelModel::viewChannels(bool applyFilter) const
+{
+    QList<int> list;
+    auto wanted = [&](int i) {
+        const Channel &c = m_store->channels[i];
+        if (c.hidden && !m_editing)
+            return false;
+        if (m_view == TvView && c.kind != Channel::Kind::Tv)
+            return false;
+        if (m_view == RadioView && c.kind != Channel::Kind::Radio)
+            return false;
+        return !applyFilter || m_filter.isEmpty() || c.name.contains(m_filter, Qt::CaseInsensitive);
+    };
+    if (m_view >= FirstFavouriteView) {
+        const int f = m_view - FirstFavouriteView;
+        if (f < m_store->favourites.size()) {
+            for (const QString &key : std::as_const(m_store->favourites[f].keys)) {
+                const int i = m_store->indexOf(key);
+                if (i >= 0 && wanted(i))
+                    list << i;
+            }
+        }
+        return list;
+    }
+    for (int i = 0; i < m_store->channels.size(); ++i) {
+        if (wanted(i))
+            list << i;
+    }
+    return list;
+}
+
+void ChannelModel::rebuild()
+{
+    updateNumbers();
+    beginResetModel();
+    m_rows = viewChannels(true);
+    endResetModel();
+    emit countChanged();
+}
+
+void ChannelModel::updateNumbers()
+{
+    m_numbers = QList<int>(m_store->channels.size(), 0);
+    int n = 0;
+    for (int i = 0; i < m_store->channels.size(); ++i) {
+        if (!m_store->channels[i].hidden)
+            m_numbers[i] = ++n;
+    }
+}
+
+int ChannelModel::neighbour(int channelIndex, int delta) const
+{
+    // Zapping never lands on hidden channels, also while editing.
+    QList<int> list = viewChannels(false);
+    list.removeIf([this](int i) { return m_store->channels[i].hidden || m_store->channels[i].kind == Channel::Kind::Other; });
+    if (list.isEmpty())
+        return -1;
+    const int pos = int(list.indexOf(channelIndex));
+    if (pos < 0)
+        return list.first();
+    const int n = int(list.size());
+    return list[((pos + delta) % n + n) % n];
 }
 
 int ChannelModel::rowOfChannel(int channelIndex) const
 {
-    return int(m_visible.indexOf(channelIndex));
+    return int(m_rows.indexOf(channelIndex));
 }
 
 int ChannelModel::channelOfRow(int row) const
 {
-    return row >= 0 && row < m_visible.size() ? m_visible[row] : -1;
+    return row >= 0 && row < m_rows.size() ? m_rows[row] : -1;
 }
 
 void ChannelModel::setFilter(const QString &filter)
@@ -89,8 +173,181 @@ void ChannelModel::setFilter(const QString &filter)
     if (filter == m_filter)
         return;
     m_filter = filter;
-    setEntries(m_entries);
+    rebuild();
     emit filterChanged();
+    emit viewChanged(); // canReorder
+}
+
+void ChannelModel::setView(int view)
+{
+    if (view < 0 || view >= FirstFavouriteView + m_store->favourites.size() || view == m_view)
+        return;
+    m_view = view;
+    rebuild();
+    emit viewChanged();
+}
+
+QStringList ChannelModel::viewNames() const
+{
+    QStringList names{tr("All channels"), tr("TV"), tr("Radio")};
+    for (const FavouriteList &f : std::as_const(m_store->favourites))
+        names << f.name;
+    return names;
+}
+
+QStringList ChannelModel::favouriteNames() const
+{
+    QStringList names;
+    for (const FavouriteList &f : std::as_const(m_store->favourites))
+        names << f.name;
+    return names;
+}
+
+void ChannelModel::setEditing(bool editing)
+{
+    if (editing == m_editing)
+        return;
+    m_editing = editing;
+    rebuild();
+    emit editingChanged();
+    emit viewChanged();
+}
+
+bool ChannelModel::canReorder() const
+{
+    return m_editing && m_filter.isEmpty() && (m_view == AllView || m_view >= FirstFavouriteView);
+}
+
+FavouriteList *ChannelModel::favouriteList(int view)
+{
+    const int f = view - FirstFavouriteView;
+    return f >= 0 && f < m_store->favourites.size() ? &m_store->favourites[f] : nullptr;
+}
+
+void ChannelModel::moveRow(int from, int to)
+{
+    if (!canReorder() || from == to || from < 0 || to < 0 || from >= m_rows.size() || to >= m_rows.size())
+        return;
+    if (m_view == AllView) {
+        // While editing, the rows of the full view are the store.
+        m_store->move(m_rows[from], m_rows[to]);
+    } else if (FavouriteList *f = favouriteList(m_view)) {
+        const int a = int(f->keys.indexOf(m_store->channels[m_rows[from]].key));
+        const int b = int(f->keys.indexOf(m_store->channels[m_rows[to]].key));
+        if (a < 0 || b < 0)
+            return;
+        f->keys.move(a, b);
+    }
+    beginMoveRows({}, from, from, {}, to > from ? to + 1 : to);
+    m_rows = viewChannels(true);
+    endMoveRows();
+    updateNumbers();
+    emit dataChanged(index(0), index(int(m_rows.size()) - 1), {NumberRole, ChannelIndexRole});
+    emit changed();
+}
+
+void ChannelModel::emitRowChanged(int channelIndex)
+{
+    const int row = rowOfChannel(channelIndex);
+    if (row >= 0)
+        emit dataChanged(index(row), index(row));
+}
+
+void ChannelModel::rename(int channelIndex, const QString &name)
+{
+    if (channelIndex < 0 || channelIndex >= m_store->channels.size())
+        return;
+    Channel &c = m_store->channels[channelIndex];
+    const QString trimmed = name.trimmed();
+    c.name = trimmed.isEmpty() ? c.originalName : trimmed;
+    emitRowChanged(channelIndex);
+    emit changed();
+}
+
+void ChannelModel::setHidden(int channelIndex, bool hidden)
+{
+    if (channelIndex < 0 || channelIndex >= m_store->channels.size())
+        return;
+    m_store->channels[channelIndex].hidden = hidden;
+    rebuild(); // numbers move, and without editing the row goes away
+    emit changed();
+}
+
+void ChannelModel::removeChannel(int channelIndex)
+{
+    m_store->remove(channelIndex);
+    rebuild();
+    emit changed();
+}
+
+void ChannelModel::sortByName()
+{
+    m_store->sortByName();
+    rebuild();
+    emit changed();
+}
+
+void ChannelModel::sortByNumber()
+{
+    m_store->sortByLcn();
+    rebuild();
+    emit changed();
+}
+
+bool ChannelModel::isFavourite(int channelIndex, int list) const
+{
+    if (channelIndex < 0 || channelIndex >= m_store->channels.size() || list < 0 || list >= m_store->favourites.size())
+        return false;
+    return m_store->favourites[list].keys.contains(m_store->channels[channelIndex].key);
+}
+
+void ChannelModel::setFavourite(int channelIndex, int list, bool favourite)
+{
+    if (channelIndex < 0 || channelIndex >= m_store->channels.size() || list < 0 || list >= m_store->favourites.size())
+        return;
+    QStringList &keys = m_store->favourites[list].keys;
+    const QString key = m_store->channels[channelIndex].key;
+    if (favourite && !keys.contains(key))
+        keys << key;
+    else if (!favourite)
+        keys.removeAll(key);
+    if (m_view == FirstFavouriteView + list)
+        rebuild();
+    else
+        emitRowChanged(channelIndex);
+    emit changed();
+}
+
+int ChannelModel::addFavouriteList(const QString &name)
+{
+    const QString trimmed = name.trimmed();
+    m_store->favourites << FavouriteList{trimmed.isEmpty() ? tr("Favourites") : trimmed, {}};
+    emit viewNamesChanged();
+    emit changed();
+    return FirstFavouriteView + int(m_store->favourites.size()) - 1;
+}
+
+void ChannelModel::renameFavouriteList(int list, const QString &name)
+{
+    if (list < 0 || list >= m_store->favourites.size() || name.trimmed().isEmpty())
+        return;
+    m_store->favourites[list].name = name.trimmed();
+    emit viewNamesChanged();
+    emit changed();
+}
+
+void ChannelModel::removeFavouriteList(int list)
+{
+    if (list < 0 || list >= m_store->favourites.size())
+        return;
+    m_store->favourites.removeAt(list);
+    if (m_view >= FirstFavouriteView + list) {
+        m_view = m_view == FirstFavouriteView + list ? AllView : m_view - 1;
+        emit viewChanged();
+    }
+    emit viewNamesChanged();
+    rebuild();
+    emit changed();
 }
 
 QString ChannelModel::initials(const QString &name)

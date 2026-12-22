@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "channelmodel.h"
+#include "channelstore.h"
+
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+
+using namespace satip;
+
+namespace {
+
+ScanService service(quint16 sid, const QString &name, ScanService::Kind kind = ScanService::Kind::Tv,
+                    std::optional<int> lcn = std::nullopt)
+{
+    ScanService s;
+    s.originalNetworkId = 8468;
+    s.transportStreamId = 515;
+    s.serviceId = sid;
+    s.name = name;
+    s.kind = kind;
+    s.lcn = lcn;
+    s.pmtPid = sid;
+    s.tune = *TuneRequest::fromQuery(u"freq=570&bw=8&msys=dvbt2&plp=0");
+    s.tune.pids = PidList::of({0, sid});
+    return s;
+}
+
+ChannelList scan(const QList<ScanService> &services)
+{
+    ChannelList list;
+    list.services = services;
+    return list;
+}
+
+QStringList names(const ChannelStore &store)
+{
+    QStringList list;
+    for (const Channel &c : store.channels)
+        list << c.name;
+    return list;
+}
+
+QStringList rowNames(const ChannelModel &model)
+{
+    QStringList list;
+    for (int r = 0; r < model.rowCount(); ++r)
+        list << model.data(model.index(r), ChannelModel::NameRole).toString();
+    return list;
+}
+
+}
+
+class TestChannelStore : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void mergeKeepsUserChanges()
+    {
+        ChannelStore store;
+        store.mergeScan(scan({service(1, "ZDF"), service(2, "3sat"), service(3, "KiKA")}));
+        QCOMPARE(names(store), (QStringList{"ZDF", "3sat", "KiKA"}));
+
+        store.move(2, 0);
+        store.channels[1].name = QStringLiteral("Zett");
+        store.channels[2].hidden = true;
+        store.favourites << FavouriteList{QStringLiteral("Kids"), {store.channels[0].key, store.channels[2].key}};
+
+        // A new scan: 3sat is gone, neo is new, ZDF got new PIDs.
+        ScanService zdf = service(1, "ZDF");
+        zdf.tune.pids = PidList::of({0, 1, 100});
+        store.mergeScan(scan({zdf, service(3, "KiKA"), service(4, "zdf_neo")}));
+        QCOMPARE(names(store), (QStringList{"KiKA", "Zett", "zdf_neo"}));
+        QCOMPARE(store.channels[1].originalName, QStringLiteral("ZDF"));
+        QCOMPARE(store.channels[1].service->tune.pids->pids, (QList<quint16>{0, 1, 100}));
+        QVERIFY(!store.channels[1].hidden);
+        QCOMPARE(store.favourites.first().keys, QStringList{store.channels[0].key});
+    }
+
+    void dataServicesLeftOut()
+    {
+        ChannelStore store;
+        store.mergeScan(scan({service(1, "TV"), service(2, "EPG data", ScanService::Kind::Data), service(3, "Radio", ScanService::Kind::Radio)}));
+        QCOMPARE(names(store), (QStringList{"TV", "Radio"}));
+        QCOMPARE(store.channels[1].kind, Channel::Kind::Radio);
+    }
+
+    void entries()
+    {
+        ChannelStore store;
+        store.mergeScan(scan({service(1, "ZDF")}));
+        const M3uEntry e = store.entry(0, QStringLiteral("192.0.2.82"));
+        QCOMPARE(e.type, M3uEntry::Type::Rtsp);
+        QCOMPARE(e.url.toString(), QStringLiteral("rtsp://192.0.2.82/?freq=570&bw=8&msys=dvbt2&plp=0&pids=0,1"));
+        QCOMPARE(e.tune->toQuery(), QStringLiteral("freq=570&bw=8&msys=dvbt2&plp=0&pids=0,1"));
+
+        // An M3U entry with the placeholder host of the spec gets the server's.
+        ChannelStore m3u;
+        m3u.mergeM3u(parseM3u("#EXTM3U\n#EXTINF:0,1. Das Erste HD\nrtsp://@#1/?freq=490&msys=dvbt2&pids=0,100\n",
+                              QUrl(QStringLiteral("http://192.0.2.82:8875/desc.xml"))));
+        QCOMPARE(m3u.channels.size(), 1);
+        const M3uEntry m = m3u.entry(0, QStringLiteral("192.0.2.82"));
+        QCOMPARE(m.url.host(), QStringLiteral("192.0.2.82"));
+        QCOMPARE(m.name, QStringLiteral("Das Erste HD"));
+    }
+
+    void saveAndLoad()
+    {
+        QTemporaryDir dir;
+        ChannelStore store;
+        store.mergeScan(scan({service(1, QStringLiteral(u"Ö1"), ScanService::Kind::Radio, 5), service(2, "ZDF")}));
+        store.channels[1].name = QStringLiteral("Zett");
+        store.channels[0].hidden = true;
+        store.favourites << FavouriteList{QStringLiteral("Mine"), {store.channels[1].key}};
+        const QString path = dir.filePath(QStringLiteral("sub/list.json"));
+        QVERIFY(store.save(path));
+
+        const auto back = ChannelStore::load(path);
+        QVERIFY(back);
+        QCOMPARE(back->source, ChannelStore::Source::Scan);
+        QCOMPARE(names(*back), (QStringList{QStringLiteral(u"Ö1"), "Zett"}));
+        QCOMPARE(back->channels[1].originalName, QStringLiteral("ZDF"));
+        QVERIFY(back->channels[1].renamed());
+        QVERIFY(back->channels[0].hidden);
+        QCOMPARE(back->channels[0].lcn, 5);
+        QCOMPARE(back->channels[0].kind, Channel::Kind::Radio);
+        QCOMPARE(back->favourites.first().name, QStringLiteral("Mine"));
+        QCOMPARE(back->entry(1, QStringLiteral("h")).tune->toQuery(), store.entry(1, QStringLiteral("h")).tune->toQuery());
+
+        QString error;
+        QVERIFY(!ChannelStore::fromJson("{\"format\": 7}", &error));
+        QVERIFY(!error.isEmpty());
+    }
+
+    void modelViewsAndNumbers()
+    {
+        ChannelStore store;
+        store.mergeScan(scan({service(1, "ZDF"), service(2, "NDR 2", ScanService::Kind::Radio), service(3, "3sat"),
+                              service(4, "KiKA")}));
+        ChannelModel model(&store);
+        model.reset();
+        QCOMPARE(rowNames(model), (QStringList{"ZDF", "NDR 2", "3sat", "KiKA"}));
+
+        model.setHidden(2, true); // 3sat
+        QCOMPARE(rowNames(model), (QStringList{"ZDF", "NDR 2", "KiKA"}));
+        QCOMPARE(model.number(3), 3); // KiKA moves up a number
+        QCOMPARE(model.number(2), 0);
+
+        model.setView(ChannelModel::TvView);
+        QCOMPARE(rowNames(model), (QStringList{"ZDF", "KiKA"}));
+        model.setView(ChannelModel::RadioView);
+        QCOMPARE(rowNames(model), QStringList{"NDR 2"});
+
+        // Editing shows the hidden ones; zapping still skips them.
+        model.setView(ChannelModel::AllView);
+        model.setEditing(true);
+        QCOMPARE(rowNames(model), (QStringList{"ZDF", "NDR 2", "3sat", "KiKA"}));
+        QCOMPARE(model.neighbour(1, 1), 3);
+        QCOMPARE(model.neighbour(3, 1), 0); // wraps
+
+        model.setFilter(QStringLiteral("k"));
+        QCOMPARE(rowNames(model), QStringList{"KiKA"});
+        QVERIFY(!model.canReorder());
+        model.setFilter({});
+        QVERIFY(model.canReorder());
+    }
+
+    void modelMoveAndFavourites()
+    {
+        ChannelStore store;
+        store.mergeScan(scan({service(1, "A"), service(2, "B"), service(3, "C")}));
+        ChannelModel model(&store);
+        model.reset();
+        QSignalSpy changed(&model, &ChannelModel::changed);
+
+        model.moveRow(2, 0); // not editing: ignored
+        QCOMPARE(names(store), (QStringList{"A", "B", "C"}));
+        model.setEditing(true);
+        model.moveRow(2, 0);
+        QCOMPARE(names(store), (QStringList{"C", "A", "B"}));
+        QCOMPARE(rowNames(model), (QStringList{"C", "A", "B"}));
+        QCOMPARE(model.number(0), 1);
+        model.moveRow(0, 2);
+        QCOMPARE(names(store), (QStringList{"A", "B", "C"}));
+
+        const int view = model.addFavouriteList(QStringLiteral("Mine"));
+        QCOMPARE(view, int(ChannelModel::FirstFavouriteView));
+        QCOMPARE(model.viewNames().last(), QStringLiteral("Mine"));
+        model.setFavourite(2, 0, true); // C
+        model.setFavourite(0, 0, true); // A
+        QVERIFY(model.isFavourite(2, 0));
+        model.setView(view);
+        QCOMPARE(rowNames(model), (QStringList{"C", "A"}));
+        // Order inside a list is its own.
+        model.moveRow(1, 0);
+        QCOMPARE(rowNames(model), (QStringList{"A", "C"}));
+        QCOMPARE(names(store), (QStringList{"A", "B", "C"}));
+        QCOMPARE(model.neighbour(0, 1), 2);
+
+        model.rename(2, QStringLiteral("See"));
+        QCOMPARE(rowNames(model), (QStringList{"A", "See"}));
+        model.rename(2, QString());
+        QCOMPARE(store.channels[2].name, QStringLiteral("C"));
+
+        model.removeChannel(0);
+        QCOMPARE(rowNames(model), QStringList{"C"});
+        QCOMPARE(store.favourites.first().keys.size(), 1);
+
+        model.removeFavouriteList(0);
+        QCOMPARE(model.view(), int(ChannelModel::AllView));
+        QVERIFY(changed.size() >= 8);
+    }
+
+    void sorting()
+    {
+        ChannelStore store;
+        store.mergeScan(scan({service(1, "zdf"), service(2, "ARD", ScanService::Kind::Tv, 1), service(3, "Bayern 3", ScanService::Kind::Radio),
+                              service(4, "arte")}));
+        store.sortByName();
+        QCOMPARE(names(store), (QStringList{"ARD", "arte", "zdf", "Bayern 3"}));
+        store.sortByLcn();
+        QCOMPARE(names(store).first(), QStringLiteral("ARD"));
+    }
+};
+
+QTEST_GUILESS_MAIN(TestChannelStore)
+#include "tst_channelstore.moc"
