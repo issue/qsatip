@@ -38,6 +38,13 @@ Rectangle {
             font.pixelSize: 28
             font.bold: true
         }
+        ChannelLogo {
+            visible: Tv.channelLogo !== ""
+            logo: Tv.channelLogo
+            name: Tv.channelName
+            Layout.preferredWidth: 84
+            Layout.preferredHeight: 56
+        }
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 2

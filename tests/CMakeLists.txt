@@ -41,7 +41,8 @@ if(TARGET qsatip)
         ${PROJECT_SOURCE_DIR}/app/src/channelstore.cpp ${PROJECT_SOURCE_DIR}/app/src/channelstore.h
         ${PROJECT_SOURCE_DIR}/app/src/channelmodel.cpp ${PROJECT_SOURCE_DIR}/app/src/channelmodel.h
         ${PROJECT_SOURCE_DIR}/app/src/epgstore.cpp ${PROJECT_SOURCE_DIR}/app/src/epgstore.h
-        ${PROJECT_SOURCE_DIR}/app/src/epgupdater.cpp ${PROJECT_SOURCE_DIR}/app/src/epgupdater.h)
+        ${PROJECT_SOURCE_DIR}/app/src/epgupdater.cpp ${PROJECT_SOURCE_DIR}/app/src/epgupdater.h
+        ${PROJECT_SOURCE_DIR}/app/src/logos.cpp ${PROJECT_SOURCE_DIR}/app/src/logos.h)
     target_include_directories(tst_channelstore PRIVATE ${PROJECT_SOURCE_DIR}/app/src)
     target_link_libraries(tst_channelstore PRIVATE satip_testsupport Qt6::Qml Qt6::Sql)
     set_target_properties(tst_channelstore PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)

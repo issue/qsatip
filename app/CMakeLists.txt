@@ -19,6 +19,7 @@ qt_add_executable(qsatip
     src/channelstore.cpp src/channelstore.h
     src/epgstore.cpp src/epgstore.h
     src/epgupdater.cpp src/epgupdater.h
+    src/logos.cpp src/logos.h
     src/scancontroller.cpp src/scancontroller.h
     src/mpvitem.cpp src/mpvitem.h
     src/mpvsource.cpp src/mpvsource.h
@@ -33,7 +34,7 @@ endif()
 qt_add_qml_module(qsatip
     URI QSatip
     VERSION 1.0
-    QML_FILES qml/Main.qml qml/Osd.qml qml/PlayerControls.qml qml/ChannelSidebar.qml qml/ScanDialog.qml qml/TextDialog.qml qml/GuidePanel.qml qml/GuideGrid.qml qml/StreamInfo.qml
+    QML_FILES qml/Main.qml qml/Osd.qml qml/PlayerControls.qml qml/ChannelSidebar.qml qml/ScanDialog.qml qml/TextDialog.qml qml/GuidePanel.qml qml/GuideGrid.qml qml/StreamInfo.qml qml/ChannelLogo.qml qml/LogoDialog.qml qml/SettingsDialog.qml
 )
 
 target_include_directories(qsatip PRIVATE src)

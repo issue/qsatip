@@ -5,6 +5,7 @@
 #include "channelstore.h"
 #include "epgstore.h"
 #include "epgupdater.h"
+#include "logos.h"
 #include "scancontroller.h"
 #include "servermodel.h"
 
@@ -30,6 +31,8 @@ class TvController : public QObject
     Q_PROPERTY(ChannelModel *channels READ channels CONSTANT)
     Q_PROPERTY(ScanController *scan READ scan CONSTANT)
     Q_PROPERTY(EpgUpdater *guideUpdate READ guideUpdate CONSTANT)
+    Q_PROPERTY(LogoProvider *logos READ logos CONSTANT)
+    Q_PROPERTY(QString channelLogo READ channelLogo NOTIFY channelLogoChanged)
     Q_PROPERTY(MpvItem *player READ player WRITE setPlayer NOTIFY playerChanged)
     Q_PROPERTY(int currentServer READ currentServer NOTIFY currentServerChanged)
     Q_PROPERTY(int currentChannel READ currentChannel NOTIFY currentChannelChanged)
@@ -59,6 +62,10 @@ public:
     ChannelModel *channels() const { return m_channels; }
     ScanController *scan() const { return m_scan; }
     EpgUpdater *guideUpdate() const { return m_updater; }
+    LogoProvider *logos() const { return m_logos; }
+    QString channelLogo() const;
+    // The logo URL of any channel, empty when there is none (yet).
+    Q_INVOKABLE QString logoOf(int channelIndex) const;
     MpvItem *player() const { return m_player; }
     void setPlayer(MpvItem *player);
 
@@ -121,6 +128,7 @@ signals:
     void messageChanged();
     void statsChanged();
     void nowNextChanged();
+    void channelLogoChanged();
     // The guide got new data; at most every few seconds.
     void guideChanged();
 
@@ -147,6 +155,7 @@ private:
     QTimer m_saveTimer;
     EpgStore *m_epg;
     EpgUpdater *m_updater;
+    LogoProvider *m_logos;
     QTimer m_guideChangedTimer;
     std::unique_ptr<satip::si::Decoder> m_epgDecoder;
     QTimer m_epgTimer;

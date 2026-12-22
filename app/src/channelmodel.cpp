@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "channelmodel.h"
+#include "logos.h"
 
 #include "epgstore.h"
 
@@ -24,6 +25,8 @@ QVariant ChannelModel::data(const QModelIndex &index, int role) const
         return number(i);
     case InitialsRole:
         return initials(c.name);
+    case LogoRole:
+        return m_logos ? m_logos->logoFor(c) : QString();
     case ChannelIndexRole:
         return i;
     case PlayableRole:
@@ -81,7 +84,8 @@ QHash<int, QByteArray> ChannelModel::roleNames() const
             {OriginalNameRole, "originalName"},
             {NowTitleRole, "nowTitle"},
             {NowProgressRole, "nowProgress"},
-            {NextTitleRole, "nextTitle"}};
+            {NextTitleRole, "nextTitle"},
+            {LogoRole, "logo"}};
 }
 
 void ChannelModel::reset()
@@ -101,6 +105,36 @@ void ChannelModel::setEpg(EpgStore *epg)
         if (!m_rows.isEmpty())
             emit dataChanged(index(0), index(int(m_rows.size()) - 1), {NowTitleRole, NowProgressRole, NextTitleRole});
     });
+}
+
+void ChannelModel::setLogos(LogoProvider *logos)
+{
+    m_logos = logos;
+    connect(logos, &LogoProvider::logosChanged, this, [this] {
+        if (!m_rows.isEmpty())
+            emit dataChanged(index(0), index(int(m_rows.size()) - 1), {LogoRole});
+    });
+}
+
+void ChannelModel::setLogo(int channelIndex, const QString &path)
+{
+    if (channelIndex < 0 || channelIndex >= m_store->channels.size())
+        return;
+    m_store->channels[channelIndex].logo = path;
+    emitRowChanged(channelIndex);
+    emit changed();
+}
+
+QString ChannelModel::logoChoice(int channelIndex) const
+{
+    const Channel *c = channel(channelIndex);
+    return c ? c->logo : QString();
+}
+
+QVariantList ChannelModel::logoCandidates(int channelIndex) const
+{
+    const Channel *c = channel(channelIndex);
+    return c && m_logos ? m_logos->candidatesFor(*c) : QVariantList();
 }
 
 int ChannelModel::indexOfServiceRef(const QString &ref) const

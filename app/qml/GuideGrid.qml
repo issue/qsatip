@@ -166,6 +166,7 @@ Pane {
                 required property int channelIndex
                 required property string name
                 required property int number
+                required property string logo
                 width: list.contentWidth
                 height: grid.rowHeight
 
@@ -261,6 +262,13 @@ Pane {
                         anchors.leftMargin: 8
                         anchors.rightMargin: 6
                         Label { text: row.number > 0 ? row.number : ""; opacity: 0.5; font.pixelSize: 11; Layout.preferredWidth: 22 }
+                        ChannelLogo {
+                            visible: row.logo !== ""
+                            logo: row.logo
+                            name: row.name
+                            Layout.preferredWidth: 40
+                            Layout.preferredHeight: 28
+                        }
                         Label { text: row.name; elide: Text.ElideRight; Layout.fillWidth: true; font.pixelSize: 13 }
                     }
                     MouseArea {

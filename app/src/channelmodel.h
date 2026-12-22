@@ -4,6 +4,7 @@
 #include "channelstore.h"
 
 class EpgStore;
+class LogoProvider;
 
 #include <QAbstractListModel>
 #include <QtQml/qqmlregistration.h>
@@ -43,7 +44,8 @@ public:
         OriginalNameRole,
         NowTitleRole,
         NowProgressRole,
-        NextTitleRole
+        NextTitleRole,
+        LogoRole
     };
     // Views before the favourites lists.
     enum View { AllView, TvView, RadioView, FirstFavouriteView };
@@ -59,6 +61,7 @@ public:
     // After the store was replaced or loaded.
     void reset();
     void setEpg(EpgStore *epg);
+    void setLogos(LogoProvider *logos);
     int indexOfServiceRef(const QString &ref) const;
 
     int totalCount() const { return int(m_store->channels.size()); }
@@ -94,6 +97,10 @@ public:
     Q_INVOKABLE void rename(int channelIndex, const QString &name);
     Q_INVOKABLE void setHidden(int channelIndex, bool hidden);
     Q_INVOKABLE void removeChannel(int channelIndex);
+    // path in the collection, "none", or empty for automatic.
+    Q_INVOKABLE void setLogo(int channelIndex, const QString &path);
+    Q_INVOKABLE QString logoChoice(int channelIndex) const;
+    Q_INVOKABLE QVariantList logoCandidates(int channelIndex) const;
     Q_INVOKABLE void sortByName();
     Q_INVOKABLE void sortByNumber();
     Q_INVOKABLE bool isFavourite(int channelIndex, int list) const;
@@ -124,6 +131,7 @@ private:
 
     ChannelStore *m_store;
     EpgStore *m_epg = nullptr;
+    LogoProvider *m_logos = nullptr;
     QList<int> m_rows;
     QList<int> m_numbers;
     QString m_filter;

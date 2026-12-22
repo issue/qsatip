@@ -93,6 +93,7 @@ ApplicationWindow {
     Shortcut { sequence: "Esc"; enabled: window.fullScreen || window.mini; onActivated: window.mini ? window.mini = false : window.visibility = Window.Windowed }
     Shortcut { sequence: "PgUp"; onActivated: Tv.zap(-1) }
     Shortcut { sequence: "PgDown"; onActivated: Tv.zap(1) }
+    Shortcut { sequence: StandardKey.Preferences; onActivated: settingsDialog.open() }
     Shortcut { sequence: "Ctrl+F"; onActivated: { sidebar.visible = true; sidebar.focusSearch() } }
 
     SplitView {
@@ -105,6 +106,7 @@ ApplicationWindow {
             SplitView.minimumWidth: 220
             onAddServerRequested: addDialog.open()
             onScanRequested: scanDialog.open()
+            onSettingsRequested: settingsDialog.open()
         }
 
         Rectangle {
@@ -260,6 +262,10 @@ ApplicationWindow {
 
     ScanDialog {
         id: scanDialog
+    }
+
+    SettingsDialog {
+        id: settingsDialog
     }
 
     Dialog {

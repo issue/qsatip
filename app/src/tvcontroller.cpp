@@ -29,11 +29,16 @@ TvController::TvController(QObject *parent)
       m_scan(new ScanController(this)),
       m_epg(new EpgStore(this)),
       m_updater(new EpgUpdater(m_epg, this)),
+      m_logos(new LogoProvider(this)),
       m_nam(new QNetworkAccessManager(this))
 {
     m_epg->open();
     m_channels->setEpg(m_epg);
     connect(m_epg, &EpgStore::changed, this, &TvController::updateNowNext);
+    m_channels->setLogos(m_logos);
+    connect(m_logos, &LogoProvider::logosChanged, this, &TvController::channelLogoChanged);
+    connect(this, &TvController::currentChannelChanged, this, &TvController::channelLogoChanged);
+    connect(m_channels, &ChannelModel::changed, this, &TvController::channelLogoChanged);
     m_guideChangedTimer.setSingleShot(true);
     m_guideChangedTimer.setInterval(3000);
     connect(&m_guideChangedTimer, &QTimer::timeout, this, &TvController::guideChanged);
@@ -581,6 +586,17 @@ QString TvController::nextTime() const
     if (!m_nowNext.next.isValid())
         return {};
     return QLocale().toString(m_nowNext.next.start.toLocalTime().time(), QLocale::ShortFormat);
+}
+
+QString TvController::channelLogo() const
+{
+    return logoOf(currentChannel());
+}
+
+QString TvController::logoOf(int channelIndex) const
+{
+    const Channel *c = m_channels->channel(channelIndex);
+    return c ? m_logos->logoFor(*c) : QString();
 }
 
 QString TvController::nameOf(int channelIndex) const

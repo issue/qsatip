@@ -12,6 +12,7 @@ Pane {
 
     signal addServerRequested()
     signal scanRequested()
+    signal settingsRequested()
 
     readonly property ChannelModel channels: Tv.channels
     readonly property bool editing: channels.editing
@@ -54,6 +55,7 @@ Pane {
                     id: mainMenu
                     y: menuButton.height
                     MenuItem { text: qsTr("Search for channels…"); onTriggered: sidebar.scanRequested() }
+                    MenuItem { text: qsTr("Settings…"); onTriggered: sidebar.settingsRequested() }
                     MenuItem {
                         text: sidebar.editing ? qsTr("Finish editing") : qsTr("Edit channel list")
                         onTriggered: sidebar.channels.editing = !sidebar.editing
@@ -209,6 +211,7 @@ Pane {
                 required property int number
                 required property string name
                 required property string initials
+                required property string logo
                 required property int channelIndex
                 required property bool playable
                 required property bool hidden
@@ -260,18 +263,13 @@ Pane {
                         horizontalAlignment: Text.AlignRight
                         Layout.preferredWidth: 32
                     }
-                    Rectangle {
-                        Layout.preferredWidth: 32
+                    ChannelLogo {
+                        logo: row.logo
+                        name: row.name
+                        initials: row.initials
+                        round: row.radio && row.logo === ""
+                        Layout.preferredWidth: 44
                         Layout.preferredHeight: 32
-                        radius: row.radio ? 16 : 6
-                        color: Qt.hsla((row.name.charCodeAt(0) * 37 % 360) / 360, 0.45, 0.45, 1)
-                        Label {
-                            anchors.centerIn: parent
-                            text: row.initials
-                            color: "white"
-                            font.bold: true
-                            font.pixelSize: 12
-                        }
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
@@ -458,6 +456,10 @@ Pane {
             }
         }
         MenuItem {
+            text: qsTr("Choose logo…")
+            onTriggered: logoDialog.openFor(rowMenu.channelIndex, rowMenu.channelName)
+        }
+        MenuItem {
             text: rowMenu.channelHidden ? qsTr("Show") : qsTr("Hide")
             onTriggered: sidebar.channels.setHidden(rowMenu.channelIndex, !rowMenu.channelHidden)
         }
@@ -469,6 +471,11 @@ Pane {
 
     TextDialog {
         id: textDialog
+        parent: Overlay.overlay
+    }
+
+    LogoDialog {
+        id: logoDialog
         parent: Overlay.overlay
     }
 

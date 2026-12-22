@@ -31,6 +31,8 @@ struct Channel
     // "onid.tsid.sid" for the programme guide: from the scan, or learned
     // from the tables while an M3U channel plays.
     QString serviceRef;
+    // Chosen by hand: a path in the logo collection, or "none". Empty: automatic.
+    QString logo;
 
     bool renamed() const { return name != originalName; }
 };

@@ -3,6 +3,7 @@
 #include "channelstore.h"
 #include "epgstore.h"
 #include "epgupdater.h"
+#include "logos.h"
 #include "fakeserver.h"
 
 #include <satip/si.h>
@@ -376,6 +377,87 @@ private slots:
         const QDateTime at(QDate(2026, 12, 22), QTime(12, 43), QTimeZone::UTC);
         QVERIFY(epg.nowNextAt(EpgStore::serviceRef(8468, 515, 2001), at).now.isValid());
         QTRY_COMPARE(server.count("TEARDOWN"), 1);
+    }
+
+    void logoMatching()
+    {
+        LogoIndex index;
+        index.setPaths({u"countries/germany/zdf-de.png"_s, u"countries/germany/zdf-neo-de.png"_s,
+                        u"countries/germany/das-erste-de.png"_s, u"countries/germany/hd/das-erste-hd-de.png"_s,
+                        u"countries/germany/pro-sieben-de.png"_s, u"countries/germany/sat-1-de.png"_s,
+                        u"countries/germany/rtl-de.png"_s, u"countries/croatia/rtl-hr.png"_s,
+                        u"countries/germany/ndr-de.png"_s, u"countries/germany/hr-de.png"_s,
+                        u"countries/germany/pro-sieben-maxx-de.png"_s, u"countries/germany/br-fernsehen-alt-de.png"_s,
+                        u"countries/germany/br-fernsehen-de.png"_s, u"countries/germany/ntv-de.png"_s,
+                        u"countries/chile/tvr-cl.png"_s, u"countries/france/arte-fr.png"_s,
+                        u"countries/germany/arte-de.png"_s, u"countries/france/france-3-fr.png"_s,
+                        u"countries/belgium/bvn-be.png"_s, u"countries/austria/bvn-at.png"_s,
+                        u"countries/international/cnn-int.png"_s, u"countries/south-africa/obsolete/zdf-za.png"_s,
+                        u"misc/vod/zdf-vod.png"_s});
+        QCOMPARE(index.size(), 21);
+
+        QCOMPARE(LogoIndex::compact(u"ProSieben HD"_s), u"prosieben"_s);
+        QCOMPARE(LogoIndex::compact(u"SAT.1"_s), u"sat1"_s);
+        QCOMPARE(LogoIndex::compact(u"Das Erste HD"_s), u"daserste"_s);
+        QCOMPARE(LogoIndex::compact(u"TVR (rum)"_s), u"tvr"_s);
+        QCOMPARE(LogoIndex::compact(u"n-tv"_s), u"ntv"_s);
+        QCOMPARE(LogoIndex::countryOfNetwork(8468), u"de"_s);
+        QCOMPARE(LogoIndex::countryOfNetwork(1), QString());
+
+        LogoIndex::Hints germany; // from the system language only
+        germany.localCountry = u"de"_s;
+        QCOMPARE(index.match(u"Das Erste HD"_s, germany), u"countries/germany/das-erste-de.png"_s);
+        QCOMPARE(index.match(u"ProSieben"_s, germany), u"countries/germany/pro-sieben-de.png"_s);
+        QCOMPARE(index.match(u"SAT.1"_s, germany), u"countries/germany/sat-1-de.png"_s);
+        QCOMPARE(index.match(u"RTL"_s, germany), u"countries/germany/rtl-de.png"_s);
+        QCOMPARE(index.match(u"BR Fernsehen Süd HD"_s, germany), u"countries/germany/br-fernsehen-de.png"_s);
+        QCOMPARE(index.match(u"NDR FS SH HD"_s, germany), u"countries/germany/ndr-de.png"_s);
+        QCOMPARE(index.match(u"hr-fernsehen HD"_s, germany), u"countries/germany/hr-de.png"_s);
+        QCOMPARE(index.match(u"Pro7 MAXX HD"_s, germany), u"countries/germany/pro-sieben-maxx-de.png"_s);
+        QCOMPARE(index.match(u"CNN"_s, germany), u"countries/international/cnn-int.png"_s);
+        // Only a Chilean TVR and nothing says the channel is from there.
+        QVERIFY(!index.match(u"TVR"_s, germany));
+
+        // What the broadcast says wins over the system language.
+        LogoIndex::Hints croatian = germany;
+        croatian.countries = {{u"hr"_s, 40}};
+        QCOMPARE(index.match(u"RTL"_s, croatian), u"countries/croatia/rtl-hr.png"_s);
+        LogoIndex::Hints romanian = germany;
+        romanian.countries = {{u"ro"_s, 40}};
+        QVERIFY(!index.match(u"TVR (rum)"_s, romanian));
+        LogoIndex::Hints french = germany;
+        for (const QString &c : LogoIndex::countriesOfLanguage(u"fre"_s))
+            french.countries[c] = 40;
+        QCOMPARE(index.match(u"arte"_s, french), u"countries/france/arte-fr.png"_s);
+        QCOMPARE(index.match(u"France 3 (fre)"_s, french), u"countries/france/france-3-fr.png"_s);
+        LogoIndex::Hints dutch = germany;
+        for (const QString &c : LogoIndex::countriesOfLanguage(u"dut"_s))
+            dutch.countries[c] = 40;
+        QCOMPARE(index.match(u"BVN (dut)"_s, dutch), u"countries/belgium/bvn-be.png"_s);
+        // A word dropped from a name with hints must still fit the country.
+        QVERIFY(!index.match(u"RTL Nitro"_s, romanian));
+
+        // Hints from a channel: network ID and audio language.
+        ChannelStore store;
+        auto s = service(1, u"ZDF HD"_s);
+        s.audio = {ScanStream{100, u"AC-3"_s, u"deu"_s, false}};
+        store.mergeScan(scan({s}));
+        const auto hints = LogoIndex::hintsFor(store.channels[0], u"DE"_s);
+        QCOMPARE(hints.localCountry, u"de"_s);
+        QCOMPARE(hints.countries.value(u"de"_s), 100);
+        QCOMPARE(hints.countries.value(u"at"_s), 40);
+
+        const auto list = index.candidates(u"ZDF"_s, germany);
+        QCOMPARE(list.first().path, u"countries/germany/zdf-de.png"_s);
+        QVERIFY(index.search(u"erste"_s).contains(u"countries/germany/das-erste-de.png"_s));
+        QCOMPARE(LogoProvider::remoteUrl(u"countries/germany/zdf-de.png"_s),
+                 u"https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/germany/zdf-de.png"_s);
+
+        // The choice by hand is kept in the list and survives a new scan.
+        store.channels[0].logo = u"none"_s;
+        store.mergeScan(scan({s}));
+        QCOMPARE(store.channels[0].logo, u"none"_s);
+        QCOMPARE(ChannelStore::fromJson(store.toJson())->channels[0].logo, u"none"_s);
     }
 
     void sorting()

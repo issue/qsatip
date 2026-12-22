@@ -131,6 +131,7 @@ void ChannelStore::merge(QList<Channel> incoming)
         c.hidden = old.hidden;
         if (c.serviceRef.isEmpty())
             c.serviceRef = old.serviceRef;
+        c.logo = old.logo;
         result << c;
         incoming[*it].key.clear();
     }
@@ -234,6 +235,8 @@ QByteArray ChannelStore::toJson() const
             o.insert(QStringLiteral("userName"), c.name);
         if (c.hidden)
             o.insert(QStringLiteral("hidden"), true);
+        if (!c.logo.isEmpty())
+            o.insert(QStringLiteral("logo"), c.logo);
         if (c.service) {
             o.insert(QStringLiteral("service"), c.service->toJson());
         } else {
@@ -293,6 +296,7 @@ std::optional<ChannelStore> ChannelStore::fromJson(const QByteArray &json, QStri
         c.name = o.value(QStringLiteral("userName")).toString(c.originalName);
         c.kind = kindFromName(o.value(QStringLiteral("kind")).toString());
         c.hidden = o.value(QStringLiteral("hidden")).toBool();
+        c.logo = o.value(QStringLiteral("logo")).toString();
         if (!c.key.isEmpty())
             store.channels << c;
     }

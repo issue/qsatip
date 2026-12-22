@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <QDateTime>
+#include <QHash>
+#include <QObject>
+#include <QSet>
+#include <QStringList>
+#include <QTimer>
+#include <QtQml/qqmlregistration.h>
+
+#include <optional>
+
+struct Channel;
+class QNetworkAccessManager;
+class QNetworkReply;
+
+// The file list of the tv-logos collection and the matching of channel names
+// against it. No network here.
+class LogoIndex
+{
+public:
+    struct Hints
+    {
+        // Country codes as the collection writes them ("de", "uk"), with weights.
+        QHash<QString, int> countries;
+        QString localCountry;
+    };
+    struct Candidate
+    {
+        QString path;
+        QString country;
+        int score = 0;
+    };
+
+    // Paths as in the repository, "countries/germany/zdf-de.png". Only the
+    // country folders are taken.
+    void setPaths(const QStringList &paths);
+    bool isEmpty() const { return m_byKey.isEmpty(); }
+    int size() const { return int(m_paths.size()); }
+
+    // The best logo for a channel name, or nothing when it is unclear.
+    std::optional<QString> match(const QString &name, const Hints &hints) const;
+    // All files for the name, best first, also weak ones; for choosing by hand.
+    QList<Candidate> candidates(const QString &name, const Hints &hints) const;
+    // Files whose name contains the text.
+    QStringList search(const QString &text, int limit = 60) const;
+
+    // Lower case, no accents, no "HD", no separators: "ProSieben HD" -> "prosieben".
+    static QString compact(const QString &name);
+    // Language codes in brackets at the end of a name, "TVR (rum)".
+    static QString bracketLanguage(const QString &name);
+    // Countries where a language (ISO 639-2) is spoken, as collection codes.
+    static QStringList countriesOfLanguage(const QString &language);
+    // The country of a terrestrial original_network_id (0x2000 + ISO 3166 number).
+    static QString countryOfNetwork(quint16 onid);
+    static Hints hintsFor(const Channel &channel, const QString &localCountry);
+
+private:
+    struct Entry
+    {
+        QString path;
+        QString country;
+        bool alt = false; // a second version of a logo
+        bool hd = false;  // from an "hd" folder or named so
+    };
+    QList<Candidate> rank(const QList<Entry> &entries, const Hints &hints) const;
+
+    QStringList m_paths;
+    QHash<QString, QList<Entry>> m_byKey;
+};
+
+// Loads channel logos from the tv-logos collection on GitHub when switched on,
+// and keeps them on disk.
+class LogoProvider : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Owned by TvController")
+    Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
+    Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
+    Q_PROPERTY(int logoCount READ logoCount NOTIFY readyChanged)
+    Q_PROPERTY(QString status READ status NOTIFY readyChanged)
+
+public:
+    explicit LogoProvider(QObject *parent = nullptr);
+
+    bool enabled() const { return m_enabled; }
+    void setEnabled(bool enabled);
+    bool ready() const { return !m_index.isEmpty(); }
+    int logoCount() const { return m_index.size(); }
+    QString status() const { return m_status; }
+
+    // A file URL when the logo is on disk; otherwise empty, and it is fetched
+    // and logosChanged() follows.
+    QString logoFor(const Channel &channel);
+    // {path, url, country} for choosing by hand; url is the remote one.
+    QVariantList candidatesFor(const Channel &channel) const;
+    Q_INVOKABLE QVariantList search(const QString &text) const;
+    // Drops downloaded logos and the file list.
+    Q_INVOKABLE void clearCache();
+
+    static QString remoteUrl(const QString &path);
+    static constexpr int IndexMaxAgeDays = 7;
+
+signals:
+    void enabledChanged();
+    void readyChanged();
+    void logosChanged();
+
+private:
+    QString cacheDir() const;
+    QString resolve(const Channel &channel) const;
+    void loadIndex();
+    void fetchIndex();
+    void download(const QString &path);
+    void pump();
+
+    bool m_enabled = false;
+    LogoIndex m_index;
+    QDateTime m_indexTime;
+    QString m_localCountry;
+    QString m_status;
+    QNetworkAccessManager *m_nam = nullptr;
+    bool m_fetchingIndex = false;
+    QStringList m_queue;
+    QSet<QString> m_pending;
+    QSet<QString> m_failed;
+    int m_running = 0;
+    mutable QHash<QString, QString> m_resolved; // channel description -> path, "" for none
+    QTimer m_changedTimer;
+};
