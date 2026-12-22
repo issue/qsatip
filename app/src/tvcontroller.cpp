@@ -496,6 +496,12 @@ void TvController::play(int channelIndex)
 void TvController::startEpgCollection(const TuneRequest &tune)
 {
     m_tunedPids = tune.pids ? tune.pids->pids : QList<quint16>{};
+    m_tunedQuery = tune.toQuery();
+    m_learnedPmtPid.reset();
+    m_pidPackets.clear();
+    m_pidTimer.invalidate();
+    if (m_stream)
+        m_stream->buffer()->resetStatistics();
     m_learnedSid.reset();
     m_learnedStream.reset();
     if (m_stream)
@@ -518,6 +524,7 @@ void TvController::startEpgCollection(const TuneRequest &tune)
         for (const si::Pat::Program &p : pat.programs) {
             if (m_tunedPids.contains(p.pmtPid)) {
                 m_learnedSid = p.programNumber;
+                m_learnedPmtPid = p.pmtPid;
                 break;
             }
         }
@@ -668,6 +675,92 @@ void TvController::updateGuide()
     }
     stop();
     m_updater->start(targets);
+}
+
+namespace {
+
+QString streamLabel(const QString &kind, const ScanStream &s)
+{
+    QStringList parts{kind};
+    if (!s.language.isEmpty())
+        parts << s.language;
+    if (!s.codec.isEmpty())
+        parts << u'(' + s.codec + u')';
+    if (s.audioDescription)
+        parts << TvController::tr("description");
+    return parts.join(u' ');
+}
+
+}
+
+QVariantMap TvController::streamInfo()
+{
+    QVariantMap info;
+    if (!m_stream)
+        return info;
+    const StreamStatistics st = m_stream->statistics();
+    const ServerInfo *server = m_servers->server(m_currentServer);
+    info[u"server"_s] = server ? server->displayName() + u" (" + m_stream->options().host + u')' : m_stream->options().host;
+    info[u"transport"_s] = m_stream->transportDescription();
+    info[u"session"_s] = QString::fromLatin1(m_stream->sessionId());
+    info[u"streamId"_s] = m_stream->streamId() ? QString::number(*m_stream->streamId()) : QString();
+    info[u"query"_s] = m_tunedQuery;
+    if (m_signal) {
+        info[u"frontend"_s] = m_signal->fe;
+        info[u"tuned"_s] = m_signal->tuning.toQuery();
+    }
+    info[u"rtpPackets"_s] = double(st.rtp.packets);
+    info[u"lost"_s] = double(st.rtp.lost);
+    info[u"reordered"_s] = double(st.rtp.reordered);
+    info[u"duplicates"_s] = double(st.rtp.duplicates);
+    info[u"late"_s] = double(st.rtp.late);
+    info[u"resyncs"_s] = double(st.rtp.resyncs);
+    info[u"dropped"_s] = double(st.bytesDropped);
+    info[u"receiveBuffer"_s] = st.receiveBufferSize;
+    info[u"transportErrors"_s] = double(m_stream->buffer()->transportErrors());
+    info[u"bitrate"_s] = m_bitrate;
+    if (m_player)
+        info[u"video"_s] = m_player->videoInfo();
+
+    // Names for the PIDs: from the scan, or what the tables told us.
+    QHash<quint16, QString> names{{0x0000, tr("PAT")},  {0x0001, tr("CAT")},   {0x0010, tr("NIT")},
+                                  {0x0011, tr("SDT")},  {0x0012, tr("EIT")},   {0x0014, tr("TDT/TOT")},
+                                  {0x1fff, tr("Padding")}};
+    const Channel *c = m_channels->channel(currentChannel());
+    if (c && c->service) {
+        const ScanService &s = *c->service;
+        names.insert(s.pmtPid, tr("PMT"));
+        if (s.videoPid)
+            names.insert(s.videoPid, tr("Video") + (s.videoCodec.isEmpty() ? QString() : u" (" + s.videoCodec + u')'));
+        for (const ScanStream &a : s.audio)
+            names.insert(a.pid, streamLabel(tr("Audio"), a));
+        for (const ScanStream &t : s.subtitles)
+            names.insert(t.pid, streamLabel(tr("Subtitles"), t));
+        for (const ScanStream &t : s.teletext)
+            names.insert(t.pid, streamLabel(tr("Teletext"), t));
+        if (s.pcrPid != 0x1fff && !names.contains(s.pcrPid))
+            names.insert(s.pcrPid, tr("PCR"));
+    } else if (m_learnedPmtPid) {
+        names.insert(*m_learnedPmtPid, tr("PMT"));
+    }
+
+    const double seconds = m_pidTimer.isValid() ? std::max(0.2, m_pidTimer.restart() / 1000.0) : 0;
+    if (!m_pidTimer.isValid())
+        m_pidTimer.start();
+    QVariantList pids;
+    for (const TsPidStatistics &p : m_stream->buffer()->pidStatistics()) {
+        const quint64 before = m_pidPackets.value(p.pid, p.packets);
+        m_pidPackets.insert(p.pid, p.packets);
+        const double kbps = seconds > 0 ? double(p.packets - before) * 188 * 8 / 1000 / seconds : 0;
+        pids << QVariantMap{{u"pid"_s, p.pid},
+                            {u"name"_s, names.value(p.pid)},
+                            {u"kbps"_s, kbps},
+                            {u"packets"_s, double(p.packets)},
+                            {u"ccErrors"_s, double(p.continuityErrors)},
+                            {u"scrambled"_s, p.scrambled}};
+    }
+    info[u"pids"_s] = pids;
+    return info;
 }
 
 QVariantList TvController::searchGuide(const QString &text) const

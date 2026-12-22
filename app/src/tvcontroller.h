@@ -92,6 +92,10 @@ public:
     // Stops playback, because it needs the tuner.
     Q_INVOKABLE void updateGuide();
 
+    // For the stream info panel: tuning, server, transport, counters and a
+    // list of PIDs with rates since the last call. Call about once a second.
+    Q_INVOKABLE QVariantMap streamInfo();
+
     Q_INVOKABLE void selectServer(int row);
     Q_INVOKABLE void addServer(const QString &address);
     Q_INVOKABLE void reloadChannels();
@@ -149,6 +153,10 @@ private:
     EpgStore::NowNext m_nowNext;
     // Learning the service of an M3U channel while it plays.
     QList<quint16> m_tunedPids;
+    QString m_tunedQuery;
+    std::optional<quint16> m_learnedPmtPid;
+    QHash<quint16, quint64> m_pidPackets; // at the last streamInfo()
+    QElapsedTimer m_pidTimer;
     std::optional<quint16> m_learnedSid;
     std::optional<QPair<quint16, quint16>> m_learnedStream; // onid, tsid
     QNetworkAccessManager *m_nam;

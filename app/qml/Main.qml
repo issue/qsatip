@@ -46,6 +46,7 @@ ApplicationWindow {
     Shortcut { sequences: ["F", "F11"]; enabled: !window.typing; onActivated: window.toggleFullScreen() }
     Shortcut { sequence: "G"; enabled: !window.typing; onActivated: guideGrid.visible ? guideGrid.close() : guideGrid.open() }
     Shortcut { sequence: "I"; enabled: !window.typing; onActivated: guide.visible ? guide.close() : guide.open() }
+    Shortcut { sequence: "D"; enabled: !window.typing; onActivated: streamInfo.toggle() }
     Shortcut { sequence: "A"; enabled: !window.typing; onActivated: { player.cycleAudio(); controls.show() } }
     Shortcut { sequence: "S"; enabled: !window.typing; onActivated: { player.cycleSubtitle(); controls.show() } }
     Shortcut { sequence: "M"; enabled: !window.typing; onActivated: player.muted = !player.muted }
@@ -155,6 +156,7 @@ ApplicationWindow {
                 anchors.margins: 12
                 onFullScreenClicked: window.toggleFullScreen()
                 onGuideClicked: guideGrid.visible ? guideGrid.close() : guideGrid.open()
+                onInfoClicked: streamInfo.toggle()
             }
 
             // What is going on when there is no picture.
@@ -170,6 +172,15 @@ ApplicationWindow {
                       : Tv.currentChannel < 0 ? qsTr("Pick a channel") : ""
                 style: Text.Outline
                 styleColor: "#80000000"
+            }
+
+            StreamInfo {
+                id: streamInfo
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: 12
+                width: Math.min(implicitWidth, parent.width - 24)
+                z: 3
             }
 
             GuidePanel {

@@ -9,8 +9,18 @@
 #include <QWaitCondition>
 
 #include <functional>
+#include <vector>
 
 namespace satip {
+
+// What came in on one PID.
+struct SATIP_EXPORT TsPidStatistics
+{
+    quint16 pid = 0;
+    quint64 packets = 0;
+    quint64 continuityErrors = 0; // missing packets seen from the counter
+    bool scrambled = false;       // the last packet with payload was
+};
 
 // A byte ring buffer between the thread that receives a stream and the one
 // that reads it. When the reader falls behind, the oldest data is dropped in
@@ -43,12 +53,26 @@ public:
     void setTapPids(const QList<quint16> &pids);
     QByteArray takeTapped();
 
+    // Counted for everything written, before any drop.
+    QList<TsPidStatistics> pidStatistics() const;
+    quint64 transportErrors() const; // packets with the error indicator set
+    void resetStatistics();
+
     qsizetype capacity() const { return m_capacity; }
     quint64 bytesWritten() const;
     quint64 bytesDropped() const;
 
 private:
     qsizetype readLocked(char *data, qsizetype maxSize);
+    void countLocked(const char *data, qsizetype size);
+
+    struct PidCounter
+    {
+        quint64 packets = 0;
+        quint64 continuityErrors = 0;
+        qint8 lastCounter = -1;
+        bool scrambled = false;
+    };
 
     mutable QMutex m_mutex;
     QWaitCondition m_dataReady;
@@ -62,6 +86,8 @@ private:
     std::function<void()> m_callback;
     QList<quint16> m_tapPids;
     QByteArray m_tapped;
+    std::vector<PidCounter> m_pids;
+    quint64 m_transportErrors = 0;
 };
 
 }

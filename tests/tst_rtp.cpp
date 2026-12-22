@@ -352,18 +352,6 @@ private slots:
         }
     }
 
-private:
-    static QByteArray makePackets(int first, int count)
-    {
-        QByteArray out(count * 188, '\0');
-        for (int i = 0; i < count; ++i) {
-            out[i * 188] = 0x47;
-            out[i * 188 + 1] = char(first + i);
-            qToBigEndian<qint32>(first + i, out.data() + i * 188 + 4);
-        }
-        return out;
-    }
-
     void tsBufferTap()
     {
         TsBuffer buffer;
@@ -388,6 +376,48 @@ private:
         // The main reader still gets everything.
         QCOMPARE(buffer.bytesAvailable(), 5 * 188);
     }
+
+    void tsBufferPidStatistics()
+    {
+        TsBuffer buffer;
+        auto packet = [](quint16 pid, int cc, bool scrambled = false, bool error = false) {
+            QByteArray p(188, char(0xff));
+            p[0] = 0x47;
+            p[1] = char((error ? 0x80 : 0) | pid >> 8);
+            p[2] = char(pid & 0xff);
+            p[3] = char((scrambled ? 0x80 : 0) | 0x10 | cc);
+            return p;
+        };
+        QByteArray data;
+        for (int cc : {0, 1, 2, 2, 5, 6}) // a duplicate, then 3 and 4 missing
+            data += packet(100, cc);
+        data += packet(200, 15, true) + packet(200, 0, true) + packet(300, 7, false, true);
+        buffer.write(data.constData(), data.size());
+        const auto stats = buffer.pidStatistics();
+        QCOMPARE(stats.size(), 3);
+        QCOMPARE(stats[0].pid, quint16(100));
+        QCOMPARE(stats[0].packets, quint64(6));
+        QCOMPARE(stats[0].continuityErrors, quint64(2));
+        QVERIFY(!stats[0].scrambled);
+        QCOMPARE(stats[1].continuityErrors, quint64(0)); // 15 wraps to 0
+        QVERIFY(stats[1].scrambled);
+        QCOMPARE(buffer.transportErrors(), quint64(1));
+        buffer.resetStatistics();
+        QVERIFY(buffer.pidStatistics().isEmpty());
+    }
+
+private:
+    static QByteArray makePackets(int first, int count)
+    {
+        QByteArray out(count * 188, '\0');
+        for (int i = 0; i < count; ++i) {
+            out[i * 188] = 0x47;
+            out[i * 188 + 1] = char(first + i);
+            qToBigEndian<qint32>(first + i, out.data() + i * 188 + 4);
+        }
+        return out;
+    }
+
 };
 
 QTEST_GUILESS_MAIN(TestRtp)

@@ -53,16 +53,7 @@ void TsBuffer::write(const char *data, qsizetype size)
             std::memcpy(m_data.data(), data + first, size_t(size - first));
         m_size += size;
 
-        if (!m_tapPids.isEmpty()) {
-            for (qsizetype i = 0; i + TsPacketSize <= size; i += TsPacketSize) {
-                const auto *p = reinterpret_cast<const uchar *>(data + i);
-                if (p[0] != 0x47)
-                    continue;
-                const quint16 pid = quint16((p[1] & 0x1f) << 8 | p[2]);
-                if (m_tapPids.contains(pid) && m_tapped.size() < TapCapacity)
-                    m_tapped.append(data + i, TsPacketSize);
-            }
-        }
+        countLocked(data, size);
 
         if (!m_notified) {
             m_notified = true;
@@ -143,6 +134,63 @@ quint64 TsBuffer::bytesDropped() const
 {
     QMutexLocker lock(&m_mutex);
     return m_dropped;
+}
+
+void TsBuffer::countLocked(const char *data, qsizetype size)
+{
+    if (m_pids.empty())
+        m_pids.resize(8192);
+    const bool tap = !m_tapPids.isEmpty();
+    for (qsizetype i = 0; i + TsPacketSize <= size; i += TsPacketSize) {
+        const auto *p = reinterpret_cast<const uchar *>(data + i);
+        if (p[0] != 0x47)
+            continue;
+        const quint16 pid = quint16((p[1] & 0x1f) << 8 | p[2]);
+        PidCounter &c = m_pids[pid];
+        ++c.packets;
+        if (p[1] & 0x80) {
+            ++m_transportErrors;
+        } else if (pid != 0x1fff) {
+            const int afc = (p[3] >> 4) & 3;
+            const bool payload = afc & 1;
+            const bool discontinuity = (afc & 2) && p[4] > 0 && (p[5] & 0x80);
+            const qint8 cc = qint8(p[3] & 0x0f);
+            if (payload) {
+                // The same counter twice is an allowed duplicate.
+                if (c.lastCounter >= 0 && !discontinuity && cc != c.lastCounter)
+                    c.continuityErrors += quint64((cc - c.lastCounter - 1 + 16) % 16);
+                c.lastCounter = cc;
+                c.scrambled = (p[3] & 0xc0) != 0;
+            }
+        }
+        if (tap && m_tapPids.contains(pid) && m_tapped.size() < TapCapacity)
+            m_tapped.append(data + i, TsPacketSize);
+    }
+}
+
+QList<TsPidStatistics> TsBuffer::pidStatistics() const
+{
+    QMutexLocker lock(&m_mutex);
+    QList<TsPidStatistics> list;
+    for (size_t pid = 0; pid < m_pids.size(); ++pid) {
+        const PidCounter &c = m_pids[pid];
+        if (c.packets)
+            list << TsPidStatistics{quint16(pid), c.packets, c.continuityErrors, c.scrambled};
+    }
+    return list;
+}
+
+quint64 TsBuffer::transportErrors() const
+{
+    QMutexLocker lock(&m_mutex);
+    return m_transportErrors;
+}
+
+void TsBuffer::resetStatistics()
+{
+    QMutexLocker lock(&m_mutex);
+    m_pids.clear();
+    m_transportErrors = 0;
 }
 
 void TsBuffer::setTapPids(const QList<quint16> &pids)
