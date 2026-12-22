@@ -4,6 +4,7 @@
 #include "channelmodel.h"
 #include "channelstore.h"
 #include "epgstore.h"
+#include "epgupdater.h"
 #include "scancontroller.h"
 #include "servermodel.h"
 
@@ -28,6 +29,7 @@ class TvController : public QObject
     Q_PROPERTY(ServerModel *servers READ servers CONSTANT)
     Q_PROPERTY(ChannelModel *channels READ channels CONSTANT)
     Q_PROPERTY(ScanController *scan READ scan CONSTANT)
+    Q_PROPERTY(EpgUpdater *guideUpdate READ guideUpdate CONSTANT)
     Q_PROPERTY(MpvItem *player READ player WRITE setPlayer NOTIFY playerChanged)
     Q_PROPERTY(int currentServer READ currentServer NOTIFY currentServerChanged)
     Q_PROPERTY(int currentChannel READ currentChannel NOTIFY currentChannelChanged)
@@ -56,6 +58,7 @@ public:
     ServerModel *servers() const { return m_servers; }
     ChannelModel *channels() const { return m_channels; }
     ScanController *scan() const { return m_scan; }
+    EpgUpdater *guideUpdate() const { return m_updater; }
     MpvItem *player() const { return m_player; }
     void setPlayer(MpvItem *player);
 
@@ -83,6 +86,11 @@ public:
     Q_INVOKABLE QString nameOf(int channelIndex) const;
     Q_INVOKABLE QVariantList guideEvents(int channelIndex) const;
     Q_INVOKABLE QVariantList searchGuide(const QString &text) const;
+    // Events overlapping the range (milliseconds since the epoch), for the grid.
+    Q_INVOKABLE QVariantList guideRange(int channelIndex, double fromMs, double toMs) const;
+    // Visits every transponder of the list and collects its programme guide.
+    // Stops playback, because it needs the tuner.
+    Q_INVOKABLE void updateGuide();
 
     Q_INVOKABLE void selectServer(int row);
     Q_INVOKABLE void addServer(const QString &address);
@@ -109,6 +117,8 @@ signals:
     void messageChanged();
     void statsChanged();
     void nowNextChanged();
+    // The guide got new data; at most every few seconds.
+    void guideChanged();
 
 private:
     std::optional<satip::Stream::Options> optionsFor(const satip::M3uEntry &entry) const;
@@ -132,6 +142,8 @@ private:
     ScanController *m_scan;
     QTimer m_saveTimer;
     EpgStore *m_epg;
+    EpgUpdater *m_updater;
+    QTimer m_guideChangedTimer;
     std::unique_ptr<satip::si::Decoder> m_epgDecoder;
     QTimer m_epgTimer;
     EpgStore::NowNext m_nowNext;

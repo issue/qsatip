@@ -62,6 +62,12 @@ Pane {
                     MenuItem { text: qsTr("Sort by number"); onTriggered: sidebar.channels.sortByNumber() }
                     MenuItem { text: qsTr("Sort by name"); onTriggered: sidebar.channels.sortByName() }
                     MenuItem {
+                        text: Tv.guideUpdate.running ? qsTr("Stop updating the guide") : qsTr("Update programme guide")
+                        enabled: sidebar.channels.totalCount > 0
+                        onTriggered: Tv.guideUpdate.running ? Tv.guideUpdate.cancel() : Tv.updateGuide()
+                    }
+                    MenuSeparator {}
+                    MenuItem {
                         text: qsTr("Load the server's channel list")
                         onTriggered: Tv.importServerList()
                     }
@@ -323,6 +329,24 @@ Pane {
                     onClicked: sidebar.scanRequested()
                 }
             }
+        }
+
+        // Guide update in progress.
+        RowLayout {
+            Layout.fillWidth: true
+            visible: Tv.guideUpdate.running
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                Label {
+                    text: Tv.guideUpdate.status
+                    font.pixelSize: 11
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+                ProgressBar { value: Tv.guideUpdate.progress; Layout.fillWidth: true }
+            }
+            ToolButton { text: "✕"; onClicked: Tv.guideUpdate.cancel() }
         }
 
         Label {

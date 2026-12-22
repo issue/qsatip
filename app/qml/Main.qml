@@ -27,7 +27,8 @@ ApplicationWindow {
     }
 
     Shortcut { sequences: ["F", "F11"]; enabled: !window.typing; onActivated: window.toggleFullScreen() }
-    Shortcut { sequence: "G"; enabled: !window.typing; onActivated: guide.visible ? guide.close() : guide.open() }
+    Shortcut { sequence: "G"; enabled: !window.typing; onActivated: guideGrid.visible ? guideGrid.close() : guideGrid.open() }
+    Shortcut { sequence: "I"; enabled: !window.typing; onActivated: guide.visible ? guide.close() : guide.open() }
     Shortcut { sequence: "A"; enabled: !window.typing; onActivated: { player.cycleAudio(); controls.show() } }
     Shortcut { sequence: "S"; enabled: !window.typing; onActivated: { player.cycleSubtitle(); controls.show() } }
     Shortcut { sequence: "M"; enabled: !window.typing; onActivated: player.muted = !player.muted }
@@ -136,7 +137,7 @@ ApplicationWindow {
                 anchors.left: parent.left
                 anchors.margins: 12
                 onFullScreenClicked: window.toggleFullScreen()
-                onGuideClicked: guide.visible ? guide.close() : guide.open()
+                onGuideClicked: guideGrid.visible ? guideGrid.close() : guideGrid.open()
             }
 
             // What is going on when there is no picture.
@@ -177,6 +178,14 @@ ApplicationWindow {
                 function onCurrentChannelChanged() { osd.show() }
             }
         }
+    }
+
+    GuideGrid {
+        id: guideGrid
+        anchors.fill: parent
+        z: 10
+        onVisibleChanged: if (!visible) videoArea.forceActiveFocus()
+        onChannelInfoRequested: (index) => { guideGrid.close(); guide.openFor(index) }
     }
 
     ScanDialog {

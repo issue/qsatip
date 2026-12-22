@@ -12,6 +12,7 @@
 #include <QLocale>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
 
@@ -27,11 +28,22 @@ TvController::TvController(QObject *parent)
       m_channels(new ChannelModel(&m_store, this)),
       m_scan(new ScanController(this)),
       m_epg(new EpgStore(this)),
+      m_updater(new EpgUpdater(m_epg, this)),
       m_nam(new QNetworkAccessManager(this))
 {
     m_epg->open();
     m_channels->setEpg(m_epg);
     connect(m_epg, &EpgStore::changed, this, &TvController::updateNowNext);
+    m_guideChangedTimer.setSingleShot(true);
+    m_guideChangedTimer.setInterval(3000);
+    connect(&m_guideChangedTimer, &QTimer::timeout, this, &TvController::guideChanged);
+    connect(m_epg, &EpgStore::changed, this, [this] {
+        if (!m_guideChangedTimer.isActive())
+            m_guideChangedTimer.start();
+    });
+    connect(m_updater, &EpgUpdater::finished, this, [this](int events) {
+        setMessage(tr("Programme guide updated: %n programme(s)", nullptr, events));
+    });
     connect(this, &TvController::currentChannelChanged, this, &TvController::updateNowNext);
     m_epgTimer.setInterval(1000);
     connect(&m_epgTimer, &QTimer::timeout, this, &TvController::drainEpg);
@@ -390,6 +402,7 @@ void TvController::play(int channelIndex)
         setMessage(tr("A channel search is running"));
         return;
     }
+    m_updater->cancel();
     const M3uEntry entryValue = entryFor(channelIndex);
     const M3uEntry *entry = &entryValue;
     const auto options = optionsFor(*entry);
@@ -614,6 +627,47 @@ QVariantList TvController::guideEvents(int channelIndex) const
     for (const EpgEvent &e : m_epg->events(c->serviceRef, now, now.addDays(14)))
         list << eventMap(e);
     return list;
+}
+
+QVariantList TvController::guideRange(int channelIndex, double fromMs, double toMs) const
+{
+    QVariantList list;
+    const Channel *c = m_channels->channel(channelIndex);
+    if (!c || c->serviceRef.isEmpty())
+        return list;
+    const QDateTime from = QDateTime::fromMSecsSinceEpoch(qint64(fromMs), QTimeZone::UTC);
+    const QDateTime to = QDateTime::fromMSecsSinceEpoch(qint64(toMs), QTimeZone::UTC);
+    for (const EpgEvent &e : m_epg->events(c->serviceRef, from, to))
+        list << eventMap(e);
+    return list;
+}
+
+void TvController::updateGuide()
+{
+    if (m_updater->running() || m_scan->running())
+        return;
+    // One visit per transponder: the first channel of each.
+    QList<EpgUpdater::Target> targets;
+    QSet<QString> seen;
+    for (int i = 0; i < m_store.channels.size(); ++i) {
+        const M3uEntry entry = entryFor(i);
+        const auto options = optionsFor(entry);
+        if (!entry.tune || !options || options->joinStreamId || options->transport == Stream::Transport::MulticastReceive)
+            continue;
+        TuneRequest tune = *entry.tune;
+        tune.pids.reset();
+        const QString key = options->host + u'|' + tune.toQuery();
+        if (seen.contains(key))
+            continue;
+        seen.insert(key);
+        targets << EpgUpdater::Target{*options, tune, tr("%1 MHz").arg(tune.freq.value_or(0))};
+    }
+    if (targets.isEmpty()) {
+        setMessage(tr("No channels to collect a programme guide from"));
+        return;
+    }
+    stop();
+    m_updater->start(targets);
 }
 
 QVariantList TvController::searchGuide(const QString &text) const

@@ -2,6 +2,8 @@
 #include "channelmodel.h"
 #include "channelstore.h"
 #include "epgstore.h"
+#include "epgupdater.h"
+#include "fakeserver.h"
 
 #include <satip/si.h>
 
@@ -310,6 +312,43 @@ private slots:
 
         epg.prune(base.addSecs(3 * 3600));
         QCOMPARE(epg.events(QStringLiteral("1.2.3"), base, base.addSecs(4 * 3600)).size(), 0);
+    }
+
+    void guideUpdate()
+    {
+        // A server that plays the SI of a real multiplex.
+        QFile file(QStringLiteral(SATIP_TEST_DATA "/si/zdf-mux-si.ts"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray ts = file.readAll();
+        FakeRtspServer server;
+        qsizetype pos = 0;
+        server.tsSource = [&](const QByteArray &, int count) {
+            QByteArray out;
+            for (int i = 0; i < count; ++i) {
+                out += ts.mid(pos, 188);
+                pos = (pos + 188) % ts.size();
+            }
+            return out;
+        };
+        server.packetsPerTick = 20;
+
+        EpgStore epg;
+        QVERIFY(epg.open(QStringLiteral(":memory:")));
+        EpgUpdater updater(&epg);
+        QSignalSpy finished(&updater, &EpgUpdater::finished);
+        Stream::Options o;
+        o.host = QStringLiteral("127.0.0.1");
+        o.rtspPort = server.port();
+        updater.start({{o, *TuneRequest::fromQuery(u"freq=570&bw=8&msys=dvbt2&plp=0"), QStringLiteral("570 MHz")}});
+        QVERIFY(updater.running());
+        QVERIFY(finished.wait(EpgUpdater::MaxDwellMs + 10000));
+        QVERIFY(finished.first().at(0).toInt() > 5);
+        QVERIFY(!updater.running());
+        // Only the guide PIDs were asked for.
+        QVERIFY(server.lastQuery().contains("pids=0,17,18"));
+        const QDateTime at(QDate(2026, 12, 22), QTime(12, 43), QTimeZone::UTC);
+        QVERIFY(epg.nowNextAt(EpgStore::serviceRef(8468, 515, 2001), at).now.isValid());
+        QTRY_COMPARE(server.count("TEARDOWN"), 1);
     }
 
     void sorting()

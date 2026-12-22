@@ -16,7 +16,10 @@ Pane {
     property int expanded: -1
 
     function open() {
-        channelIndex = Tv.currentChannel
+        openFor(Tv.currentChannel)
+    }
+    function openFor(index) {
+        channelIndex = index
         refresh()
         visible = true
         tabs.currentIndex === 1 ? searchField.forceActiveFocus() : eventList.forceActiveFocus()
