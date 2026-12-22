@@ -592,6 +592,26 @@
             <source>IP address, host:port or the URL of desc.xml</source>
             <translation>IP-Adresse, Host:Port oder die URL von desc.xml</translation>
         </message>
+        <message>
+            <source>Keeps running in the tray, so recordings go on. Quit from the tray menu.</source>
+            <translation>Läuft im Infobereich weiter, damit Aufnahmen weiterlaufen. Beenden über das Menü im Infobereich.</translation>
+        </message>
+        <message>
+            <source>Recordings are planned</source>
+            <translation>Aufnahmen sind geplant</translation>
+        </message>
+        <message>
+            <source>Recordings only run while the app is open. Keep it running in the tray instead?</source>
+            <translation>Aufnahmen laufen nur, solange die App geöffnet ist. Stattdessen im Infobereich weiterlaufen lassen?</translation>
+        </message>
+        <message>
+            <source>Keep running in the tray</source>
+            <translation>Im Infobereich weiterlaufen</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Abbrechen</translation>
+        </message>
     </context>
     <context>
         <name>MpvItem</name>
@@ -1457,6 +1477,18 @@
             <source>Takes effect at the next start.</source>
             <translation>Wirkt beim nächsten Start.</translation>
         </message>
+        <message>
+            <source>Tray</source>
+            <translation>Infobereich</translation>
+        </message>
+        <message>
+            <source>Keep running in the tray when the window is closed</source>
+            <translation>Beim Schließen des Fensters im Infobereich weiterlaufen</translation>
+        </message>
+        <message>
+            <source>Planned recordings then go on without the window. To record after logging in, start the app with --hidden.</source>
+            <translation>Geplante Aufnahmen laufen dann ohne Fenster weiter. Um nach der Anmeldung aufzunehmen, die App mit --hidden starten.</translation>
+        </message>
     </context>
     <context>
         <name>StreamInfo</name>
@@ -1590,6 +1622,33 @@
         <message>
             <source>Mix</source>
             <translation>Mix</translation>
+        </message>
+    </context>
+    <context>
+        <name>TrayIcon</name>
+        <message>
+            <source>Recording: %1</source>
+            <translation>Nimmt auf: %1</translation>
+        </message>
+        <message>
+            <source>Next recording: %1, %2</source>
+            <translation>Nächste Aufnahme: %1, %2</translation>
+        </message>
+        <message>
+            <source>No recordings planned</source>
+            <translation>Keine Aufnahmen geplant</translation>
+        </message>
+        <message>
+            <source>Show %1</source>
+            <translation>%1 anzeigen</translation>
+        </message>
+        <message>
+            <source>Recordings…</source>
+            <translation>Aufnahmen…</translation>
+        </message>
+        <message>
+            <source>Quit</source>
+            <translation>Beenden</translation>
         </message>
     </context>
     <context>

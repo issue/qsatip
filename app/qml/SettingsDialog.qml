@@ -106,6 +106,18 @@ Dialog {
                     }
                 }
             }
+            Section { text: qsTr("Tray") }
+            Switch {
+                text: qsTr("Keep running in the tray when the window is closed")
+                checked: uiSettings.tray
+                onToggled: uiSettings.tray = checked
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                opacity: 0.7
+                text: qsTr("Planned recordings then go on without the window. To record after logging in, start the app with --hidden.")
+            }
             Item { Layout.fillHeight: true }
         }
 
@@ -384,6 +396,7 @@ Dialog {
         id: uiSettings
         category: "ui"
         property string language
+        property bool tray: false
     }
 
     Settings {

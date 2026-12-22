@@ -94,7 +94,9 @@ TvController::TvController(QObject *parent)
     m_transport = qBound(0, settings.value(QStringLiteral("stream/transport"), int(RtpUdp)).toInt(), 2);
     m_serverUuid = settings.value(QStringLiteral("last/server")).toString();
     m_hadServer = !m_serverUuid.isEmpty();
-    m_restoreChannel = settings.value(QStringLiteral("last/channel")).toString();
+    // Started hidden for recordings: nothing to watch.
+    if (!qApp->property("startHidden").toBool())
+        m_restoreChannel = settings.value(QStringLiteral("last/channel")).toString();
     QStringList manual = settings.value(QStringLiteral("servers/manual")).toStringList();
     manual += qApp->property("extraServers").toStringList();
     manual.removeDuplicates();

@@ -9,7 +9,7 @@ ApplicationWindow {
     id: window
     width: 1200
     height: 720
-    visible: true
+    visible: !startHidden
     title: Tv.channelName ? Tv.channelName + " – " + Qt.application.name : Qt.application.name
 
     property bool fullScreen: visibility === Window.FullScreen
@@ -30,6 +30,85 @@ ApplicationWindow {
         id: uiSettings
         category: "ui"
         property bool tvMode: false
+        property bool tray: false
+        property bool trayHintShown: false
+    }
+
+    // Tray: closing the window hides it, so planned recordings still run.
+    readonly property bool startHidden: Qt.application.arguments.indexOf("--hidden") >= 0
+    property bool quitting: false
+    readonly property var pendingRecordings: Tv.recorder.recordings.filter(r => r.state === "scheduled" || r.state === "recording")
+    function quitApp() {
+        quitting = true
+        Qt.quit()
+    }
+    function hideToTray() {
+        Tv.stop()
+        if (tvMode)
+            tvMode = false
+        hide()
+        if (!uiSettings.trayHintShown) {
+            uiSettings.trayHintShown = true
+            trayIcon.showMessage(Qt.application.name,
+                                 qsTr("Keeps running in the tray, so recordings go on. Quit from the tray menu."))
+        }
+    }
+    function showFromTray() {
+        show()
+        raise()
+        requestActivate()
+        if (Tv.currentChannel >= 0 && !Tv.streaming)
+            Tv.play(Tv.currentChannel)
+    }
+    onClosing: (close) => {
+        if (quitting)
+            return
+        if (uiSettings.tray) {
+            close.accepted = false
+            hideToTray()
+        } else if (pendingRecordings.length > 0) {
+            close.accepted = false
+            quitDialog.open()
+        }
+    }
+
+    TrayIcon {
+        id: trayIcon
+        visible: uiSettings.tray || window.startHidden || !window.visible
+        onShowRequested: window.showFromTray()
+        onRecordingsRequested: { window.showFromTray(); recordingsDialog.open() }
+        onQuitRequested: window.quitApp()
+    }
+
+    Dialog {
+        id: quitDialog
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Recordings are planned")
+        // Wide enough for the three buttons.
+        width: Math.min(parent.width - 40, Math.max(460, footer.implicitWidth))
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            // Set only when shown: wrapped text in a closed popup gives binding loops.
+            text: quitDialog.visible ? qsTr("Recordings only run while the app is open. Keep it running in the tray instead?") : ""
+        }
+        footer: DialogButtonBox {
+            Button {
+                text: qsTr("Keep running in the tray")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+            Button {
+                text: qsTr("Quit")
+                DialogButtonBox.buttonRole: DialogButtonBox.DestructiveRole
+                onClicked: { quitDialog.close(); window.quitApp() }
+            }
+            Button {
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+        }
+        onAccepted: { uiSettings.tray = true; window.hideToTray() }
     }
     // Something over the picture that takes the keys.
     readonly property bool overlayOpen: channelOverlay.visible || tvMenu.visible || teletext.visible
@@ -348,7 +427,7 @@ ApplicationWindow {
                     list.push([Tv.recordingCurrent ? qsTr("Stop recording") : qsTr("Record"), () => Tv.toggleRecording()])
                     list.push([qsTr("Settings"), () => settingsDialog.open()])
                     list.push([window.tvMode ? qsTr("Leave TV mode") : qsTr("TV mode"), () => window.tvMode = !window.tvMode])
-                    list.push([qsTr("Quit"), () => Qt.quit()])
+                    list.push([qsTr("Quit"), () => window.quitApp()])
                     return list
                 }
             }

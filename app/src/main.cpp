@@ -10,6 +10,10 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QGuiApplication>
+#include <QIcon>
+#ifdef QSATIP_WIDGETS
+#include <QApplication>
+#endif
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QTranslator>
@@ -85,7 +89,12 @@ int main(int argc, char *argv[])
     QSurfaceFormat::setDefaultFormat(format);
 #endif
 
+#ifdef QSATIP_WIDGETS
+    QApplication app(argc, argv);
+#else
     QGuiApplication app(argc, argv);
+#endif
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/qsatip-256.png")));
     QGuiApplication::setApplicationName(QStringLiteral("qsatip"));
     QGuiApplication::setOrganizationName(QStringLiteral("qsatip"));
     QGuiApplication::setApplicationVersion(satip::version());
@@ -116,7 +125,11 @@ int main(int argc, char *argv[])
     parser.addOption(server);
     const QCommandLineOption tv(QStringLiteral("tv"), QStringLiteral("Start in TV mode: full screen, for a remote."));
     parser.addOption(tv);
+    const QCommandLineOption hidden(QStringLiteral("hidden"),
+                                    QStringLiteral("Start in the tray without a window, e.g. to record at login."));
+    parser.addOption(hidden);
     parser.process(app);
+    app.setProperty("startHidden", parser.isSet(hidden));
     app.setProperty("extraServers", parser.values(server));
     app.setProperty("tvMode", parser.isSet(tv));
 
@@ -126,7 +139,7 @@ int main(int argc, char *argv[])
     QTimer quitCheck;
     QObject::connect(&quitCheck, &QTimer::timeout, &app, [] {
         if (quitRequested)
-            QCoreApplication::quit();
+            QCoreApplication::exit(0);
     });
     quitCheck.start(200);
 

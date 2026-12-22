@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f7de1"/>
+      <stop offset="1" stop-color="#1a4fa0"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+  <g fill="none" stroke="#ffffff" stroke-linecap="round">
+    <!-- signal -->
+    <path d="M610 250 a150 150 0 0 1 150 150" stroke-width="44"/>
+    <path d="M610 150 a250 250 0 0 1 250 250" stroke-width="44" opacity="0.75"/>
+    <!-- feed arm -->
+    <path d="M330 690 L560 460" stroke-width="40"/>
+  </g>
+  <!-- dish -->
+  <path d="M215 395 A330 330 0 0 0 625 805 Z" fill="#ffffff"/>
+  <circle cx="575" cy="445" r="42" fill="#ffffff"/>
+  <!-- stand -->
+  <path d="M370 700 L300 860 L500 860 Z" fill="#ffffff"/>
+</svg>

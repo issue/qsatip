@@ -13,6 +13,11 @@ if(APPLE)
 endif()
 pkg_check_modules(MPV REQUIRED IMPORTED_TARGET mpv)
 
+# The tray icon needs Qt Widgets on Linux.
+if(UNIX AND NOT APPLE)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
+endif()
+
 qt_add_executable(qsatip
     src/main.cpp
     src/channelmodel.cpp src/channelmodel.h
@@ -40,15 +45,25 @@ qt_add_qml_module(qsatip
     URI QSatip
     VERSION 1.0
     QML_FILES qml/Main.qml qml/Osd.qml qml/PlayerControls.qml qml/ChannelSidebar.qml qml/ScanDialog.qml qml/TextDialog.qml qml/GuidePanel.qml qml/GuideGrid.qml qml/StreamInfo.qml qml/ChannelLogo.qml qml/LogoDialog.qml qml/SettingsDialog.qml qml/ServerDialog.qml
-        qml/RecordingsDialog.qml qml/TeletextPanel.qml qml/ChannelOverlay.qml qml/TvMenu.qml qml/WelcomeDialog.qml qml/AntennaSetup.qml
+        qml/RecordingsDialog.qml qml/TeletextPanel.qml qml/ChannelOverlay.qml qml/TvMenu.qml qml/WelcomeDialog.qml qml/AntennaSetup.qml qml/TrayIcon.qml
 )
 
 # English is the source language; the German file holds the translations.
 qt_add_translations(qsatip
-    TS_FILES i18n/qsatip_de.ts
+    TS_FILES ${CMAKE_CURRENT_SOURCE_DIR}/i18n/qsatip_de.ts
     SOURCE_TARGETS qsatip
     RESOURCE_PREFIX /i18n
     LUPDATE_OPTIONS -no-obsolete -locations none
+)
+
+qt_add_resources(qsatip icons
+    PREFIX /icons
+    BASE ${PROJECT_SOURCE_DIR}/packaging/icons
+    FILES
+        ${PROJECT_SOURCE_DIR}/packaging/icons/qsatip-64.png
+        ${PROJECT_SOURCE_DIR}/packaging/icons/qsatip-256.png
+        ${PROJECT_SOURCE_DIR}/packaging/icons/qsatip-tray.png
+        ${PROJECT_SOURCE_DIR}/packaging/icons/qsatip-tray@2x.png
 )
 
 target_include_directories(qsatip PRIVATE src)
@@ -62,6 +77,10 @@ target_link_libraries(qsatip PRIVATE
     Qt6::Sql
     PkgConfig::MPV
 )
+if(UNIX AND NOT APPLE)
+    target_link_libraries(qsatip PRIVATE Qt6::Widgets)
+    target_compile_definitions(qsatip PRIVATE QSATIP_WIDGETS)
+endif()
 
 set_target_properties(qsatip PROPERTIES
     MACOSX_BUNDLE ON
