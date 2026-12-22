@@ -26,7 +26,9 @@ class ScanController : public QObject
     Q_PROPERTY(QStringList found READ found NOTIFY foundChanged)
     Q_PROPERTY(int level READ level NOTIFY progressChanged)
     Q_PROPERTY(bool locked READ locked NOTIFY progressChanged)
-    // Satellite position per input 1-4, in tenths of a degree east; null where unused.
+    // Satellite position per input (src) from 1, in tenths of a degree east;
+    // null where unused. Four inputs by default; more for servers that map
+    // higher src numbers (rotor, Unicable).
     Q_PROPERTY(QVariantList antenna READ antenna NOTIFY antennaChanged)
     Q_PROPERTY(bool detecting READ detecting NOTIFY stateChanged)
     // Where the tuning tables come from, and an update in progress.
@@ -54,6 +56,7 @@ public:
 
     QVariantList antenna() const;
     Q_INVOKABLE void setAntenna(int src, const QVariant &orbital);
+    Q_INVOKABLE void setInputCount(int count);
     bool detecting() const { return running() && m_detecting; }
 
     // From the tuning tables: {orbital, name, satellites} east to west.

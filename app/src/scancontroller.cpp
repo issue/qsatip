@@ -114,7 +114,8 @@ QVariantList ScanController::antenna() const
 {
     QSettings settings;
     QVariantList list;
-    for (int src = 1; src <= 4; ++src) {
+    const int count = qBound(1, settings.value(u"antenna/inputs"_s, 4).toInt(), 255);
+    for (int src = 1; src <= count; ++src) {
         const QVariant v = settings.value(u"antenna/src%1"_s.arg(src));
         list << (v.isValid() ? QVariant(v.toInt()) : QVariant());
     }
@@ -123,14 +124,27 @@ QVariantList ScanController::antenna() const
 
 void ScanController::setAntenna(int src, const QVariant &orbital)
 {
-    if (src < 1 || src > 4)
+    if (src < 1 || src > 255)
         return;
     QSettings settings;
+    if (src > settings.value(u"antenna/inputs"_s, 4).toInt())
+        settings.setValue(u"antenna/inputs"_s, src);
     const QString key = u"antenna/src%1"_s.arg(src);
     if (orbital.isNull() || !orbital.isValid())
         settings.remove(key);
     else
         settings.setValue(key, orbital.toInt());
+    emit antennaChanged();
+}
+
+void ScanController::setInputCount(int count)
+{
+    count = qBound(1, count, 255);
+    QSettings settings;
+    const int old = settings.value(u"antenna/inputs"_s, 4).toInt();
+    for (int src = count + 1; src <= old; ++src)
+        settings.remove(u"antenna/src%1"_s.arg(src));
+    settings.setValue(u"antenna/inputs"_s, count);
     emit antennaChanged();
 }
 

@@ -4,7 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QSatip
 
-// Which satellite each input (DiSEqC position) of the server receives.
+// Which satellite each input (the src number) of the server receives. What an
+// input means (DiSEqC, Unicable, a rotor position) is set up on the server.
 ColumnLayout {
     id: setup
     spacing: 8
@@ -33,14 +34,20 @@ ColumnLayout {
         wrapMode: Text.Wrap
         font.pixelSize: 12
         opacity: 0.75
-        text: qsTr("Inputs 1 to 4 are the DiSEqC positions A to D of the dish. With one LNB only input 1 is used.")
+        text: qsTr("What each input means is set up on the server: DiSEqC, Unicable, a rotor position. "
+                   + "Usually inputs 1 to 4 are DiSEqC A to D, and with a single LNB only input 1 is used.")
     }
 
-    Repeater {
-        model: 4
-        RowLayout {
+    ListView {
+        Layout.fillWidth: true
+        Layout.preferredHeight: Math.min(contentHeight, 200)
+        clip: true
+        spacing: 4
+        model: setup.scan.antenna.length
+        ScrollBar.vertical: ScrollBar {}
+        delegate: RowLayout {
             required property int index
-            Layout.fillWidth: true
+            width: ListView.view.width
             Label { text: qsTr("Input %1").arg(index + 1); Layout.preferredWidth: 60 }
             ComboBox {
                 Layout.fillWidth: true
@@ -55,12 +62,27 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         Button {
+            text: qsTr("Add input")
+            enabled: !setup.scan.running && setup.scan.antenna.length < 255
+            onClicked: setup.scan.setInputCount(setup.scan.antenna.length + 1)
+        }
+        Button {
+            text: qsTr("Remove last")
+            enabled: !setup.scan.running && setup.scan.antenna.length > 1
+            onClicked: setup.scan.setInputCount(setup.scan.antenna.length - 1)
+        }
+        Item { Layout.fillWidth: true }
+        Button {
             text: setup.scan.detecting ? qsTr("Stop") : qsTr("Detect satellites")
             enabled: !setup.scan.running || setup.scan.detecting
-            onClicked: setup.scan.detecting ? setup.scan.cancel() : setup.scan.detectSatellites([1, 2, 3, 4])
+            onClicked: setup.scan.detecting ? setup.scan.cancel()
+                                            : setup.scan.detectSatellites(setup.scan.antenna.map((o, i) => i + 1))
         }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        visible: setup.scan.detecting
         ProgressBar {
-            visible: setup.scan.detecting
             value: setup.scan.progress
             Layout.fillWidth: true
         }
