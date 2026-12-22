@@ -14,6 +14,7 @@ Pane {
     signal scanRequested()
     signal settingsRequested()
     signal serverDetailsRequested()
+    signal recordingsRequested()
 
     readonly property ChannelModel channels: Tv.channels
     readonly property bool editing: channels.editing
@@ -43,6 +44,13 @@ Pane {
                 onClicked: sidebar.addServerRequested()
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Add a server by address")
+            }
+            ToolButton {
+                text: "●"
+                palette.buttonText: Tv.recorder.activeCount > 0 ? "#e04040" : sidebar.palette.buttonText
+                onClicked: sidebar.recordingsRequested()
+                ToolTip.visible: hovered
+                ToolTip.text: Tv.recorder.activeCount > 0 ? qsTr("Recordings (%1 running)").arg(Tv.recorder.activeCount) : qsTr("Recordings")
             }
             ToolButton {
                 text: "⚙"

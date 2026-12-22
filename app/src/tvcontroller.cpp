@@ -30,8 +30,26 @@ TvController::TvController(QObject *parent)
       m_epg(new EpgStore(this)),
       m_updater(new EpgUpdater(m_epg, this)),
       m_logos(new LogoProvider(this)),
-      m_nam(new QNetworkAccessManager(this))
+      m_nam(new QNetworkAccessManager(this)),
+      m_broker(new StreamBroker(this)),
+      m_recorder(nullptr)
 {
+    m_recorder = new Recorder(
+        m_broker,
+        [this](const QString &key) -> std::optional<RecordingSource> {
+            const int index = m_channels->indexOfKey(key);
+            if (index < 0)
+                return std::nullopt;
+            const M3uEntry entry = entryFor(index);
+            const auto options = optionsFor(entry);
+            if (!options)
+                return std::nullopt;
+            return RecordingSource{*options, entry.tune.value_or(TuneRequest{}), m_store.channels[index].name};
+        },
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + u"/recordings.json"_s, this);
+    connect(m_recorder, &Recorder::changed, this, &TvController::recordingCurrentChanged);
+    connect(m_recorder, &Recorder::message, this, &TvController::setMessage);
+    connect(this, &TvController::currentChannelChanged, this, &TvController::recordingCurrentChanged);
     m_epg->open();
     m_channels->setEpg(m_epg);
     connect(m_epg, &EpgStore::changed, this, &TvController::updateNowNext);
@@ -117,7 +135,7 @@ TvController::~TvController()
 {
     if (m_saveTimer.isActive())
         saveStore();
-    delete m_stream;
+    m_player.clear();
 }
 
 void TvController::setPlayer(MpvItem *player)
@@ -510,6 +528,10 @@ void TvController::play(int channelIndex)
     emit currentChannelChanged();
     qCInfo(lcTv) << "play" << entry->name << entry->url.toString();
     m_restoreChannel = channel->key;
+    if (!m_playingFile.isEmpty()) {
+        m_playingFile.clear();
+        emit playingFileChanged();
+    }
     QSettings().setValue(QStringLiteral("last/channel"), channel->key);
     m_signal.reset();
     setMessage(tr("Tuning…"));
@@ -524,37 +546,117 @@ void TvController::play(int channelIndex)
     }
     startEpgCollection(tune);
 
-    const bool canRetune = m_stream
-        && (m_stream->state() == Stream::State::Playing || m_stream->state() == Stream::State::Opening)
-        && m_stream->options().transport == options->transport && m_stream->options().host == options->host
-        && !options->joinStreamId && options->transport != Stream::Transport::MulticastReceive;
-    if (canRetune) {
-        m_stream->retune(tune);
+    StreamLease *lease = m_broker->acquire(*options, tune, tr("Live TV"), m_lease);
+    m_lease = lease;
+    m_lease->buffer()->setTapPids({si::Pid::Pat, si::Pid::Sdt, si::Pid::Eit});
+    connect(lease, &StreamLease::ready, this, [this, lease] {
+        if (lease == m_lease && m_pendingLoad)
+            loadIntoPlayer();
+    });
+    connect(lease, &StreamLease::failed, this, [this, lease, host = options->host](const Error &e) {
+        if (lease != m_lease)
+            return;
+        const QStringList others = m_broker->holders(host, lease);
+        // A server with one tuner refuses a second transponder while a recording runs.
+        if (!others.isEmpty() && (e.kind == Error::Kind::ServiceUnavailable || e.kind == Error::Kind::NotEnoughBandwidth))
+            setMessage(tr("The tuner is in use: %1").arg(others.join(u", ")));
+        else
+            setMessage(e.message);
+        emit tunerConflict(others);
+    });
+    watchStream(lease->stream());
+}
+
+void TvController::toggleRecording()
+{
+    const int index = currentChannel();
+    if (index < 0)
+        return;
+    const Channel &c = m_store.channels[index];
+    const QString id = m_recorder->recordingId(c.key);
+    if (!id.isEmpty()) {
+        m_recorder->stop(id);
+        setMessage(tr("Recording stopped"));
         return;
     }
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const EpgEvent &e = m_nowNext.now;
+    const bool known = e.isValid() && e.start <= now && now < e.end();
+    const QDateTime end = known ? e.end() : now.addSecs(2 * 3600);
+    // From now; the padding after the programme still applies.
+    const QString planned = m_recorder->schedule(c.key, c.name, known ? e.title : QString(),
+                                                 known ? e.shortText : QString(), now, end);
+    if (planned.isEmpty())
+        setMessage(tr("This channel is already being recorded"));
+    else
+        setMessage(known ? tr("Recording “%1”").arg(e.title) : tr("Recording for two hours"));
+}
 
-    // A server with one tuner answers 503 until the old session is gone.
-    Stream *previous = m_stream && m_stream->options().host == options->host ? m_stream.data() : nullptr;
-    dropStream();
-    m_stream = new Stream(*options, this);
-    m_stream->buffer()->setTapPids({si::Pid::Pat, si::Pid::Sdt, si::Pid::Eit});
-    connect(m_stream, &Stream::stateChanged, this, [this](Stream::State state) {
-        if (state == Stream::State::Playing && m_pendingLoad)
-            loadIntoPlayer();
-        else if (state == Stream::State::Failed)
-            setMessage(m_stream->lastError().message);
-        emit statsChanged();
-    });
-    connect(m_stream, &Stream::retuned, this, [this] {
-        if (m_pendingLoad)
-            loadIntoPlayer();
-    });
-    connect(m_stream, &Stream::errorOccurred, this, [this](const Error &e) {
+bool TvController::recordEvent(int channelIndex, const QVariantMap &event)
+{
+    const Channel *c = m_channels->channel(channelIndex);
+    if (!c)
+        return false;
+    const QDateTime start = QDateTime::fromMSecsSinceEpoch(qint64(event.value(u"startMs"_s).toDouble()), QTimeZone::UTC);
+    const QDateTime end = QDateTime::fromMSecsSinceEpoch(qint64(event.value(u"endMs"_s).toDouble()), QTimeZone::UTC);
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    if (end <= now)
+        return false;
+    const QString id = m_recorder->schedule(c->key, c->name, event.value(u"title"_s).toString(),
+                                            event.value(u"shortText"_s).toString(), qMax(start, now), end);
+    if (id.isEmpty()) {
+        setMessage(tr("Already planned"));
+        return false;
+    }
+    setMessage(start <= now ? tr("Recording “%1”").arg(event.value(u"title"_s).toString())
+                            : tr("Planned: %1").arg(event.value(u"title"_s).toString()));
+    return true;
+}
+
+bool TvController::isPlanned(int channelIndex, double startMs) const
+{
+    const Channel *c = m_channels->channel(channelIndex);
+    if (!c)
+        return false;
+    const QDateTime t = QDateTime::fromMSecsSinceEpoch(qint64(startMs), QTimeZone::UTC).addSecs(60);
+    for (const Recording &r : m_recorder->list()) {
+        if (r.channelKey == c->key && (r.state == Recording::State::Scheduled || r.state == Recording::State::Recording)
+            && r.start <= t && t < r.end)
+            return true;
+    }
+    return false;
+}
+
+void TvController::playFile(const QString &path)
+{
+    if (!m_player)
+        return;
+    stop();
+    m_currentKey.clear();
+    emit currentChannelChanged();
+    m_playingFile = path;
+    emit playingFileChanged();
+    m_player->load(QUrl::fromLocalFile(path).toString());
+    setMessage({});
+}
+
+void TvController::watchStream(Stream *stream)
+{
+    if (stream == m_stream)
+        return;
+    if (m_stream)
+        m_stream->disconnect(this);
+    m_stream = stream;
+    m_lastBytes = 0;
+    if (!stream)
+        return;
+    connect(stream, &Stream::stateChanged, this, [this](Stream::State) { emit statsChanged(); });
+    connect(stream, &Stream::errorOccurred, this, [this](const Error &e) {
         // A refused retune leaves the old channel playing.
-        if (m_stream->state() == Stream::State::Playing)
+        if (m_stream->state() == Stream::State::Playing && m_lease && m_lease->isReady())
             setMessage(e.message);
     });
-    connect(m_stream, &Stream::signalStatusChanged, this, [this](const SignalStatus &s) {
+    connect(stream, &Stream::signalStatusChanged, this, [this](const SignalStatus &s) {
         const bool wasLocked = m_signal && m_signal->lock;
         m_signal = s;
         emit statsChanged();
@@ -567,20 +669,10 @@ void TvController::play(int channelIndex)
         else if (!wasLocked)
             setMessage(tr("Tuning…"));
     });
-    connect(m_stream, &Stream::aliveChanged, this, [this](bool alive) {
+    connect(stream, &Stream::aliveChanged, this, [this](bool alive) {
         if (!alive && m_stream->state() == Stream::State::Playing)
             setMessage(tr("No data from the server"));
     });
-    if (!previous) {
-        m_stream->open(tune);
-        return;
-    }
-    QPointer<Stream> next = m_stream;
-    auto openNext = [next, tune] {
-        if (next && next->state() == Stream::State::Idle)
-            next->open(tune);
-    };
-    connect(previous, &QObject::destroyed, m_stream, openNext);
 }
 
 void TvController::startEpgCollection(const TuneRequest &tune)
@@ -590,12 +682,12 @@ void TvController::startEpgCollection(const TuneRequest &tune)
     m_learnedPmtPid.reset();
     m_pidPackets.clear();
     m_pidTimer.invalidate();
-    if (m_stream)
-        m_stream->buffer()->resetStatistics();
+    if (m_lease)
+        m_lease->buffer()->resetStatistics();
     m_learnedSid.reset();
     m_learnedStream.reset();
-    if (m_stream)
-        m_stream->buffer()->takeTapped(); // the old transponder's
+    if (m_lease)
+        m_lease->buffer()->takeTapped(); // the old transponder's
 
     si::Decoder::Callbacks cb;
     cb.eit = [this](const si::Eit &eit) { m_epg->add(eit); };
@@ -636,9 +728,9 @@ void TvController::startEpgCollection(const TuneRequest &tune)
 
 void TvController::drainEpg()
 {
-    if (!m_stream || !m_epgDecoder)
+    if (!m_lease || !m_epgDecoder)
         return;
-    const QByteArray data = m_stream->buffer()->takeTapped();
+    const QByteArray data = m_lease->buffer()->takeTapped();
     if (!data.isEmpty())
         m_epgDecoder->feed(data);
 }
@@ -818,7 +910,7 @@ QVariantMap TvController::streamInfo()
     info[u"resyncs"_s] = double(st.rtp.resyncs);
     info[u"dropped"_s] = double(st.bytesDropped);
     info[u"receiveBuffer"_s] = st.receiveBufferSize;
-    info[u"transportErrors"_s] = double(m_stream->buffer()->transportErrors());
+    info[u"transportErrors"_s] = double((m_lease ? m_lease->buffer()->transportErrors() : 0));
     info[u"bitrate"_s] = m_bitrate;
     if (m_player)
         info[u"video"_s] = m_player->videoInfo();
@@ -849,7 +941,7 @@ QVariantMap TvController::streamInfo()
     if (!m_pidTimer.isValid())
         m_pidTimer.start();
     QVariantList pids;
-    for (const TsPidStatistics &p : m_stream->buffer()->pidStatistics()) {
+    for (const TsPidStatistics &p : m_lease ? m_lease->buffer()->pidStatistics() : QList<TsPidStatistics>{}) {
         const quint64 before = m_pidPackets.value(p.pid, p.packets);
         m_pidPackets.insert(p.pid, p.packets);
         const double kbps = seconds > 0 ? double(p.packets - before) * 188 * 8 / 1000 / seconds : 0;
@@ -882,11 +974,11 @@ QVariantList TvController::searchGuide(const QString &text) const
 void TvController::loadIntoPlayer()
 {
     m_pendingLoad = false;
-    if (!m_player || !m_stream)
+    if (!m_player || !m_lease)
         return;
     // mpv does not follow a PID change inside one stream, so it starts over.
-    m_stream->buffer()->clear();
-    m_player->load(MpvSource::add(m_stream->bufferHandle()));
+    m_lease->buffer()->clear();
+    m_player->load(MpvSource::add(m_lease->bufferHandle()));
 }
 
 void TvController::zap(int delta)
@@ -916,23 +1008,10 @@ void TvController::playPrevious()
 
 void TvController::dropStream()
 {
-    if (!m_stream)
-        return;
-    Stream *old = m_stream;
-    m_stream = nullptr;
-    m_lastBytes = 0;
-    old->disconnect(this);
-    if (old->state() == Stream::State::Idle || old->state() == Stream::State::Failed) {
-        old->deleteLater();
-        return;
-    }
-    // Let the TEARDOWN go out without blocking the GUI.
-    connect(old, &Stream::stateChanged, old, [old](Stream::State s) {
-        if (s == Stream::State::Idle || s == Stream::State::Failed)
-            old->deleteLater();
-    });
-    QTimer::singleShot(3000, old, &QObject::deleteLater);
-    old->close();
+    watchStream(nullptr);
+    if (m_lease)
+        m_broker->release(m_lease);
+    m_lease.clear();
 }
 
 void TvController::stop()

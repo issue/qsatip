@@ -194,6 +194,7 @@ Pane {
                         required property var modelData
                         readonly property real startX: Math.max(grid.xOf(modelData.startMs), grid.nameWidth)
                         readonly property real endX: grid.xOf(modelData.endMs)
+                        readonly property bool planned: { Tv.recorder.recordings; return onScreen && Tv.isPlanned(row.channelIndex, modelData.startMs) }
                         readonly property bool onScreen: endX > list.contentX + grid.nameWidth && startX < list.contentX + list.width
                         x: startX
                         y: 2
@@ -214,7 +215,8 @@ Pane {
                             visible: width > 12
                             Label {
                                 width: parent.width
-                                text: cell.modelData.title
+                                text: (cell.planned ? "<font color=\"#e04040\">●</font> " : "") + cell.modelData.title
+                                textFormat: Text.StyledText
                                 elide: Text.ElideRight
                                 font.pixelSize: 12
                                 font.bold: cell.modelData.running
@@ -320,6 +322,15 @@ Pane {
                         text: qsTr("Watch")
                         highlighted: true
                         onClicked: { Tv.play(grid.selected.channelIndex); grid.close() }
+                    }
+                    Button {
+                        readonly property bool planned: {
+                            Tv.recorder.recordings
+                            return grid.selected !== null && Tv.isPlanned(grid.selected.channelIndex, grid.selected.startMs)
+                        }
+                        text: planned ? qsTr("Planned") : qsTr("Record")
+                        enabled: grid.selected !== null && !planned
+                        onClicked: Tv.recordEvent(grid.selected.channelIndex, grid.selected)
                     }
                     ToolButton { text: "✕"; onClicked: grid.selected = null }
                 }

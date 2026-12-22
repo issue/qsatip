@@ -6,8 +6,10 @@
 #include "epgstore.h"
 #include "epgupdater.h"
 #include "logos.h"
+#include "recorder.h"
 #include "scancontroller.h"
 #include "servermodel.h"
+#include "streambroker.h"
 
 #include <satip/discovery.h>
 #include <satip/stream.h>
@@ -28,6 +30,12 @@ class TvController : public QObject
     QML_NAMED_ELEMENT(Tv)
     QML_SINGLETON
     Q_PROPERTY(ServerModel *servers READ servers CONSTANT)
+    Q_PROPERTY(StreamBroker *broker READ broker CONSTANT)
+    Q_PROPERTY(Recorder *recorder READ recorder CONSTANT)
+    // Whether the channel that plays is being recorded.
+    Q_PROPERTY(bool recordingCurrent READ recordingCurrent NOTIFY recordingCurrentChanged)
+    // A recording plays instead of live TV.
+    Q_PROPERTY(QString playingFile READ playingFile NOTIFY playingFileChanged)
     Q_PROPERTY(ChannelModel *channels READ channels CONSTANT)
     Q_PROPERTY(ScanController *scan READ scan CONSTANT)
     Q_PROPERTY(EpgUpdater *guideUpdate READ guideUpdate CONSTANT)
@@ -67,6 +75,16 @@ public:
     explicit TvController(QObject *parent = nullptr);
     ~TvController() override;
 
+    StreamBroker *broker() const { return m_broker; }
+    Recorder *recorder() const { return m_recorder; }
+    bool recordingCurrent() const { return !m_currentKey.isEmpty() && m_recorder->isRecording(m_currentKey); }
+    QString playingFile() const { return m_playingFile; }
+    // Starts recording the channel that plays until its programme ends, or stops it.
+    Q_INVOKABLE void toggleRecording();
+    // Plans a recording of a guide event (a map from guideEvents()).
+    Q_INVOKABLE bool recordEvent(int channelIndex, const QVariantMap &event);
+    Q_INVOKABLE bool isPlanned(int channelIndex, double startMs) const;
+    Q_INVOKABLE void playFile(const QString &path);
     ServerModel *servers() const { return m_servers; }
     ChannelModel *channels() const { return m_channels; }
     ScanController *scan() const { return m_scan; }
@@ -140,6 +158,10 @@ public:
     Q_INVOKABLE void stop();
 
 signals:
+    // Live TV could not get a tuner; holders are what uses the server's tuners.
+    void tunerConflict(const QStringList &holders);
+    void recordingCurrentChanged();
+    void playingFileChanged();
     void playerChanged();
     void currentServerChanged();
     void currentChannelChanged();
@@ -163,6 +185,7 @@ private:
     void updateNowNext();
     QVariantMap eventMap(const EpgEvent &e) const;
     void dropStream();
+    void watchStream(satip::Stream *stream);
     void loadIntoPlayer();
     void setMessage(const QString &message);
     void updateStats();
@@ -193,7 +216,11 @@ private:
     std::optional<QPair<quint16, quint16>> m_learnedStream; // onid, tsid
     QNetworkAccessManager *m_nam;
     QPointer<MpvItem> m_player;
-    QPointer<satip::Stream> m_stream;
+    StreamBroker *m_broker;
+    QPointer<StreamLease> m_lease; // live TV
+    QPointer<satip::Stream> m_stream; // the session of m_lease
+    Recorder *m_recorder;
+    QString m_playingFile;
     int m_currentServer = -1;
     QString m_serverUuid;
     QString m_currentKey;

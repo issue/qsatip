@@ -3,6 +3,7 @@ import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import QSatip
 
 Dialog {
@@ -45,6 +46,7 @@ Dialog {
         TabButton { text: qsTr("Playback") }
         TabButton { text: qsTr("Servers") }
         TabButton { text: qsTr("Antenna") }
+        TabButton { text: qsTr("Recording") }
         TabButton { text: qsTr("Logos") }
         TabButton { text: qsTr("Logging") }
     }
@@ -204,6 +206,42 @@ Dialog {
                     enabled: !Tv.scan.updatingTables
                     onClicked: Tv.scan.updateTables()
                 }
+            }
+            Item { Layout.fillHeight: true }
+        }
+
+        // Recording.
+        ColumnLayout {
+            spacing: 10
+            Section { text: qsTr("Folder") }
+            RowLayout {
+                TextField {
+                    id: folderField
+                    text: Tv.recorder.folder
+                    selectByMouse: true
+                    Layout.fillWidth: true
+                    onEditingFinished: Tv.recorder.folder = text
+                }
+                Button { text: qsTr("Choose…"); onClicked: folderDialog.open() }
+            }
+            FolderDialog {
+                id: folderDialog
+                currentFolder: "file://" + Tv.recorder.folder
+                onAccepted: Tv.recorder.folder = decodeURIComponent(selectedFolder.toString().replace(/^file:\/\//, ""))
+            }
+            Section { text: qsTr("Extra time") }
+            GridLayout {
+                columns: 3
+                Label { text: qsTr("Start earlier by") }
+                SpinBox { from: 0; to: 60; value: Tv.recorder.padBefore; onValueModified: Tv.recorder.padBefore = value }
+                Label { text: qsTr("min") }
+                Label { text: qsTr("End later by") }
+                SpinBox { from: 0; to: 120; value: Tv.recorder.padAfter; onValueModified: Tv.recorder.padAfter = value }
+                Label { text: qsTr("min") }
+            }
+            Note {
+                text: qsTr("Programmes rarely run exactly on time. A recording keeps every stream of the channel, "
+                           + "with the programme details in a .json file next to it. Recordings only run while the app is open.")
             }
             Item { Layout.fillHeight: true }
         }

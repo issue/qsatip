@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QSatip
+
+// Running, planned and finished recordings.
+Dialog {
+    id: dialog
+    modal: true
+    anchors.centerIn: parent
+    width: Math.min(640, parent.width - 40)
+    height: Math.min(520, parent.height - 40)
+    standardButtons: Dialog.Close
+    title: qsTr("Recordings")
+
+    property var editing: null
+
+    function sizeText(bytes) {
+        if (bytes >= 1e9) return qsTr("%1 GB").arg((bytes / 1e9).toFixed(1))
+        return qsTr("%1 MB").arg(Math.round(bytes / 1e6))
+    }
+    function timeText(r) {
+        const s = new Date(r.startMs), e = new Date(r.endMs)
+        return s.toLocaleDateString(Qt.locale(), Locale.ShortFormat) + " "
+               + s.toLocaleTimeString(Qt.locale(), Locale.ShortFormat) + "–" + e.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+    }
+    function stateText(r) {
+        switch (r.state) {
+        case "recording": return r.waiting ? qsTr("Waiting for a tuner") : qsTr("Recording, %1").arg(sizeText(r.bytes))
+        case "scheduled": return qsTr("Planned")
+        case "done": return sizeText(r.bytes) + (r.error ? "  ·  " + r.error : "")
+        case "missed": return qsTr("Missed") + (r.error ? ": " + r.error : "")
+        default: return qsTr("Failed") + (r.error ? ": " + r.error : "")
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 8
+
+        Label {
+            text: qsTr("Recordings only run while the app is open.")
+            font.pixelSize: 12
+            opacity: 0.7
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+        }
+
+        ListView {
+            id: list
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            model: Tv.recorder.recordings
+            ScrollBar.vertical: ScrollBar {}
+
+            delegate: ItemDelegate {
+                id: item
+                required property var modelData
+                width: ListView.view.width
+                onDoubleClicked: if (modelData.state === "done") { Tv.playFile(modelData.file); dialog.close() }
+
+                contentItem: RowLayout {
+                    spacing: 10
+                    Label {
+                        text: "●"
+                        color: item.modelData.state === "recording" && !item.modelData.waiting ? "#e04040" : "transparent"
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Label {
+                            text: item.modelData.title
+                            font.bold: true
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                        Label {
+                            text: item.modelData.channel + "  ·  " + dialog.timeText(item.modelData)
+                            font.pixelSize: 11
+                            opacity: 0.7
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                        Label {
+                            text: dialog.stateText(item.modelData)
+                            font.pixelSize: 11
+                            opacity: 0.7
+                            color: item.modelData.state === "failed" || item.modelData.waiting ? "#e06060" : palette.text
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Button {
+                        visible: item.modelData.state === "done"
+                        text: qsTr("Play")
+                        onClicked: { Tv.playFile(item.modelData.file); dialog.close() }
+                    }
+                    Button {
+                        visible: item.modelData.state === "recording" && item.modelData.waiting
+                        text: qsTr("Retry")
+                        onClicked: Tv.recorder.retry(item.modelData.id)
+                    }
+                    Button {
+                        visible: item.modelData.state === "recording"
+                        text: qsTr("Stop")
+                        onClicked: Tv.recorder.stop(item.modelData.id)
+                    }
+                    ToolButton {
+                        visible: item.modelData.state !== "recording"
+                        text: "⋯"
+                        onClicked: menu.popup()
+                        Menu {
+                            id: menu
+                            MenuItem {
+                                text: qsTr("Rename…")
+                                enabled: item.modelData.state !== "scheduled"
+                                onTriggered: { dialog.editing = item.modelData; nameField.text = item.modelData.title; renameDialog.open() }
+                            }
+                            MenuItem {
+                                text: item.modelData.state === "scheduled" ? qsTr("Cancel") : qsTr("Remove from list")
+                                onTriggered: Tv.recorder.remove(item.modelData.id, false)
+                            }
+                            MenuItem {
+                                visible: item.modelData.file !== ""
+                                height: visible ? implicitHeight : 0
+                                text: qsTr("Delete the file")
+                                onTriggered: { dialog.editing = item.modelData; deleteDialog.open() }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Label {
+                anchors.centerIn: parent
+                visible: list.count === 0
+                text: qsTr("No recordings yet. Press R while watching, or plan one from the guide.")
+                opacity: 0.6
+                wrapMode: Text.Wrap
+                width: parent.width - 40
+                horizontalAlignment: Text.AlignHCenter
+            }
+        }
+    }
+
+    Dialog {
+        id: renameDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(420, dialog.width - 40)
+        title: qsTr("Rename recording")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: if (!Tv.recorder.rename(dialog.editing.id, nameField.text)) renameFailed.open()
+        TextField {
+            id: nameField
+            width: parent.width
+            selectByMouse: true
+            onAccepted: renameDialog.accept()
+        }
+    }
+    Dialog {
+        id: renameFailed
+        modal: true
+        anchors.centerIn: parent
+        title: qsTr("Could not rename the file")
+        standardButtons: Dialog.Ok
+        Label { text: qsTr("A file with that name may exist already.") }
+    }
+    Dialog {
+        id: deleteDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(420, dialog.width - 40)
+        title: qsTr("Delete recording")
+        standardButtons: Dialog.Yes | Dialog.No
+        onAccepted: Tv.recorder.remove(dialog.editing.id, true)
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: dialog.editing ? qsTr("Delete “%1” from the disk?").arg(dialog.editing.title) : ""
+        }
+    }
+}

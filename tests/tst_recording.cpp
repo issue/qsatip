@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "fakeserver.h"
+#include "recorder.h"
+#include "streambroker.h"
+
+#include <QFile>
+#include <QSet>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QUrlQuery>
+
+using namespace satip;
+
+namespace {
+
+TuneRequest tune(double freq, QList<quint16> pids)
+{
+    TuneRequest r;
+    r.freq = freq;
+    r.msys = DeliverySystem::DvbC;
+    r.mtype = Modulation::Qam256;
+    r.sr = 6900;
+    r.pids = PidList::of(std::move(pids));
+    return r;
+}
+
+// Packets of PIDs 0, 100, 200 and 300 in turn.
+QByteArray packets(int count)
+{
+    static int n = 0;
+    static const quint16 pids[] = {0, 100, 200, 300};
+    QByteArray out;
+    for (int i = 0; i < count; ++i) {
+        QByteArray p(188, char(0xff));
+        const quint16 pid = pids[n++ % 4];
+        p[0] = 0x47;
+        p[1] = char(pid >> 8);
+        p[2] = char(pid & 0xff);
+        p[3] = 0x10;
+        out += p;
+    }
+    return out;
+}
+
+QSet<quint16> pidsIn(const QByteArray &ts)
+{
+    QSet<quint16> set;
+    for (qsizetype i = 0; i + 188 <= ts.size(); i += 188)
+        set << quint16((uchar(ts[i + 1]) & 0x1f) << 8 | uchar(ts[i + 2]));
+    return set;
+}
+
+QList<quint16> queryPids(const QByteArray &uri)
+{
+    const QUrlQuery q(QString::fromLatin1(uri.mid(uri.indexOf('?') + 1)));
+    QList<quint16> list;
+    for (const QString &p : q.queryItemValue(QStringLiteral("pids")).split(u',', Qt::SkipEmptyParts))
+        list << p.toUShort();
+    return list;
+}
+
+bool waitFor(const std::function<bool()> &condition, int timeoutMs = 3000)
+{
+    QDeadlineTimer deadline(timeoutMs);
+    while (!condition() && !deadline.hasExpired())
+        QTest::qWait(10);
+    return condition();
+}
+
+}
+
+class TestRecording : public QObject
+{
+    Q_OBJECT
+
+    Stream::Options options(const FakeRtspServer &server)
+    {
+        Stream::Options o;
+        o.host = QStringLiteral("127.0.0.1");
+        o.rtspPort = server.port();
+        o.requestTimeoutMs = 1000;
+        o.deadAfterMs = 500;
+        o.busyRetries = 2;
+        o.busyRetryDelayMs = 50;
+        return o;
+    }
+
+private slots:
+    void initTestCase()
+    {
+        qRegisterMetaType<satip::Error>();
+        qRegisterMetaType<satip::SignalStatus>();
+        qRegisterMetaType<satip::Stream::State>();
+    }
+
+    // Two users of one transponder share a session and get only their PIDs.
+    void sharedSession()
+    {
+        FakeRtspServer server;
+        server.tsSource = [](const QByteArray &, int count) { return packets(count); };
+        StreamBroker broker;
+        StreamLease *a = broker.acquire(options(server), tune(610, {0, 100}), QStringLiteral("A"));
+        QVERIFY(waitFor([a] { return a->isReady(); }));
+        StreamLease *b = broker.acquire(options(server), tune(610, {0, 200}), QStringLiteral("B"));
+        QVERIFY(waitFor([b] { return b->isReady(); }));
+        QCOMPARE(broker.sessionCount(), 1);
+        QCOMPARE(server.count("SETUP"), 1);
+        QCOMPARE(queryPids(server.requests.last().uri), (QList<quint16>{0, 100, 200}));
+
+        a->buffer()->clear();
+        b->buffer()->clear();
+        QTest::qWait(200);
+        QCOMPARE(pidsIn(a->buffer()->readAll()), (QSet<quint16>{0, 100}));
+        QCOMPARE(pidsIn(b->buffer()->readAll()), (QSet<quint16>{0, 200}));
+        QCOMPARE(broker.holders(QStringLiteral("127.0.0.1")), (QStringList{QStringLiteral("A"), QStringLiteral("B")}));
+
+        // One leaves: its PIDs go, the session stays.
+        broker.release(a);
+        QVERIFY(waitFor([&server] { return queryPids(server.requests.last().uri) == QList<quint16>{0, 200}; }));
+        QCOMPARE(server.count("TEARDOWN"), 0);
+        broker.release(b);
+        QVERIFY(waitFor([&server] { return server.count("TEARDOWN") == 1; }));
+        QCOMPARE(broker.sessionCount(), 0);
+    }
+
+    // Live TV alone in its session retunes it instead of setting up again.
+    void replaceRetunes()
+    {
+        FakeRtspServer server;
+        server.tsSource = [](const QByteArray &, int count) { return packets(count); };
+        StreamBroker broker;
+        StreamLease *live = broker.acquire(options(server), tune(610, {0, 100}), QStringLiteral("Live TV"));
+        QVERIFY(waitFor([live] { return live->isReady(); }));
+        StreamLease *next = broker.acquire(options(server), tune(618, {0, 300}), QStringLiteral("Live TV"), live);
+        QVERIFY(waitFor([next] { return next->isReady(); }));
+        QCOMPARE(server.count("SETUP"), 1);
+        QVERIFY(server.requests.last().uri.contains("freq=618"));
+        QCOMPARE(broker.sessionCount(), 1);
+    }
+
+    void recordAndStop()
+    {
+        FakeRtspServer server;
+        server.tsSource = [](const QByteArray &, int count) { return packets(count); };
+        StreamBroker broker;
+        QTemporaryDir dir;
+        const Stream::Options o = options(server);
+        Recorder recorder(&broker, [o](const QString &) {
+            return std::optional<RecordingSource>(RecordingSource{o, tune(610, {100}), QStringLiteral("Das Erste")});
+        }, QString());
+        recorder.setFolder(dir.path());
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        QVERIFY(recorder.schedule(QStringLiteral("dvb:1"), QStringLiteral("Das Erste"), QStringLiteral("Tagesschau"),
+                                  QString(), now.addSecs(3600), now.addSecs(4000)).size() > 0);
+        // Another one on the same channel at the same time is refused.
+        QVERIFY(recorder.schedule(QStringLiteral("dvb:1"), QStringLiteral("Das Erste"), QStringLiteral("x"),
+                                  QString(), now.addSecs(3700), now.addSecs(3800)).isEmpty());
+        const QString id = recorder.schedule(QStringLiteral("dvb:1"), QStringLiteral("Das Erste"),
+                                             QStringLiteral("Wetter"), QString(), now, now.addSecs(600));
+        QVERIFY(!id.isEmpty());
+        recorder.check();
+        QCOMPARE(recorder.activeCount(), 1);
+        QVERIFY(waitFor([&recorder] { return recorder.list().last().bytes > 188 * 50; }));
+        // The recording asks for PAT and SDT besides the service.
+        const auto setup = std::find_if(server.requests.cbegin(), server.requests.cend(),
+                                        [](const FakeRtspServer::Request &r) { return r.method == "SETUP"; });
+        QVERIFY(setup != server.requests.cend());
+        QCOMPARE(queryPids(setup->uri), (QList<quint16>{0, 17, 100}));
+        recorder.stop(id);
+        QCOMPARE(recorder.activeCount(), 0);
+        const Recording &r = recorder.list().last();
+        QCOMPARE(r.state, Recording::State::Done);
+        QVERIFY(r.file.endsWith(QStringLiteral("Das Erste - Wetter - ") + now.toLocalTime().toString(u"yyyy-MM-dd HHmm") + u".ts"));
+        QFile f(r.file);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(pidsIn(f.readAll()), (QSet<quint16>{0, 100}));
+        QVERIFY(QFile::exists(r.file + QStringLiteral(".json")));
+        QVERIFY(waitFor([&server] { return server.count("TEARDOWN") == 1; }));
+
+        // The planned one in an hour: still planned; then it ends without the app.
+        recorder.check(now.addSecs(5000));
+        QCOMPARE(recorder.list().first().state, Recording::State::Missed);
+
+        QVERIFY(recorder.rename(id, QStringLiteral("Weather")));
+        QVERIFY(recorder.list().last().file.endsWith(QStringLiteral("/Weather.ts")));
+        QVERIFY(QFile::exists(recorder.list().last().file));
+        recorder.remove(id, true);
+        QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("Weather.ts"))));
+        QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("Weather.ts.json"))));
+    }
+
+    // With the only tuner on another transponder, the recording reports who holds it.
+    void tunerConflict()
+    {
+        FakeRtspServer server;
+        server.tsSource = [](const QByteArray &, int count) { return packets(count); };
+        StreamBroker broker;
+        StreamLease *live = broker.acquire(options(server), tune(610, {0, 100}), QStringLiteral("Live TV"));
+        QVERIFY(waitFor([live] { return live->isReady(); }));
+
+        server.busySetups = 100;
+        QTemporaryDir dir;
+        const Stream::Options o = options(server);
+        Recorder recorder(&broker, [o](const QString &) {
+            return std::optional<RecordingSource>(RecordingSource{o, tune(626, {300}), QStringLiteral("arte")});
+        }, QString());
+        recorder.setFolder(dir.path());
+        QSignalSpy conflict(&recorder, &Recorder::conflict);
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const QString id = recorder.schedule(QStringLiteral("dvb:2"), QStringLiteral("arte"), QStringLiteral("Doku"),
+                                             QString(), now, now.addSecs(600));
+        recorder.check();
+        QVERIFY(conflict.wait(3000));
+        QCOMPARE(conflict.first().at(0).toString(), id);
+        QCOMPARE(conflict.first().at(2).toStringList(), QStringList{QStringLiteral("Live TV")});
+        QCOMPARE(recorder.list().last().state, Recording::State::Recording);
+        QVERIFY(recorder.recordings().first().toMap().value(QStringLiteral("waiting")).toBool());
+
+        // Live TV stops; the retry gets the tuner.
+        broker.release(live);
+        server.busySetups = 0;
+        QVERIFY(waitFor([&server] { return server.count("TEARDOWN") == 1; }));
+        recorder.retry(id);
+        QVERIFY(waitFor([&recorder] { return recorder.list().last().bytes > 0; }));
+        QCOMPARE(conflict.size(), 1);
+        recorder.stop(id);
+        QCOMPARE(recorder.list().last().state, Recording::State::Done);
+    }
+};
+
+QTEST_GUILESS_MAIN(TestRecording)
+#include "tst_recording.moc"

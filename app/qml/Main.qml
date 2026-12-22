@@ -87,6 +87,8 @@ ApplicationWindow {
     Shortcut { sequence: "T"; enabled: !window.typing; onActivated: window.stayOnTop = !window.stayOnTop }
     Shortcut { sequence: "P"; enabled: !window.typing; onActivated: window.mini = !window.mini }
     Shortcut { sequence: "D"; enabled: !window.typing; onActivated: streamInfo.toggle() }
+    Shortcut { sequence: "R"; enabled: !window.typing; onActivated: Tv.toggleRecording() }
+    Shortcut { sequence: "Ctrl+R"; onActivated: recordingsDialog.open() }
     Shortcut { sequence: "A"; enabled: !window.typing; onActivated: { player.cycleAudio(); controls.show() } }
     Shortcut { sequence: "S"; enabled: !window.typing; onActivated: { player.cycleSubtitle(); controls.show() } }
     Shortcut { sequence: "M"; enabled: !window.typing; onActivated: player.muted = !player.muted }
@@ -111,6 +113,7 @@ ApplicationWindow {
             onScanRequested: scanDialog.open()
             onSettingsRequested: settingsDialog.open()
             onServerDetailsRequested: serverDialog.openFor(Tv.currentServer)
+            onRecordingsRequested: recordingsDialog.open()
         }
 
         Rectangle {
@@ -145,6 +148,19 @@ ApplicationWindow {
                 // The small window has no title bar: drag it by the picture.
                 onPressed: if (window.mini) window.startSystemMove()
                 onPositionChanged: { osd.show(); if (!window.mini) controls.show() }
+            }
+
+            // The channel that plays is being recorded.
+            Label {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.margins: 16
+                visible: Tv.recordingCurrent
+                text: "● REC"
+                color: "#ff4040"
+                font.bold: true
+                style: Text.Outline
+                styleColor: "black"
             }
 
             // Channel number being typed.
@@ -276,6 +292,68 @@ ApplicationWindow {
 
     ServerDialog {
         id: serverDialog
+    }
+
+    RecordingsDialog {
+        id: recordingsDialog
+    }
+
+    // A recording or live TV found no free tuner.
+    Dialog {
+        id: conflictDialog
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(460, parent.width - 40)
+        title: qsTr("No free tuner")
+        property string recordingId: ""
+        property string text: ""
+        property bool liveBlocked: false
+        footer: DialogButtonBox {
+            Button {
+                text: conflictDialog.liveBlocked ? qsTr("Stop the recordings") : qsTr("Stop watching and record")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+            Button {
+                text: conflictDialog.liveBlocked ? qsTr("Keep recording") : qsTr("Keep watching")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+        }
+        onAccepted: {
+            if (liveBlocked) {
+                for (const r of Tv.recorder.recordings)
+                    if (r.state === "recording") Tv.recorder.stop(r.id)
+                Tv.playPrevious()
+            } else {
+                Tv.stop()
+                Tv.recorder.retry(recordingId)
+            }
+        }
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: conflictDialog.text
+        }
+    }
+    Connections {
+        target: Tv.recorder
+        function onConflict(id, title, holders) {
+            conflictDialog.recordingId = id
+            conflictDialog.liveBlocked = false
+            conflictDialog.text = holders.length > 0
+                ? qsTr("“%1” cannot start: the server's tuner is in use by %2. The recording tries again every 30 seconds.").arg(title).arg(holders.join(", "))
+                : qsTr("“%1” cannot start: the server has no free tuner. The recording tries again every 30 seconds.").arg(title)
+            conflictDialog.open()
+        }
+    }
+    Connections {
+        target: Tv
+        function onTunerConflict(holders) {
+            if (holders.length === 0 || Tv.recorder.activeCount === 0)
+                return
+            conflictDialog.liveBlocked = true
+            conflictDialog.text = qsTr("This channel needs another tuner, but the server's tuner is in use by %1.").arg(holders.join(", "))
+            conflictDialog.open()
+        }
     }
 
     WelcomeDialog {

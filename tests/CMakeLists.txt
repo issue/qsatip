@@ -47,4 +47,12 @@ if(TARGET qsatip)
     target_link_libraries(tst_channelstore PRIVATE satip_testsupport Qt6::Qml Qt6::Sql)
     set_target_properties(tst_channelstore PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
     add_test(NAME tst_channelstore COMMAND tst_channelstore)
+
+    qt_add_executable(tst_recording tst_recording.cpp
+        ${PROJECT_SOURCE_DIR}/app/src/streambroker.cpp ${PROJECT_SOURCE_DIR}/app/src/streambroker.h
+        ${PROJECT_SOURCE_DIR}/app/src/recorder.cpp ${PROJECT_SOURCE_DIR}/app/src/recorder.h)
+    target_include_directories(tst_recording PRIVATE ${PROJECT_SOURCE_DIR}/app/src)
+    target_link_libraries(tst_recording PRIVATE satip_testsupport)
+    set_target_properties(tst_recording PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
+    add_test(NAME tst_recording COMMAND tst_recording)
 endif()

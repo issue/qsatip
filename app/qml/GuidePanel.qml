@@ -105,6 +105,8 @@ Pane {
                     expanded: panel.expanded === index
                     onToggleRequested: panel.expanded = panel.expanded === index ? -1 : index
                     onWatch: Tv.play(panel.channelIndex)
+                    planned: { Tv.recorder.recordings; return Tv.isPlanned(panel.channelIndex, modelData.startMs) }
+                    onRecord: Tv.recordEvent(panel.channelIndex, modelData)
                 }
 
                 Label {
@@ -156,6 +158,8 @@ Pane {
                     expanded: panel.expanded === index
                     onToggleRequested: panel.expanded = panel.expanded === index ? -1 : index
                     onWatch: Tv.play(modelData.channelIndex)
+                    planned: { Tv.recorder.recordings; return Tv.isPlanned(modelData.channelIndex, modelData.startMs) }
+                    onRecord: Tv.recordEvent(modelData.channelIndex, modelData)
                 }
                 Label {
                     anchors.centerIn: parent
@@ -174,8 +178,10 @@ Pane {
         property bool showDay: false
         property bool expanded: false
         property string channelName: ""
+        property bool planned: false
         signal toggleRequested()
         signal watch()
+        signal record()
 
         onClicked: toggleRequested()
         padding: 6
@@ -208,7 +214,8 @@ Pane {
                         opacity: 0.6
                     }
                     Label {
-                        text: eventRow.modelData.title
+                        text: (eventRow.planned ? "<font color=\"#e04040\">●</font> " : "") + eventRow.modelData.title
+                        textFormat: Text.StyledText
                         font.bold: eventRow.modelData.running
                         wrapMode: eventRow.expanded ? Text.Wrap : Text.NoWrap
                         elide: Text.ElideRight
@@ -262,10 +269,17 @@ Pane {
                             wrapMode: Text.Wrap
                             Layout.fillWidth: true
                         }
-                        Button {
-                            visible: eventRow.modelData.running
-                            text: qsTr("Watch")
-                            onClicked: eventRow.watch()
+                        RowLayout {
+                            Button {
+                                visible: eventRow.modelData.running
+                                text: qsTr("Watch")
+                                onClicked: eventRow.watch()
+                            }
+                            Button {
+                                text: eventRow.planned ? qsTr("Planned") : qsTr("Record")
+                                enabled: !eventRow.planned
+                                onClicked: eventRow.record()
+                            }
                         }
                     }
                 }

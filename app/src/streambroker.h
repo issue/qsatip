@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <satip/stream.h>
+
+#include <QList>
+#include <QObject>
+#include <QPointer>
+
+#include <memory>
+
+class StreamBroker;
+
+// One user of a session: live TV, a recording. Gets the packets of its PIDs
+// into a buffer of its own.
+class StreamLease : public QObject
+{
+    Q_OBJECT
+public:
+    ~StreamLease() override;
+
+    QString label() const { return m_label; }
+    satip::Stream *stream() const { return m_stream; }
+    satip::TsBuffer *buffer() const { return m_buffer.get(); }
+    std::shared_ptr<satip::TsBuffer> bufferHandle() const { return m_buffer; }
+    const satip::TuneRequest &tune() const { return m_tune; }
+    // Ready: the session plays with this lease's PIDs.
+    bool isReady() const { return m_ready; }
+
+signals:
+    void ready();
+    void failed(const satip::Error &error);
+
+private:
+    friend class StreamBroker;
+    StreamLease(StreamBroker *broker, const QString &label, const satip::TuneRequest &tune);
+
+    QPointer<StreamBroker> m_broker;
+    QString m_label;
+    satip::TuneRequest m_tune; // with this lease's PIDs
+    QPointer<satip::Stream> m_stream;
+    std::shared_ptr<satip::TsBuffer> m_buffer;
+    bool m_ready = false;
+};
+
+// Owns the sessions. Leases on the same transponder of the same server share
+// one session, which asks for all their PIDs: with one tuner, live TV and a
+// recording of the same multiplex can run together.
+class StreamBroker : public QObject
+{
+    Q_OBJECT
+public:
+    explicit StreamBroker(QObject *parent = nullptr);
+    ~StreamBroker() override;
+
+    // A new lease. With replace, that lease is given up: when it was alone in
+    // its session, the session is retuned instead of set up again.
+    StreamLease *acquire(const satip::Stream::Options &options, const satip::TuneRequest &tune, const QString &label,
+                         StreamLease *replace = nullptr);
+    void release(StreamLease *lease);
+
+    // Labels of the leases holding sessions on a host, for conflict messages.
+    QStringList holders(const QString &host, const StreamLease *except = nullptr) const;
+    Q_INVOKABLE int sessionCount() const { return int(m_sessions.size()); }
+
+    static QString transponderKey(const satip::Stream::Options &options, const satip::TuneRequest &tune);
+
+private:
+    struct Session
+    {
+        QPointer<satip::Stream> stream;
+        satip::Stream::Options options;
+        satip::TuneRequest tune; // without PIDs
+        QString key;
+        QList<QPointer<StreamLease>> leases;
+        satip::TuneRequest requested; // the last query sent, with PIDs
+        bool opened = false;
+    };
+
+    Session *sessionOf(const StreamLease *lease);
+    Session *createSession(const satip::Stream::Options &options, const satip::TuneRequest &tune);
+    void attach(Session *session, StreamLease *lease);
+    void detach(Session *session, StreamLease *lease);
+    void updatePids(Session *session);
+    void dispatch(Session *session);
+    void markReady(Session *session);
+    void failAll(Session *session, const satip::Error &error);
+    void closeSession(Session *session);
+    void openPending();
+
+    QList<std::shared_ptr<Session>> m_sessions;
+    // Streams being torn down: a new session on the same host waits for them,
+    // because a server with one tuner refuses it until then.
+    QList<QPointer<satip::Stream>> m_closing;
+};
