@@ -153,6 +153,17 @@ ApplicationWindow {
                 opacity: 0.7
                 text: qsTr("Planned recordings then go on without the window. To record after logging in, start the app with --hidden.")
             }
+            Section { text: qsTr("About") }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.StyledText
+                linkColor: palette.highlight
+                text: qsTr("%1 %2 · GPL-3.0-or-later · %3")
+                    .arg(Qt.application.name).arg(Qt.application.version)
+                    .arg("<a href=\"https://github.com/issue/qsatip\">github.com/issue/qsatip</a>")
+                onLinkActivated: (link) => Qt.openUrlExternally(link)
+            }
             Item { Layout.fillHeight: true }
         }
 

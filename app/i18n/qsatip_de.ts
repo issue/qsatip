@@ -1493,6 +1493,14 @@
             <source>Close</source>
             <translation>Schließen</translation>
         </message>
+        <message>
+            <source>About</source>
+            <translation>Über</translation>
+        </message>
+        <message>
+            <source>%1 %2 · GPL-3.0-or-later · %3</source>
+            <translation>%1 %2 · GPL-3.0-or-later · %3</translation>
+        </message>
     </context>
     <context>
         <name>StreamInfo</name>
