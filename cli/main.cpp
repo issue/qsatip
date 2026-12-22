@@ -4,7 +4,27 @@
 #include <satip/version.h>
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QTextStream>
+#include <QTimer>
+
+bool waitUntil(const std::function<bool()> &done, int timeoutMs)
+{
+    QElapsedTimer elapsed;
+    elapsed.start();
+    if (done())
+        return true;
+    QEventLoop loop;
+    QTimer check;
+    QObject::connect(&check, &QTimer::timeout, &loop, [&] {
+        if (done() || (timeoutMs >= 0 && elapsed.elapsed() >= timeoutMs))
+            loop.quit();
+    });
+    check.start(50);
+    loop.exec();
+    return done();
+}
 
 namespace {
 
@@ -14,6 +34,7 @@ void usage(QTextStream &out)
            "Commands:\n"
            "  discover   Find SAT>IP servers\n"
            "  tune       Tune a server and record the stream\n"
+           "  scan       Scan a server for services\n"
            "  si         Show the PSI/SI tables of a recording\n\n"
            "Run 'satip-cli <command> --help' for the options of a command.\n";
 }
@@ -48,6 +69,8 @@ int main(int argc, char *argv[])
         return runDiscover(app, args);
     if (command == u"tune")
         return runTune(app, args);
+    if (command == u"scan")
+        return runScan(app, args);
     if (command == u"si")
         return runSi(app, args);
 

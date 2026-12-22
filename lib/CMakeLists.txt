@@ -7,6 +7,8 @@ add_library(satip
     include/satip/m3u.h
     include/satip/rtp.h
     include/satip/rtsp.h
+    include/satip/scanner.h
+    include/satip/scantables.h
     include/satip/serverdescription.h
     include/satip/si.h
     include/satip/signalstatus.h
@@ -29,6 +31,9 @@ add_library(satip
     src/rtsp.cpp
     src/rtspclient.cpp
     src/rtspclient.h
+    src/scanner.cpp
+    src/scanresult.cpp
+    src/scantables.cpp
     src/serverdescription.cpp
     src/serverregistry.cpp
     src/serverregistry.h

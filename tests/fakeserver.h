@@ -117,6 +117,10 @@ public:
     bool pickMulticastGroup = true; // false: answer 0.0.0.0/0-0, like SatPI
     int multicastTimeout = 0;     // 0 is "never" (spec 3.5.2)
     QNetworkInterface multicastInterface;
+    // Content for the current query instead of counter packets: count TS
+    // packets, and the SES1 text of the RTCP APP packets.
+    std::function<QByteArray(const QByteArray &query, int count)> tsSource;
+    std::function<QByteArray(const QByteArray &query)> rtcpText;
 
     // What happened
     struct Request

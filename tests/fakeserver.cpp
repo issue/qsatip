@@ -166,7 +166,8 @@ FakeRtspServer::FakeRtspServer(QObject *parent) : QObject(parent)
     m_rtcpTimer->setInterval(200);
     connect(m_rtcpTimer, &QTimer::timeout, this, [this] {
         // DVB-T2 format: tuner=fe,level,lock,quality,freq,bw,msys,...
-        const QByteArray text = "ver=1.1;tuner=1,200,1,15,538.00,8,dvbt2,32k,256qam,1/128,23,0,,0;pids=0,16";
+        const QByteArray text = rtcpText ? rtcpText(m_query)
+                                         : "ver=1.1;tuner=1,200,1,15,538.00,8,dvbt2,32k,256qam,1/128,23,0,,0;pids=0,16";
         sendRtcp(makeRtcpSes1(text));
     });
 }
@@ -407,7 +408,7 @@ void FakeRtspServer::tick()
         if (emptyEvery && m_rtpCount % emptyEvery == 0) {
             // no payload
         } else {
-            payload = makeTsPackets(m_tsIndex, tsPerRtp);
+            payload = tsSource ? tsSource(m_query, tsPerRtp) : makeTsPackets(m_tsIndex, tsPerRtp);
             m_tsIndex += quint32(tsPerRtp);
         }
         if (dropEvery && m_rtpCount % dropEvery == 0)

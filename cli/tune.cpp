@@ -143,10 +143,7 @@ int runTune(QCoreApplication &app, const QStringList &arguments)
     } else if (looksLikeUuid(server)) {
         Discovery discovery;
         discovery.start();
-        QElapsedTimer t;
-        t.start();
-        while (!discovery.server(server) && t.elapsed() < 4000)
-            QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 100);
+        waitUntil([&] { return discovery.server(server).has_value(); }, 4000);
         const auto info = discovery.server(server);
         if (!info) {
             err() << "Server " << server << " not found\n";
@@ -204,10 +201,7 @@ int runTune(QCoreApplication &app, const QStringList &arguments)
         });
         QObject::connect(&discovery, &Discovery::manualServerFailed, &app, [&] { done = true; });
         discovery.addManualServer(server);
-        QElapsedTimer t;
-        t.start();
-        while (!done && t.elapsed() < 5000)
-            QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 100);
+        waitUntil([&] { return done; }, 5000);
         httpPortValue = found ? quint16(found->location.port(80)) : quint16(80);
     }
     if (httpPortValue)
