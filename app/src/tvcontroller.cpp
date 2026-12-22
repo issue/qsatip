@@ -1,0 +1,365 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "tvcontroller.h"
+
+#include "mpvitem.h"
+#include "mpvsource.h"
+
+#include <QCoreApplication>
+#include <QLoggingCategory>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QSettings>
+
+using namespace satip;
+
+Q_LOGGING_CATEGORY(lcTv, "qsatip.tv", QtInfoMsg)
+
+TvController::TvController(QObject *parent)
+    : QObject(parent),
+      m_discovery(new Discovery(this)),
+      m_servers(new ServerModel(m_discovery, this)),
+      m_channels(new ChannelModel(this)),
+      m_nam(new QNetworkAccessManager(this))
+{
+    QSettings settings;
+    m_serverUuid = settings.value(QStringLiteral("last/server")).toString();
+    m_restoreChannel = settings.value(QStringLiteral("last/channel")).toString();
+    QStringList manual = settings.value(QStringLiteral("servers/manual")).toStringList();
+    manual += qApp->property("extraServers").toStringList();
+    manual.removeDuplicates();
+    for (const QString &address : std::as_const(manual))
+        m_discovery->addManualServer(address);
+
+    // Pick the last server again, or the first one found.
+    connect(m_servers, &ServerModel::countChanged, this, [this] {
+        const int row = m_servers->indexOf(m_serverUuid);
+        if (row >= 0 && row != m_currentServer)
+            selectServer(row);
+        else if (m_currentServer < 0 && m_serverUuid.isEmpty() && m_servers->rowCount() > 0)
+            selectServer(0);
+        else if (row < 0 && m_currentServer >= 0) {
+            m_currentServer = -1;
+            emit currentServerChanged();
+        }
+    });
+    connect(m_discovery, &Discovery::manualServerAdded, this, [](const QString &address, const ServerInfo &) {
+        QSettings settings;
+        QStringList list = settings.value(QStringLiteral("servers/manual")).toStringList();
+        if (!list.contains(address)) {
+            list.append(address);
+            settings.setValue(QStringLiteral("servers/manual"), list);
+        }
+    });
+    connect(m_discovery, &Discovery::manualServerFailed, this, [this](const QString &address, const Error &e) {
+        setMessage(tr("%1: %2").arg(address, e.message));
+    });
+
+    m_statsTimer.setInterval(1000);
+    connect(&m_statsTimer, &QTimer::timeout, this, &TvController::updateStats);
+    m_statsTimer.start();
+
+    m_discovery->start();
+}
+
+TvController::~TvController()
+{
+    delete m_stream;
+}
+
+void TvController::setPlayer(MpvItem *player)
+{
+    if (player == m_player)
+        return;
+    m_player = player;
+    if (m_player) {
+        connect(m_player, &MpvItem::playbackError, this,
+                [this](const QString &message) { setMessage(tr("Playback failed: %1").arg(message)); });
+        connect(m_player, &MpvItem::videoRunningChanged, this, [this] {
+            if (m_player->videoRunning()) {
+                qCInfo(lcTv) << "video running";
+                setMessage({});
+            }
+        });
+        connect(m_player, &MpvItem::videoInfoChanged, this,
+                [this] { qCInfo(lcTv) << "video" << m_player->videoInfo(); });
+    }
+    emit playerChanged();
+}
+
+QString TvController::channelName() const
+{
+    const M3uEntry *e = m_channels->entry(m_currentChannel);
+    return e ? e->name : QString();
+}
+
+int TvController::channelNumber() const
+{
+    return m_currentChannel >= 0 ? m_channels->number(m_currentChannel) : 0;
+}
+
+bool TvController::streaming() const
+{
+    return m_stream && m_stream->state() == Stream::State::Playing;
+}
+
+QString TvController::statsText() const
+{
+    if (!m_stream)
+        return {};
+    const StreamStatistics s = m_stream->statistics();
+    QString text = tr("%1 Mbit/s").arg(m_bitrate, 0, 'f', 1);
+    if (s.rtp.packets)
+        text += tr(", lost %1").arg(s.rtp.lost);
+    if (m_player && !m_player->videoInfo().isEmpty())
+        text += QStringLiteral(", ") + m_player->videoInfo();
+    return text;
+}
+
+void TvController::selectServer(int row)
+{
+    const ServerInfo *server = m_servers->server(row);
+    if (!server)
+        return;
+    const bool sameServer = server->uuid == m_serverUuid && m_currentServer >= 0;
+    m_currentServer = row;
+    emit currentServerChanged();
+    if (sameServer)
+        return;
+    if (m_serverUuid != server->uuid) {
+        m_restoreChannel.clear();
+        m_serverUuid = server->uuid;
+        QSettings().setValue(QStringLiteral("last/server"), m_serverUuid);
+    }
+    stop();
+    reloadChannels();
+}
+
+void TvController::addServer(const QString &address)
+{
+    if (!address.trimmed().isEmpty())
+        m_discovery->addManualServer(address.trimmed());
+}
+
+void TvController::reloadChannels()
+{
+    const ServerInfo *server = m_servers->server(m_currentServer);
+    m_channels->setEntries({});
+    m_currentChannel = -1;
+    emit currentChannelChanged();
+    if (!server)
+        return;
+    const QUrl url = server->description.m3uUrl;
+    if (!url.isValid()) {
+        setMessage(tr("%1 offers no channel list").arg(server->displayName()));
+        return;
+    }
+    m_loadingChannels = true;
+    emit loadingChannelsChanged();
+    QNetworkReply *reply = m_nam->get(QNetworkRequest(url));
+    const QString uuid = server->uuid;
+    const QUrl serverUrl = server->location;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, uuid, serverUrl] {
+        reply->deleteLater();
+        if (uuid != m_serverUuid)
+            return;
+        m_loadingChannels = false;
+        emit loadingChannelsChanged();
+        if (reply->error() != QNetworkReply::NoError) {
+            setMessage(tr("Could not load the channel list: %1").arg(reply->errorString()));
+            return;
+        }
+        m_channels->setEntries(parseM3u(reply->readAll(), serverUrl));
+        if (m_channels->totalCount() == 0)
+            setMessage(tr("The channel list is empty"));
+        else
+            restoreLastChannel();
+    });
+}
+
+void TvController::restoreLastChannel()
+{
+    const int index = m_channels->indexOfName(m_restoreChannel);
+    if (index >= 0)
+        play(index);
+}
+
+std::optional<Stream::Options> TvController::optionsFor(const M3uEntry &entry) const
+{
+    Stream::Options o;
+    o.host = entry.url.host();
+    switch (entry.type) {
+    case M3uEntry::Type::Rtsp:
+        o.transport = Stream::Transport::RtpUnicast;
+        o.rtspPort = quint16(entry.url.port(554));
+        if (entry.streamId && !entry.tune)
+            o.joinStreamId = entry.streamId;
+        return o;
+    case M3uEntry::Type::Http:
+        o.transport = Stream::Transport::Http;
+        o.httpPort = quint16(entry.url.port(80));
+        return o;
+    case M3uEntry::Type::Rtp:
+        o.transport = Stream::Transport::MulticastReceive;
+        o.multicastGroup = QHostAddress(entry.url.host());
+        o.multicastPort = quint16(entry.url.port(0));
+        if (const ServerInfo *server = m_servers->server(m_currentServer))
+            o.host = server->host();
+        return o;
+    case M3uEntry::Type::Other:
+        break;
+    }
+    return std::nullopt;
+}
+
+void TvController::play(int channelIndex)
+{
+    const M3uEntry *entry = m_channels->entry(channelIndex);
+    if (!entry)
+        return;
+    const auto options = optionsFor(*entry);
+    if (!options) {
+        setMessage(tr("Cannot play %1").arg(entry->rawUrl));
+        return;
+    }
+    // A second click on the channel that is starting or playing changes nothing.
+    if (channelIndex == m_currentChannel && m_stream
+        && (m_stream->state() == Stream::State::Opening || m_stream->state() == Stream::State::Playing))
+        return;
+    m_currentChannel = channelIndex;
+    emit currentChannelChanged();
+    qCInfo(lcTv) << "play" << entry->name << entry->url.toString();
+    m_restoreChannel = entry->name;
+    QSettings().setValue(QStringLiteral("last/channel"), entry->name);
+    m_signal.reset();
+    setMessage(tr("Tuning…"));
+    m_pendingLoad = true;
+    const TuneRequest tune = entry->tune.value_or(TuneRequest{});
+
+    const bool canRetune = m_stream
+        && (m_stream->state() == Stream::State::Playing || m_stream->state() == Stream::State::Opening)
+        && m_stream->options().transport == options->transport && m_stream->options().host == options->host
+        && !options->joinStreamId && options->transport != Stream::Transport::MulticastReceive;
+    if (canRetune) {
+        m_stream->retune(tune);
+        return;
+    }
+
+    // A server with one tuner answers 503 until the old session is gone.
+    Stream *previous = m_stream && m_stream->options().host == options->host ? m_stream.data() : nullptr;
+    dropStream();
+    m_stream = new Stream(*options, this);
+    connect(m_stream, &Stream::stateChanged, this, [this](Stream::State state) {
+        if (state == Stream::State::Playing && m_pendingLoad)
+            loadIntoPlayer();
+        else if (state == Stream::State::Failed)
+            setMessage(m_stream->lastError().message);
+        emit statsChanged();
+    });
+    connect(m_stream, &Stream::retuned, this, [this] {
+        if (m_pendingLoad)
+            loadIntoPlayer();
+    });
+    connect(m_stream, &Stream::errorOccurred, this, [this](const Error &e) {
+        // A refused retune leaves the old channel playing.
+        if (m_stream->state() == Stream::State::Playing)
+            setMessage(e.message);
+    });
+    connect(m_stream, &Stream::signalStatusChanged, this, [this](const SignalStatus &s) {
+        m_signal = s;
+        emit statsChanged();
+    });
+    connect(m_stream, &Stream::aliveChanged, this, [this](bool alive) {
+        if (!alive && m_stream->state() == Stream::State::Playing)
+            setMessage(tr("No data from the server"));
+    });
+    if (!previous) {
+        m_stream->open(tune);
+        return;
+    }
+    QPointer<Stream> next = m_stream;
+    auto openNext = [next, tune] {
+        if (next && next->state() == Stream::State::Idle)
+            next->open(tune);
+    };
+    connect(previous, &QObject::destroyed, m_stream, openNext);
+}
+
+void TvController::loadIntoPlayer()
+{
+    m_pendingLoad = false;
+    if (!m_player || !m_stream)
+        return;
+    // mpv does not follow a PID change inside one stream, so it starts over.
+    m_stream->buffer()->clear();
+    m_player->load(MpvSource::add(m_stream->bufferHandle()));
+}
+
+void TvController::zap(int delta)
+{
+    const int total = m_channels->totalCount();
+    if (total == 0)
+        return;
+    int index = m_currentChannel < 0 ? 0 : m_currentChannel;
+    for (int i = 0; i < total; ++i) {
+        index = ((index + delta) % total + total) % total;
+        const M3uEntry *e = m_channels->entry(index);
+        if (e && e->type != M3uEntry::Type::Other)
+            break;
+    }
+    play(index);
+}
+
+void TvController::dropStream()
+{
+    if (!m_stream)
+        return;
+    Stream *old = m_stream;
+    m_stream = nullptr;
+    m_lastBytes = 0;
+    old->disconnect(this);
+    if (old->state() == Stream::State::Idle || old->state() == Stream::State::Failed) {
+        old->deleteLater();
+        return;
+    }
+    // Let the TEARDOWN go out without blocking the GUI.
+    connect(old, &Stream::stateChanged, old, [old](Stream::State s) {
+        if (s == Stream::State::Idle || s == Stream::State::Failed)
+            old->deleteLater();
+    });
+    QTimer::singleShot(3000, old, &QObject::deleteLater);
+    old->close();
+}
+
+void TvController::stop()
+{
+    if (m_player)
+        m_player->stop();
+    dropStream();
+    m_pendingLoad = false;
+    m_signal.reset();
+    m_bitrate = 0;
+    m_lastBytes = 0;
+    emit statsChanged();
+}
+
+void TvController::setMessage(const QString &message)
+{
+    if (message == m_message)
+        return;
+    if (!message.isEmpty())
+        qCInfo(lcTv) << "message:" << message;
+    m_message = message;
+    emit messageChanged();
+}
+
+void TvController::updateStats()
+{
+    if (!m_stream) {
+        m_bitrate = 0;
+        return;
+    }
+    const quint64 bytes = m_stream->statistics().bytes;
+    m_bitrate = bytes >= m_lastBytes ? double(bytes - m_lastBytes) * 8 / 1e6 : 0;
+    m_lastBytes = bytes;
+    emit statsChanged();
+}

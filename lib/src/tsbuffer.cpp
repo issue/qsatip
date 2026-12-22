@@ -52,6 +52,7 @@ void TsBuffer::write(const char *data, qsizetype size)
             m_notified = true;
             notify = m_callback;
         }
+        m_dataReady.wakeAll();
     }
     if (notify)
         notify();
@@ -86,6 +87,20 @@ QByteArray TsBuffer::readAll()
     QByteArray out(m_size, Qt::Uninitialized);
     readLocked(out.data(), out.size());
     return out;
+}
+
+bool TsBuffer::waitForData(int timeoutMs)
+{
+    QMutexLocker lock(&m_mutex);
+    if (m_size == 0)
+        m_dataReady.wait(&m_mutex, QDeadlineTimer(timeoutMs));
+    return m_size > 0;
+}
+
+void TsBuffer::wakeReaders()
+{
+    QMutexLocker lock(&m_mutex);
+    m_dataReady.wakeAll();
 }
 
 qsizetype TsBuffer::bytesAvailable() const

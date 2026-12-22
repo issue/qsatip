@@ -2,6 +2,7 @@
 #include <satip/rtp.h>
 #include <satip/tsbuffer.h>
 
+#include <QElapsedTimer>
 #include <QTest>
 #include <QtEndian>
 
@@ -299,6 +300,28 @@ private slots:
         QCOMPARE(read.size(), 188 * 60);
         for (int i = 0; i < 60; ++i)
             QCOMPARE(int(uchar(read[i * 188 + 1])), i);
+    }
+
+    void tsBufferWait()
+    {
+        TsBuffer b(188 * 10);
+        QVERIFY(!b.waitForData(10));
+        std::thread writer([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            b.write(QByteArray(188, 'a').constData(), 188);
+        });
+        QVERIFY(b.waitForData(5000));
+        writer.join();
+        b.readAll();
+        std::thread waker([&] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            b.wakeReaders();
+        });
+        QElapsedTimer t;
+        t.start();
+        QVERIFY(!b.waitForData(5000));
+        QVERIFY(t.elapsed() < 4000);
+        waker.join();
     }
 
     void tsBufferThreads()

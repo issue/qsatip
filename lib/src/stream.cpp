@@ -113,4 +113,9 @@ TsBuffer *Stream::buffer() const
     return &m_shared->buffer;
 }
 
+std::shared_ptr<TsBuffer> Stream::bufferHandle() const
+{
+    return std::shared_ptr<TsBuffer>(m_shared, &m_shared->buffer);
+}
+
 }

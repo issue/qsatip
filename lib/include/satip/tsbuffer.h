@@ -5,6 +5,7 @@
 
 #include <QByteArray>
 #include <QMutex>
+#include <QWaitCondition>
 
 #include <functional>
 
@@ -31,6 +32,11 @@ public:
     qsizetype bytesAvailable() const;
     void clear();
 
+    // For readers in a thread of their own: blocks until there is data, the
+    // timeout passes or wakeReaders() is called. True when data is there.
+    bool waitForData(int timeoutMs);
+    void wakeReaders();
+
     qsizetype capacity() const { return m_capacity; }
     quint64 bytesWritten() const;
     quint64 bytesDropped() const;
@@ -39,6 +45,7 @@ private:
     qsizetype readLocked(char *data, qsizetype maxSize);
 
     mutable QMutex m_mutex;
+    QWaitCondition m_dataReady;
     QByteArray m_data;
     qsizetype m_capacity;
     qsizetype m_head = 0; // next read position

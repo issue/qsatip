@@ -104,6 +104,9 @@ public:
     QByteArray readAll();
     qint64 bytesAvailable() const;
     TsBuffer *buffer() const;
+    // The same buffer, kept alive for as long as the handle is held; for
+    // readers in other threads that may outlive this object.
+    std::shared_ptr<TsBuffer> bufferHandle() const;
 
 signals:
     void stateChanged(satip::Stream::State state);
