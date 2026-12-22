@@ -67,6 +67,9 @@ public:
     Q_INVOKABLE void reloadChannels();
     Q_INVOKABLE void play(int channelIndex);
     Q_INVOKABLE void zap(int delta);
+    // By channel number; false when no channel has it.
+    Q_INVOKABLE bool playNumber(int number);
+    Q_INVOKABLE void playPrevious();
     Q_INVOKABLE void stop();
 
 signals:
@@ -94,6 +97,7 @@ private:
     int m_currentServer = -1;
     QString m_serverUuid;
     int m_currentChannel = -1;
+    int m_previousChannel = -1;
     bool m_loadingChannels = false;
     bool m_pendingLoad = false;
     QString m_message;

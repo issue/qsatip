@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -12,12 +13,26 @@ ApplicationWindow {
     title: Tv.channelName ? Tv.channelName + " – " + Qt.application.name : Qt.application.name
 
     property bool fullScreen: visibility === Window.FullScreen
+    // Letter keys are for typing while a text field has focus.
+    property bool typing: activeFocusItem instanceof TextInput
 
     function toggleFullScreen() {
         visibility = fullScreen ? Window.Windowed : Window.FullScreen
     }
 
-    Shortcut { sequences: ["F", "F11"]; onActivated: window.toggleFullScreen() }
+    Settings {
+        category: "player"
+        property alias volume: player.volume
+        property alias muted: player.muted
+    }
+
+    Shortcut { sequences: ["F", "F11"]; enabled: !window.typing; onActivated: window.toggleFullScreen() }
+    Shortcut { sequence: "A"; enabled: !window.typing; onActivated: { player.cycleAudio(); controls.show() } }
+    Shortcut { sequence: "S"; enabled: !window.typing; onActivated: { player.cycleSubtitle(); controls.show() } }
+    Shortcut { sequence: "M"; enabled: !window.typing; onActivated: player.muted = !player.muted }
+    Shortcut { sequences: ["+", "="]; enabled: !window.typing; onActivated: player.volume += 5 }
+    Shortcut { sequence: "-"; enabled: !window.typing; onActivated: player.volume -= 5 }
+    Shortcut { sequence: "Backspace"; enabled: !window.typing && numberEntry.text === ""; onActivated: Tv.playPrevious() }
     Shortcut { sequence: "Esc"; enabled: window.fullScreen; onActivated: window.visibility = Window.Windowed }
     Shortcut { sequence: "PgUp"; onActivated: Tv.zap(-1) }
     Shortcut { sequence: "PgDown"; onActivated: Tv.zap(1) }
@@ -147,6 +162,15 @@ ApplicationWindow {
 
             Keys.onUpPressed: Tv.zap(-1)
             Keys.onDownPressed: Tv.zap(1)
+            Keys.onPressed: (event) => {
+                if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9) {
+                    numberEntry.add(event.key - Qt.Key_0)
+                    event.accepted = true
+                } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && numberEntry.text !== "") {
+                    numberEntry.commit()
+                    event.accepted = true
+                }
+            }
 
             MpvItem {
                 id: player
@@ -159,7 +183,62 @@ ApplicationWindow {
                 hoverEnabled: true
                 onDoubleClicked: window.toggleFullScreen()
                 onClicked: videoArea.forceActiveFocus()
-                onPositionChanged: osd.show()
+                onPositionChanged: { osd.show(); controls.show() }
+            }
+
+            // Channel number being typed.
+            Label {
+                id: numberEntry
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: 24
+                visible: text !== ""
+                color: "white"
+                font.pixelSize: 48
+                font.bold: true
+                style: Text.Outline
+                styleColor: "black"
+
+                function add(digit) {
+                    text = text + digit
+                    if (text.length >= 4)
+                        commit()
+                    else
+                        numberTimer.restart()
+                }
+                function commit() {
+                    numberTimer.stop()
+                    const number = parseInt(text)
+                    text = ""
+                    if (!Tv.playNumber(number))
+                        noChannel.show(number)
+                }
+                Timer { id: numberTimer; interval: 1500; onTriggered: numberEntry.commit() }
+            }
+            Label {
+                id: noChannel
+                anchors.top: numberEntry.bottom
+                anchors.right: parent.right
+                anchors.margins: 24
+                visible: false
+                color: "white"
+                style: Text.Outline
+                styleColor: "black"
+                function show(number) {
+                    text = qsTr("No channel %1").arg(number)
+                    visible = true
+                    noChannelTimer.restart()
+                }
+                Timer { id: noChannelTimer; interval: 2000; onTriggered: noChannel.visible = false }
+            }
+
+            PlayerControls {
+                id: controls
+                player: player
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.margins: 12
+                onFullScreenClicked: window.toggleFullScreen()
             }
 
             // What is going on when there is no picture.

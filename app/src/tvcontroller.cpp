@@ -145,6 +145,7 @@ void TvController::reloadChannels()
     const ServerInfo *server = m_servers->server(m_currentServer);
     m_channels->setEntries({});
     m_currentChannel = -1;
+    m_previousChannel = -1;
     emit currentChannelChanged();
     if (!server)
         return;
@@ -225,6 +226,8 @@ void TvController::play(int channelIndex)
     if (channelIndex == m_currentChannel && m_stream
         && (m_stream->state() == Stream::State::Opening || m_stream->state() == Stream::State::Playing))
         return;
+    if (channelIndex != m_currentChannel)
+        m_previousChannel = m_currentChannel;
     m_currentChannel = channelIndex;
     emit currentChannelChanged();
     qCInfo(lcTv) << "play" << entry->name << entry->url.toString();
@@ -314,6 +317,23 @@ void TvController::zap(int delta)
             break;
     }
     play(index);
+}
+
+bool TvController::playNumber(int number)
+{
+    for (int i = 0; i < m_channels->totalCount(); ++i) {
+        if (m_channels->number(i) == number) {
+            play(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+void TvController::playPrevious()
+{
+    if (m_previousChannel >= 0)
+        play(m_previousChannel);
 }
 
 void TvController::dropStream()

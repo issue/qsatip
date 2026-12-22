@@ -3,6 +3,7 @@
 
 #include "mpvsource.h"
 
+#include <QLocale>
 #include <QLoggingCategory>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
@@ -15,6 +16,74 @@
 Q_LOGGING_CATEGORY(lcMpv, "qsatip.mpv", QtWarningMsg)
 
 namespace {
+
+QVariant nodeValue(const mpv_node &node)
+{
+    switch (node.format) {
+    case MPV_FORMAT_STRING:
+        return QString::fromUtf8(node.u.string);
+    case MPV_FORMAT_FLAG:
+        return bool(node.u.flag);
+    case MPV_FORMAT_INT64:
+        return qlonglong(node.u.int64);
+    case MPV_FORMAT_DOUBLE:
+        return node.u.double_;
+    default:
+        return {};
+    }
+}
+
+// "deu" -> "German"; DVB uses a few codes outside ISO 639 too.
+QString languageName(const QString &codes)
+{
+    QStringList names;
+    for (const QString &raw : codes.split(u',', Qt::SkipEmptyParts)) {
+        const QString code = raw.trimmed().toLower();
+        QString name;
+        if (code == u"nar")
+            name = MpvItem::tr("Audio description");
+        else if (code == u"qaa")
+            name = MpvItem::tr("Original language");
+        else if (code == u"mul")
+            name = MpvItem::tr("Several languages");
+        else {
+            const QLocale::Language lang = QLocale::codeToLanguage(code, QLocale::AnyLanguageCode);
+            name = lang == QLocale::AnyLanguage ? raw.trimmed() : QLocale::languageToString(lang);
+        }
+        if (!names.contains(name))
+            names << name;
+    }
+    return names.join(QStringLiteral(", "));
+}
+
+QString trackLabel(const QVariantMap &t)
+{
+    QStringList parts;
+    const QString title = t.value(QStringLiteral("title")).toString();
+    const QString lang = languageName(t.value(QStringLiteral("lang")).toString());
+    if (!title.isEmpty())
+        parts << title;
+    if (!lang.isEmpty() && !title.contains(lang, Qt::CaseInsensitive))
+        parts << lang;
+    QString codec = t.value(QStringLiteral("codec")).toString().toUpper();
+    if (codec == u"EAC3")
+        codec = QStringLiteral("E-AC-3");
+    else if (codec == u"AC3")
+        codec = QStringLiteral("AC-3");
+    else if (codec == u"DVB_SUBTITLE")
+        codec = QStringLiteral("DVB");
+    else if (codec == u"DVB_TELETEXT")
+        codec = QStringLiteral("Teletext");
+    const int channels = t.value(QStringLiteral("demux-channel-count")).toInt();
+    QString detail = codec;
+    if (channels > 2)
+        detail += QStringLiteral(" %1.1").arg(channels - 1);
+    if (!detail.isEmpty())
+        parts << QStringLiteral("(%1)").arg(detail);
+    if (parts.isEmpty())
+        parts << QStringLiteral("#%1").arg(t.value(QStringLiteral("id")).toInt());
+    return parts.join(u' ');
+}
 
 void *getProcAddress(void *, const char *name)
 {
@@ -90,6 +159,20 @@ MpvItem::MpvItem(QQuickItem *parent) : QQuickFramebufferObject(parent)
     mpv_set_option_string(m_mpv, "deinterlace", "auto");
     mpv_set_option_string(m_mpv, "sub-auto", "no");
     mpv_set_option_string(m_mpv, "sid", "auto");
+    // Audio in the system language first, then English. DVB uses ISO 639-2
+    // codes, both the B ("ger") and T ("deu") forms.
+    {
+        const QLocale::Language lang = QLocale::system().language();
+        QStringList codes{QLocale::languageToCode(lang, QLocale::ISO639Part2), QLocale::languageToCode(lang, QLocale::ISO639Part1)};
+        if (lang == QLocale::German)
+            codes << QStringLiteral("ger");
+        else if (lang == QLocale::French)
+            codes << QStringLiteral("fre");
+        codes << QStringLiteral("eng") << QStringLiteral("en");
+        codes.removeAll(QString());
+        codes.removeDuplicates();
+        mpv_set_option_string(m_mpv, "alang", codes.join(u',').toUtf8().constData());
+    }
     mpv_set_option_string(m_mpv, "keep-open", "yes");
     mpv_set_option_string(m_mpv, "osc", "no");
     mpv_set_option_string(m_mpv, "input-default-bindings", "no");
@@ -102,8 +185,11 @@ MpvItem::MpvItem(QQuickItem *parent) : QQuickFramebufferObject(parent)
         qFatal("mpv_initialize failed");
 
     MpvSource::install(m_mpv);
-    for (const char *name : {"video-params", "track-list", "hwdec-current"})
+    for (const char *name : {"video-params", "hwdec-current"})
         mpv_observe_property(m_mpv, 0, name, MPV_FORMAT_NONE);
+    // Userdata 1: the track lists.
+    for (const char *name : {"track-list", "aid", "sid"})
+        mpv_observe_property(m_mpv, 1, name, MPV_FORMAT_NONE);
 
     mpv_set_wakeup_callback(
         m_mpv,
@@ -212,10 +298,86 @@ void MpvItem::handleEvents()
             break;
         }
         case MPV_EVENT_PROPERTY_CHANGE:
-            refreshInfo();
+            if (event->reply_userdata == 1)
+                refreshTracks();
+            else
+                refreshInfo();
             break;
         default:
             break;
         }
     }
+}
+
+void MpvItem::refreshTracks()
+{
+    QVariantList audio;
+    QVariantList subs;
+    mpv_node list;
+    if (mpv_get_property(m_mpv, "track-list", MPV_FORMAT_NODE, &list) >= 0) {
+        if (list.format == MPV_FORMAT_NODE_ARRAY) {
+            for (int i = 0; i < list.u.list->num; ++i) {
+                const mpv_node &track = list.u.list->values[i];
+                if (track.format != MPV_FORMAT_NODE_MAP)
+                    continue;
+                QVariantMap t;
+                for (int k = 0; k < track.u.list->num; ++k)
+                    t.insert(QString::fromUtf8(track.u.list->keys[k]), nodeValue(track.u.list->values[k]));
+                const QVariantMap entry{{QStringLiteral("id"), t.value(QStringLiteral("id"))},
+                                        {QStringLiteral("label"), trackLabel(t)},
+                                        {QStringLiteral("selected"), t.value(QStringLiteral("selected"))}};
+                const QString type = t.value(QStringLiteral("type")).toString();
+                if (type == u"audio")
+                    audio << entry;
+                else if (type == u"sub")
+                    subs << entry;
+            }
+        }
+        mpv_free_node_contents(&list);
+    }
+    if (audio != m_audioTracks || subs != m_subtitleTracks) {
+        qCDebug(lcMpv) << "audio" << audio << "subtitles" << subs;
+        m_audioTracks = audio;
+        m_subtitleTracks = subs;
+        emit tracksChanged();
+    }
+}
+
+void MpvItem::selectAudio(int id)
+{
+    setMpvProperty(QStringLiteral("aid"), QString::number(id));
+}
+
+void MpvItem::selectSubtitle(int id)
+{
+    setMpvProperty(QStringLiteral("sid"), id > 0 ? QString::number(id) : QStringLiteral("no"));
+}
+
+void MpvItem::cycleAudio()
+{
+    command({QStringLiteral("cycle"), QStringLiteral("aid")});
+}
+
+void MpvItem::cycleSubtitle()
+{
+    command({QStringLiteral("cycle"), QStringLiteral("sid")});
+}
+
+void MpvItem::setVolume(int volume)
+{
+    volume = qBound(0, volume, 130);
+    if (volume == m_volume)
+        return;
+    m_volume = volume;
+    setMpvProperty(QStringLiteral("volume"), QString::number(volume));
+    emit volumeChanged();
+}
+
+void MpvItem::setMuted(bool muted)
+{
+    if (muted == m_muted)
+        return;
+    m_muted = muted;
+    setMpvProperty(QStringLiteral("mute"), muted ? QStringLiteral("yes") : QStringLiteral("no"));
+    emit volumeChanged();
 }

@@ -29,7 +29,7 @@ endif()
 qt_add_qml_module(qsatip
     URI QSatip
     VERSION 1.0
-    QML_FILES qml/Main.qml qml/Osd.qml
+    QML_FILES qml/Main.qml qml/Osd.qml qml/PlayerControls.qml
 )
 
 target_include_directories(qsatip PRIVATE src)
