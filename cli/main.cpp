@@ -12,7 +12,8 @@ void usage(QTextStream &out)
 {
     out << "Usage: satip-cli <command> [options]\n\n"
            "Commands:\n"
-           "  discover   Find SAT>IP servers\n\n"
+           "  discover   Find SAT>IP servers\n"
+           "  tune       Tune a server and record the stream\n\n"
            "Run 'satip-cli <command> --help' for the options of a command.\n";
 }
 
@@ -44,6 +45,8 @@ int main(int argc, char *argv[])
 
     if (command == u"discover")
         return runDiscover(app, args);
+    if (command == u"tune")
+        return runTune(app, args);
 
     err << "Unknown command: " << command << "\n\n";
     usage(err);

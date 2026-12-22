@@ -5,10 +5,13 @@ add_library(satip
     include/satip/discovery.h
     include/satip/error.h
     include/satip/m3u.h
+    include/satip/rtp.h
     include/satip/rtsp.h
     include/satip/serverdescription.h
     include/satip/signalstatus.h
     include/satip/ssdp.h
+    include/satip/stream.h
+    include/satip/tsbuffer.h
     include/satip/tunerequest.h
     include/satip/version.h
     src/discovery.cpp
@@ -16,12 +19,23 @@ add_library(satip
     src/logging.cpp
     src/logging.h
     src/m3u.cpp
+    src/netutil.h
+    src/rtp.cpp
+    src/rtpreceiver.cpp
+    src/rtpreceiver.h
     src/rtsp.cpp
+    src/rtspclient.cpp
+    src/rtspclient.h
     src/serverdescription.cpp
     src/serverregistry.cpp
     src/serverregistry.h
     src/signalstatus.cpp
     src/ssdp.cpp
+    src/stream.cpp
+    src/streamengine.cpp
+    src/streamengine.h
+    src/streamshared.h
+    src/tsbuffer.cpp
     src/tunerequest.cpp
     src/version.cpp
 )
