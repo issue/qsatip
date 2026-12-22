@@ -13,10 +13,42 @@ ApplicationWindow {
     title: Tv.channelName ? Tv.channelName + " – " + Qt.application.name : Qt.application.name
 
     property bool fullScreen: visibility === Window.FullScreen
+    property bool stayOnTop: false
+    // A small borderless window on top with only the picture.
+    property bool mini: false
+    property rect normalGeometry
+
+    onStayOnTopChanged: updateFlags()
+    onMiniChanged: {
+        if (mini) {
+            if (fullScreen)
+                visibility = Window.Windowed
+            normalGeometry = Qt.rect(x, y, width, height)
+            updateFlags()
+            width = 480
+            height = 270
+        } else {
+            updateFlags()
+            x = normalGeometry.x
+            y = normalGeometry.y
+            width = normalGeometry.width
+            height = normalGeometry.height
+        }
+    }
+    function updateFlags() {
+        let f = Qt.Window
+        if (stayOnTop || mini)
+            f |= Qt.WindowStaysOnTopHint
+        if (mini)
+            f |= Qt.FramelessWindowHint
+        flags = f
+    }
     // Letter keys are for typing while a text field has focus.
     property bool typing: activeFocusItem instanceof TextInput
 
     function toggleFullScreen() {
+        if (mini)
+            mini = false
         visibility = fullScreen ? Window.Windowed : Window.FullScreen
     }
 
@@ -24,6 +56,8 @@ ApplicationWindow {
         category: "player"
         property alias volume: player.volume
         property alias muted: player.muted
+        property alias deinterlace: player.deinterlace
+        property alias hardwareDecoding: player.hardwareDecoding
     }
     Settings {
         id: channelSettings
@@ -46,6 +80,9 @@ ApplicationWindow {
     Shortcut { sequences: ["F", "F11"]; enabled: !window.typing; onActivated: window.toggleFullScreen() }
     Shortcut { sequence: "G"; enabled: !window.typing; onActivated: guideGrid.visible ? guideGrid.close() : guideGrid.open() }
     Shortcut { sequence: "I"; enabled: !window.typing; onActivated: guide.visible ? guide.close() : guide.open() }
+    Shortcut { sequence: "Z"; enabled: !window.typing; onActivated: player.fill = !player.fill }
+    Shortcut { sequence: "T"; enabled: !window.typing; onActivated: window.stayOnTop = !window.stayOnTop }
+    Shortcut { sequence: "P"; enabled: !window.typing; onActivated: window.mini = !window.mini }
     Shortcut { sequence: "D"; enabled: !window.typing; onActivated: streamInfo.toggle() }
     Shortcut { sequence: "A"; enabled: !window.typing; onActivated: { player.cycleAudio(); controls.show() } }
     Shortcut { sequence: "S"; enabled: !window.typing; onActivated: { player.cycleSubtitle(); controls.show() } }
@@ -53,7 +90,7 @@ ApplicationWindow {
     Shortcut { sequences: ["+", "="]; enabled: !window.typing; onActivated: player.volume += 5 }
     Shortcut { sequence: "-"; enabled: !window.typing; onActivated: player.volume -= 5 }
     Shortcut { sequence: "Backspace"; enabled: !window.typing && numberEntry.text === ""; onActivated: Tv.playPrevious() }
-    Shortcut { sequence: "Esc"; enabled: window.fullScreen; onActivated: window.visibility = Window.Windowed }
+    Shortcut { sequence: "Esc"; enabled: window.fullScreen || window.mini; onActivated: window.mini ? window.mini = false : window.visibility = Window.Windowed }
     Shortcut { sequence: "PgUp"; onActivated: Tv.zap(-1) }
     Shortcut { sequence: "PgDown"; onActivated: Tv.zap(1) }
     Shortcut { sequence: "Ctrl+F"; onActivated: { sidebar.visible = true; sidebar.focusSearch() } }
@@ -63,7 +100,7 @@ ApplicationWindow {
 
         ChannelSidebar {
             id: sidebar
-            visible: !window.fullScreen
+            visible: !window.fullScreen && !window.mini
             SplitView.preferredWidth: 320
             SplitView.minimumWidth: 220
             onAddServerRequested: addDialog.open()
@@ -97,9 +134,11 @@ ApplicationWindow {
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
-                onDoubleClicked: window.toggleFullScreen()
+                onDoubleClicked: window.mini ? window.mini = false : window.toggleFullScreen()
                 onClicked: videoArea.forceActiveFocus()
-                onPositionChanged: { osd.show(); controls.show() }
+                // The small window has no title bar: drag it by the picture.
+                onPressed: if (window.mini) window.startSystemMove()
+                onPositionChanged: { osd.show(); if (!window.mini) controls.show() }
             }
 
             // Channel number being typed.
@@ -157,6 +196,9 @@ ApplicationWindow {
                 onFullScreenClicked: window.toggleFullScreen()
                 onGuideClicked: guideGrid.visible ? guideGrid.close() : guideGrid.open()
                 onInfoClicked: streamInfo.toggle()
+                stayOnTop: window.stayOnTop
+                onStayOnTopClicked: window.stayOnTop = !window.stayOnTop
+                onMiniClicked: window.mini = true
             }
 
             // What is going on when there is no picture.

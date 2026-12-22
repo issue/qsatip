@@ -13,6 +13,10 @@
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
 
+#include <cmath>
+
+using namespace Qt::StringLiterals;
+
 Q_LOGGING_CATEGORY(lcMpv, "qsatip.mpv", QtWarningMsg)
 
 namespace {
@@ -364,6 +368,67 @@ void MpvItem::cycleAudio()
 void MpvItem::cycleSubtitle()
 {
     command({QStringLiteral("cycle"), QStringLiteral("sid")});
+}
+
+void MpvItem::setAspect(const QString &aspect)
+{
+    static const QStringList known{u"auto"_s, u"16:9"_s, u"4:3"_s, u"21:9"_s, u"stretch"_s};
+    const QString value = known.contains(aspect) ? aspect : u"auto"_s;
+    if (value == m_aspect)
+        return;
+    m_aspect = value;
+    setMpvProperty(u"keepaspect"_s, value == u"stretch" ? u"no"_s : u"yes"_s);
+    setMpvProperty(u"video-aspect-override"_s, value == u"auto" || value == u"stretch" ? u"-1"_s
+                                               : value == u"21:9"                   ? u"2.35"_s
+                                                                                     : value);
+    emit pictureChanged();
+}
+
+void MpvItem::setFill(bool fill)
+{
+    if (fill == m_fill)
+        return;
+    m_fill = fill;
+    setMpvProperty(u"panscan"_s, fill ? u"1.0"_s : u"0.0"_s);
+    emit pictureChanged();
+}
+
+void MpvItem::setZoom(int zoom)
+{
+    zoom = qBound(0, zoom, 10);
+    if (zoom == m_zoom)
+        return;
+    m_zoom = zoom;
+    // video-zoom is a power of two.
+    setMpvProperty(u"video-zoom"_s, QString::number(std::log2(1.0 + zoom / 10.0)));
+    emit pictureChanged();
+}
+
+void MpvItem::setDeinterlace(const QString &mode)
+{
+    const QString value = mode == u"yes" || mode == u"no" ? mode : u"auto"_s;
+    if (value == m_deinterlace)
+        return;
+    m_deinterlace = value;
+    setMpvProperty(u"deinterlace"_s, value);
+    emit pictureChanged();
+}
+
+void MpvItem::setHardwareDecoding(bool on)
+{
+    if (on == m_hwdec)
+        return;
+    m_hwdec = on;
+    setMpvProperty(u"hwdec"_s, on ? u"auto-safe"_s : u"no"_s);
+    emit pictureChanged();
+    refreshInfo();
+}
+
+void MpvItem::resetPicture()
+{
+    setAspect(u"auto"_s);
+    setFill(false);
+    setZoom(0);
 }
 
 void MpvItem::setVolume(int volume)

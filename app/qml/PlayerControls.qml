@@ -11,6 +11,9 @@ Rectangle {
     signal fullScreenClicked()
     signal guideClicked()
     signal infoClicked()
+    signal stayOnTopClicked()
+    signal miniClicked()
+    property bool stayOnTop: false
 
     width: row.implicitWidth + 16
     height: row.implicitHeight + 12
@@ -28,7 +31,7 @@ Rectangle {
     Timer {
         id: hideTimer
         interval: 3000
-        onTriggered: if (!audioMenu.opened && !subMenu.opened && !hover.hovered) controls.opacity = 0
+        onTriggered: if (!audioMenu.opened && !subMenu.opened && !pictureMenu.opened && !windowMenu.opened && !hover.hovered) controls.opacity = 0
     }
     HoverHandler { id: hover; onHoveredChanged: if (hovered) controls.show() }
 
@@ -84,6 +87,66 @@ Rectangle {
             }
         }
         ToolButton {
+            id: pictureButton
+            text: qsTr("Picture")
+            onClicked: pictureMenu.open()
+            Menu {
+                id: pictureMenu
+                y: pictureButton.height
+                Repeater {
+                    model: [["auto", qsTr("Aspect: automatic")], ["16:9", "16:9"], ["4:3", "4:3"], ["21:9", "21:9"],
+                            ["stretch", qsTr("Stretch to window")]]
+                    MenuItem {
+                        required property var modelData
+                        text: modelData[1]
+                        checkable: true
+                        checked: controls.player.aspect === modelData[0]
+                        onTriggered: controls.player.aspect = modelData[0]
+                    }
+                }
+                MenuSeparator {}
+                MenuItem {
+                    text: qsTr("Fill window (crop)")
+                    checkable: true
+                    checked: controls.player.fill
+                    onTriggered: controls.player.fill = checked
+                }
+                MenuItem {
+                    text: qsTr("Zoom in (%1 %)").arg(100 + controls.player.zoom * 10)
+                    enabled: controls.player.zoom < 10
+                    onTriggered: controls.player.zoom++
+                }
+                MenuItem {
+                    text: qsTr("Zoom out")
+                    enabled: controls.player.zoom > 0
+                    onTriggered: controls.player.zoom--
+                }
+                MenuItem {
+                    text: qsTr("Reset picture")
+                    onTriggered: controls.player.resetPicture()
+                }
+                MenuSeparator {}
+                Repeater {
+                    model: [["auto", qsTr("Deinterlace: automatic")], ["yes", qsTr("Deinterlace: on")],
+                            ["no", qsTr("Deinterlace: off")]]
+                    MenuItem {
+                        required property var modelData
+                        text: modelData[1]
+                        checkable: true
+                        checked: controls.player.deinterlace === modelData[0]
+                        onTriggered: controls.player.deinterlace = modelData[0]
+                    }
+                }
+                MenuSeparator {}
+                MenuItem {
+                    text: qsTr("Hardware decoding")
+                    checkable: true
+                    checked: controls.player.hardwareDecoding
+                    onTriggered: controls.player.hardwareDecoding = checked
+                }
+            }
+        }
+        ToolButton {
             text: controls.player.muted ? qsTr("Unmute") : qsTr("Mute")
             onClicked: controls.player.muted = !controls.player.muted
         }
@@ -103,8 +166,27 @@ Rectangle {
             onClicked: controls.infoClicked()
         }
         ToolButton {
-            text: qsTr("Full screen")
-            onClicked: controls.fullScreenClicked()
+            id: windowButton
+            text: qsTr("Window")
+            onClicked: windowMenu.open()
+            Menu {
+                id: windowMenu
+                y: windowButton.height
+                MenuItem {
+                    text: qsTr("Full screen")
+                    onTriggered: controls.fullScreenClicked()
+                }
+                MenuItem {
+                    text: qsTr("Always on top")
+                    checkable: true
+                    checked: controls.stayOnTop
+                    onTriggered: controls.stayOnTopClicked()
+                }
+                MenuItem {
+                    text: qsTr("Small window")
+                    onTriggered: controls.miniClicked()
+                }
+            }
         }
     }
 }

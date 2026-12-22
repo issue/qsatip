@@ -19,6 +19,15 @@ class MpvItem : public QQuickFramebufferObject
     Q_PROPERTY(QVariantList subtitleTracks READ subtitleTracks NOTIFY tracksChanged)
     Q_PROPERTY(int volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY volumeChanged)
+    // "auto", "16:9", "4:3", "21:9" or "stretch" (fill the item, ignoring the aspect).
+    Q_PROPERTY(QString aspect READ aspect WRITE setAspect NOTIFY pictureChanged)
+    // Fill the item and crop what sticks out, for 4:3 or letterboxed pictures.
+    Q_PROPERTY(bool fill READ fill WRITE setFill NOTIFY pictureChanged)
+    // Zoom in steps of 10 %, 0 for none.
+    Q_PROPERTY(int zoom READ zoom WRITE setZoom NOTIFY pictureChanged)
+    // "auto", "yes" or "no".
+    Q_PROPERTY(QString deinterlace READ deinterlace WRITE setDeinterlace NOTIFY pictureChanged)
+    Q_PROPERTY(bool hardwareDecoding READ hardwareDecoding WRITE setHardwareDecoding NOTIFY pictureChanged)
 
 public:
     explicit MpvItem(QQuickItem *parent = nullptr);
@@ -41,6 +50,19 @@ public:
     bool muted() const { return m_muted; }
     void setMuted(bool muted);
 
+    QString aspect() const { return m_aspect; }
+    void setAspect(const QString &aspect);
+    bool fill() const { return m_fill; }
+    void setFill(bool fill);
+    int zoom() const { return m_zoom; }
+    void setZoom(int zoom);
+    QString deinterlace() const { return m_deinterlace; }
+    void setDeinterlace(const QString &mode);
+    bool hardwareDecoding() const { return m_hwdec; }
+    void setHardwareDecoding(bool on);
+    // Back to the automatic aspect, no fill and no zoom.
+    Q_INVOKABLE void resetPicture();
+
     // id 0 turns subtitles off.
     Q_INVOKABLE void selectAudio(int id);
     Q_INVOKABLE void selectSubtitle(int id);
@@ -52,6 +74,7 @@ signals:
     void videoInfoChanged();
     void tracksChanged();
     void volumeChanged();
+    void pictureChanged();
     void playbackError(const QString &message);
 
 private:
@@ -67,6 +90,11 @@ private:
     QVariantList m_subtitleTracks;
     int m_volume = 100;
     bool m_muted = false;
+    QString m_aspect = QStringLiteral("auto");
+    bool m_fill = false;
+    int m_zoom = 0;
+    QString m_deinterlace = QStringLiteral("auto");
+    bool m_hwdec = true;
 
     friend class MpvRenderer;
 };
