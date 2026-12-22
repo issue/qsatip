@@ -15,8 +15,16 @@ Rectangle {
     signal miniClicked()
     property bool stayOnTop: false
 
-    width: row.implicitWidth + 16
-    height: row.implicitHeight + 12
+    width: column.implicitWidth + 16
+    height: column.implicitHeight + 12
+    // Live TV with something to rewind, or a recording.
+    readonly property bool canSeek: player.duration > 0 || player.bufferEnd - player.bufferStart > 5
+
+    function timeText(seconds) {
+        const s = Math.max(0, Math.round(seconds))
+        const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = s % 60
+        return (h > 0 ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0")
+    }
     radius: 8
     color: "#c0101010"
     opacity: 0
@@ -35,156 +43,213 @@ Rectangle {
     }
     HoverHandler { id: hover; onHoveredChanged: if (hovered) controls.show() }
 
-    RowLayout {
-        id: row
+    ColumnLayout {
+        id: column
         anchors.centerIn: parent
-        spacing: 4
+        spacing: 2
 
-        ToolButton {
-            id: audioButton
-            text: qsTr("Audio")
-            enabled: controls.player.audioTracks.length > 0
-            onClicked: audioMenu.open()
-            Menu {
-                id: audioMenu
-                y: audioButton.height
-                Repeater {
-                    model: controls.player.audioTracks
-                    MenuItem {
-                        required property var modelData
-                        text: modelData.label
-                        checkable: true
-                        checked: modelData.selected
-                        onTriggered: controls.player.selectAudio(modelData.id)
+        RowLayout {
+            visible: controls.canSeek
+            Layout.fillWidth: true
+            spacing: 8
+            Label {
+                color: "white"
+                font.pixelSize: 12
+                text: controls.player.duration > 0 ? controls.timeText(controls.player.position)
+                                                   : controls.timeText(controls.player.bufferEnd - controls.player.bufferStart)
+                ToolTip.visible: hoverStart.hovered && controls.player.duration <= 0
+                ToolTip.text: qsTr("Buffered")
+                HoverHandler { id: hoverStart }
+            }
+            Slider {
+                id: seekBar
+                Layout.fillWidth: true
+                from: controls.player.duration > 0 ? 0 : controls.player.bufferStart
+                to: controls.player.duration > 0 ? controls.player.duration : controls.player.bufferEnd
+                Binding on value { value: controls.player.position; when: !seekBar.pressed }
+                onPressedChanged: if (!pressed) controls.player.seekTo(value)
+            }
+            Label {
+                color: controls.player.duration <= 0 && controls.player.behindLive < 3 ? "#ff6060" : "white"
+                font.pixelSize: 12
+                text: controls.player.duration > 0 ? controls.timeText(controls.player.duration)
+                    : controls.player.behindLive < 3 ? qsTr("Live") : "−" + controls.timeText(controls.player.behindLive)
+            }
+        }
+
+        RowLayout {
+            id: row
+            spacing: 4
+            Layout.alignment: Qt.AlignHCenter
+
+            ToolButton {
+                text: controls.player.paused ? "▶" : "❚❚"
+                onClicked: controls.player.paused = !controls.player.paused
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Pause (Space)")
+            }
+            ToolButton {
+                visible: controls.canSeek && controls.player.duration <= 0 && controls.player.behindLive >= 3
+                text: qsTr("Live")
+                onClicked: controls.player.goLive()
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Back to live (End)")
+            }
+            ToolButton {
+                visible: Tv.playingFile === "" && Tv.currentChannel >= 0
+                text: "●"
+                palette.buttonText: Tv.recordingCurrent ? "#ff4040" : "white"
+                onClicked: Tv.toggleRecording()
+                ToolTip.visible: hovered
+                ToolTip.text: Tv.recordingCurrent ? qsTr("Stop recording (R)") : qsTr("Record (R)")
+            }
+
+            ToolButton {
+                id: audioButton
+                text: qsTr("Audio")
+                enabled: controls.player.audioTracks.length > 0
+                onClicked: audioMenu.open()
+                Menu {
+                    id: audioMenu
+                    y: audioButton.height
+                    Repeater {
+                        model: controls.player.audioTracks
+                        MenuItem {
+                            required property var modelData
+                            text: modelData.label
+                            checkable: true
+                            checked: modelData.selected
+                            onTriggered: controls.player.selectAudio(modelData.id)
+                        }
                     }
                 }
             }
-        }
-        ToolButton {
-            id: subButton
-            text: qsTr("Subtitles")
-            enabled: controls.player.subtitleTracks.length > 0
-            onClicked: subMenu.open()
-            Menu {
-                id: subMenu
-                y: subButton.height
-                MenuItem {
-                    text: qsTr("Off")
-                    checkable: true
-                    checked: !controls.player.subtitleTracks.some(t => t.selected)
-                    onTriggered: controls.player.selectSubtitle(0)
-                }
-                Repeater {
-                    model: controls.player.subtitleTracks
+            ToolButton {
+                id: subButton
+                text: qsTr("Subtitles")
+                enabled: controls.player.subtitleTracks.length > 0
+                onClicked: subMenu.open()
+                Menu {
+                    id: subMenu
+                    y: subButton.height
                     MenuItem {
-                        required property var modelData
-                        text: modelData.label
+                        text: qsTr("Off")
                         checkable: true
-                        checked: modelData.selected
-                        onTriggered: controls.player.selectSubtitle(modelData.id)
+                        checked: !controls.player.subtitleTracks.some(t => t.selected)
+                        onTriggered: controls.player.selectSubtitle(0)
+                    }
+                    Repeater {
+                        model: controls.player.subtitleTracks
+                        MenuItem {
+                            required property var modelData
+                            text: modelData.label
+                            checkable: true
+                            checked: modelData.selected
+                            onTriggered: controls.player.selectSubtitle(modelData.id)
+                        }
                     }
                 }
             }
-        }
-        ToolButton {
-            id: pictureButton
-            text: qsTr("Picture")
-            onClicked: pictureMenu.open()
-            Menu {
-                id: pictureMenu
-                y: pictureButton.height
-                Repeater {
-                    model: [["auto", qsTr("Aspect: automatic")], ["16:9", "16:9"], ["4:3", "4:3"], ["21:9", "21:9"],
-                            ["stretch", qsTr("Stretch to window")]]
-                    MenuItem {
-                        required property var modelData
-                        text: modelData[1]
-                        checkable: true
-                        checked: controls.player.aspect === modelData[0]
-                        onTriggered: controls.player.aspect = modelData[0]
+            ToolButton {
+                id: pictureButton
+                text: qsTr("Picture")
+                onClicked: pictureMenu.open()
+                Menu {
+                    id: pictureMenu
+                    y: pictureButton.height
+                    Repeater {
+                        model: [["auto", qsTr("Aspect: automatic")], ["16:9", "16:9"], ["4:3", "4:3"], ["21:9", "21:9"],
+                                ["stretch", qsTr("Stretch to window")]]
+                        MenuItem {
+                            required property var modelData
+                            text: modelData[1]
+                            checkable: true
+                            checked: controls.player.aspect === modelData[0]
+                            onTriggered: controls.player.aspect = modelData[0]
+                        }
                     }
-                }
-                MenuSeparator {}
-                MenuItem {
-                    text: qsTr("Fill window (crop)")
-                    checkable: true
-                    checked: controls.player.fill
-                    onTriggered: controls.player.fill = checked
-                }
-                MenuItem {
-                    text: qsTr("Zoom in (%1 %)").arg(100 + controls.player.zoom * 10)
-                    enabled: controls.player.zoom < 10
-                    onTriggered: controls.player.zoom++
-                }
-                MenuItem {
-                    text: qsTr("Zoom out")
-                    enabled: controls.player.zoom > 0
-                    onTriggered: controls.player.zoom--
-                }
-                MenuItem {
-                    text: qsTr("Reset picture")
-                    onTriggered: controls.player.resetPicture()
-                }
-                MenuSeparator {}
-                Repeater {
-                    model: [["auto", qsTr("Deinterlace: automatic")], ["yes", qsTr("Deinterlace: on")],
-                            ["no", qsTr("Deinterlace: off")]]
+                    MenuSeparator {}
                     MenuItem {
-                        required property var modelData
-                        text: modelData[1]
+                        text: qsTr("Fill window (crop)")
                         checkable: true
-                        checked: controls.player.deinterlace === modelData[0]
-                        onTriggered: controls.player.deinterlace = modelData[0]
+                        checked: controls.player.fill
+                        onTriggered: controls.player.fill = checked
                     }
-                }
-                MenuSeparator {}
-                MenuItem {
-                    text: qsTr("Hardware decoding")
-                    checkable: true
-                    checked: controls.player.hardwareDecoding
-                    onTriggered: controls.player.hardwareDecoding = checked
+                    MenuItem {
+                        text: qsTr("Zoom in (%1 %)").arg(100 + controls.player.zoom * 10)
+                        enabled: controls.player.zoom < 10
+                        onTriggered: controls.player.zoom++
+                    }
+                    MenuItem {
+                        text: qsTr("Zoom out")
+                        enabled: controls.player.zoom > 0
+                        onTriggered: controls.player.zoom--
+                    }
+                    MenuItem {
+                        text: qsTr("Reset picture")
+                        onTriggered: controls.player.resetPicture()
+                    }
+                    MenuSeparator {}
+                    Repeater {
+                        model: [["auto", qsTr("Deinterlace: automatic")], ["yes", qsTr("Deinterlace: on")],
+                                ["no", qsTr("Deinterlace: off")]]
+                        MenuItem {
+                            required property var modelData
+                            text: modelData[1]
+                            checkable: true
+                            checked: controls.player.deinterlace === modelData[0]
+                            onTriggered: controls.player.deinterlace = modelData[0]
+                        }
+                    }
+                    MenuSeparator {}
+                    MenuItem {
+                        text: qsTr("Hardware decoding")
+                        checkable: true
+                        checked: controls.player.hardwareDecoding
+                        onTriggered: controls.player.hardwareDecoding = checked
+                    }
                 }
             }
-        }
-        ToolButton {
-            text: controls.player.muted ? qsTr("Unmute") : qsTr("Mute")
-            onClicked: controls.player.muted = !controls.player.muted
-        }
-        Slider {
-            from: 0
-            to: 130
-            value: controls.player.volume
-            onMoved: controls.player.volume = value
-            Layout.preferredWidth: 110
-        }
-        ToolButton {
-            text: qsTr("Guide")
-            onClicked: controls.guideClicked()
-        }
-        ToolButton {
-            text: qsTr("Info")
-            onClicked: controls.infoClicked()
-        }
-        ToolButton {
-            id: windowButton
-            text: qsTr("Window")
-            onClicked: windowMenu.open()
-            Menu {
-                id: windowMenu
-                y: windowButton.height
-                MenuItem {
-                    text: qsTr("Full screen")
-                    onTriggered: controls.fullScreenClicked()
-                }
-                MenuItem {
-                    text: qsTr("Always on top")
-                    checkable: true
-                    checked: controls.stayOnTop
-                    onTriggered: controls.stayOnTopClicked()
-                }
-                MenuItem {
-                    text: qsTr("Small window")
-                    onTriggered: controls.miniClicked()
+            ToolButton {
+                text: controls.player.muted ? qsTr("Unmute") : qsTr("Mute")
+                onClicked: controls.player.muted = !controls.player.muted
+            }
+            Slider {
+                from: 0
+                to: 130
+                value: controls.player.volume
+                onMoved: controls.player.volume = value
+                Layout.preferredWidth: 110
+            }
+            ToolButton {
+                text: qsTr("Guide")
+                onClicked: controls.guideClicked()
+            }
+            ToolButton {
+                text: qsTr("Info")
+                onClicked: controls.infoClicked()
+            }
+            ToolButton {
+                id: windowButton
+                text: qsTr("Window")
+                onClicked: windowMenu.open()
+                Menu {
+                    id: windowMenu
+                    y: windowButton.height
+                    MenuItem {
+                        text: qsTr("Full screen")
+                        onTriggered: controls.fullScreenClicked()
+                    }
+                    MenuItem {
+                        text: qsTr("Always on top")
+                        checkable: true
+                        checked: controls.stayOnTop
+                        onTriggered: controls.stayOnTopClicked()
+                    }
+                    MenuItem {
+                        text: qsTr("Small window")
+                        onTriggered: controls.miniClicked()
+                    }
                 }
             }
         }

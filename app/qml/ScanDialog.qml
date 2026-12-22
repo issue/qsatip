@@ -223,7 +223,10 @@ Dialog {
         Button {
             text: qsTr("Start")
             visible: dialog.idle
-            enabled: dialog.system !== ""
+            // The search needs the tuner for itself.
+            enabled: dialog.system !== "" && Tv.recorder.activeCount === 0
+            ToolTip.visible: hovered && Tv.recorder.activeCount > 0
+            ToolTip.text: qsTr("A recording is running")
             onClicked: {
                 let options = {}
                 if (dialog.system === "dvbt")

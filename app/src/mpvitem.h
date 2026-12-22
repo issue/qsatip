@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QQuickFramebufferObject>
+#include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
@@ -33,6 +34,19 @@ class MpvItem : public QQuickFramebufferObject
     Q_PROPERTY(QString subtitleLanguage READ subtitleLanguage WRITE setSubtitleLanguage NOTIFY languagesChanged)
     // mpv's device name, "auto" for the system default.
     Q_PROPERTY(QString audioDevice READ audioDevice WRITE setAudioDevice NOTIFY audioDeviceChanged)
+    // Timeshift: how many minutes of live TV are kept on disk; 0 keeps a
+    // short buffer in memory only. Applies from the next channel.
+    Q_PROPERTY(int timeshiftMinutes READ timeshiftMinutes WRITE setTimeshiftMinutes NOTIFY timeshiftChanged)
+    Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY playStateChanged)
+    // Seconds on the stream's clock; the buffered range is what can be sought.
+    Q_PROPERTY(double position READ position NOTIFY positionChanged)
+    Q_PROPERTY(double bufferStart READ bufferStart NOTIFY positionChanged)
+    Q_PROPERTY(double bufferEnd READ bufferEnd NOTIFY positionChanged)
+    // Seconds of a file; 0 for live TV.
+    Q_PROPERTY(bool live READ live NOTIFY positionChanged)
+    Q_PROPERTY(double duration READ duration NOTIFY positionChanged)
+    // How far playback is behind the newest buffered picture.
+    Q_PROPERTY(double behindLive READ behindLive NOTIFY positionChanged)
 
 public:
     explicit MpvItem(QQuickItem *parent = nullptr);
@@ -85,6 +99,20 @@ public:
     Q_INVOKABLE void cycleAudio();
     Q_INVOKABLE void cycleSubtitle();
 
+    int timeshiftMinutes() const { return m_timeshiftMinutes; }
+    void setTimeshiftMinutes(int minutes);
+    bool paused() const { return m_paused; }
+    void setPaused(bool paused);
+    double position() const { return m_position; }
+    double bufferStart() const { return m_bufferStart; }
+    double bufferEnd() const { return m_bufferEnd; }
+    double duration() const { return m_live ? 0 : m_duration; }
+    bool live() const { return m_live; }
+    double behindLive() const { return m_live ? qMax(0.0, m_bufferEnd - m_position) : 0; }
+    Q_INVOKABLE void seekBy(double seconds);
+    Q_INVOKABLE void seekTo(double seconds);
+    Q_INVOKABLE void goLive();
+
 signals:
     void videoRunningChanged();
     void videoInfoChanged();
@@ -94,6 +122,9 @@ signals:
     void languagesChanged();
     void audioDeviceChanged();
     void playbackError(const QString &message);
+    void timeshiftChanged();
+    void playStateChanged();
+    void positionChanged();
 
 private:
     void handleEvents();
@@ -101,6 +132,8 @@ private:
     void refreshInfo();
     void refreshTracks();
     void applyLanguages();
+    void applyCache();
+    void refreshPosition();
 
     mpv_handle *m_mpv = nullptr;
     bool m_videoRunning = false;
@@ -117,6 +150,14 @@ private:
     QString m_audioLanguage;
     QString m_subtitleLanguage;
     QString m_audioDevice = QStringLiteral("auto");
+    int m_timeshiftMinutes = 30;
+    bool m_paused = false;
+    double m_position = 0;
+    double m_bufferStart = 0;
+    double m_bufferEnd = 0;
+    double m_duration = 0;
+    bool m_live = false;
+    QTimer *m_positionTimer = nullptr;
 
     friend class MpvRenderer;
 };

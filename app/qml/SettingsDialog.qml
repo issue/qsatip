@@ -213,6 +213,21 @@ Dialog {
         // Recording.
         ColumnLayout {
             spacing: 10
+            Section { text: qsTr("Timeshift") }
+            RowLayout {
+                Label { text: qsTr("Keep the last") }
+                SpinBox {
+                    from: 0; to: 240; stepSize: 15
+                    value: dialog.player ? dialog.player.timeshiftMinutes : 0
+                    onValueModified: dialog.player.timeshiftMinutes = value
+                }
+                Label { text: qsTr("minutes of live TV on disk") }
+            }
+            Note {
+                text: qsTr("Pause and rewind live TV with Space, ← and →; End goes back to live. An hour of an HD channel "
+                           + "takes about 5 GB in the cache folder, at most half of the free space. 0 keeps a short buffer in memory. "
+                           + "Applies from the next channel.")
+            }
             Section { text: qsTr("Folder") }
             RowLayout {
                 TextField {

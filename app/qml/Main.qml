@@ -61,6 +61,7 @@ ApplicationWindow {
         property alias audioLanguage: player.audioLanguage
         property alias subtitleLanguage: player.subtitleLanguage
         property alias audioDevice: player.audioDevice
+        property alias timeshiftMinutes: player.timeshiftMinutes
     }
     Settings {
         id: channelSettings
@@ -124,8 +125,15 @@ ApplicationWindow {
 
             Keys.onUpPressed: Tv.zap(-1)
             Keys.onDownPressed: Tv.zap(1)
+            Keys.onSpacePressed: { player.paused = !player.paused; controls.show() }
+            Keys.onLeftPressed: (event) => { player.seekBy(event.modifiers & Qt.ShiftModifier ? -60 : -10); controls.show() }
+            Keys.onRightPressed: (event) => { player.seekBy(event.modifiers & Qt.ShiftModifier ? 60 : 10); controls.show() }
             Keys.onPressed: (event) => {
-                if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9) {
+                if (event.key === Qt.Key_End) {
+                    player.goLive()
+                    controls.show()
+                    event.accepted = true
+                } else if (event.key >= Qt.Key_0 && event.key <= Qt.Key_9) {
                     numberEntry.add(event.key - Qt.Key_0)
                     event.accepted = true
                 } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && numberEntry.text !== "") {

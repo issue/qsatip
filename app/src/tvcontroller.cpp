@@ -846,6 +846,10 @@ void TvController::updateGuide()
 {
     if (m_updater->running() || m_scan->running())
         return;
+    if (m_recorder->activeCount() > 0) {
+        setMessage(tr("The guide is updated when no recording runs"));
+        return;
+    }
     // One visit per transponder: the first channel of each.
     QList<EpgUpdater::Target> targets;
     QSet<QString> seen;

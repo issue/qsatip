@@ -3,12 +3,16 @@
 
 #include "mpvsource.h"
 
+#include <QDir>
+#include <QFile>
 #include <QLocale>
 #include <QLoggingCategory>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
 #include <QQuickOpenGLUtils>
 #include <QQuickWindow>
+#include <QStandardPaths>
+#include <QStorageInfo>
 
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
@@ -173,6 +177,15 @@ MpvItem::MpvItem(QQuickItem *parent) : QQuickFramebufferObject(parent)
     // Start faster on live TS.
     mpv_set_option_string(m_mpv, "demuxer-lavf-analyzeduration", "1");
     mpv_set_option_string(m_mpv, "demuxer-lavf-probesize", "1000000");
+    // The cache is the timeshift buffer: mpv reads on while paused and can
+    // seek within what it holds, though the live stream itself cannot seek.
+    mpv_set_option_string(m_mpv, "cache", "yes");
+    mpv_set_option_string(m_mpv, "force-seekable", "yes");
+    mpv_set_option_string(m_mpv, "demuxer-seekable-cache", "yes");
+    mpv_set_option_string(m_mpv, "demuxer-cache-unlink-files", "immediate");
+    // Do not stop to fill the cache at the live edge.
+    mpv_set_option_string(m_mpv, "cache-pause", "no");
+    applyCache();
     mpv_request_log_messages(m_mpv, "error");
 
     if (mpv_initialize(m_mpv) < 0)
@@ -181,6 +194,11 @@ MpvItem::MpvItem(QQuickItem *parent) : QQuickFramebufferObject(parent)
     MpvSource::install(m_mpv);
     for (const char *name : {"video-params", "hwdec-current"})
         mpv_observe_property(m_mpv, 0, name, MPV_FORMAT_NONE);
+    mpv_observe_property(m_mpv, 2, "pause", MPV_FORMAT_FLAG);
+    m_positionTimer = new QTimer(this);
+    m_positionTimer->setInterval(500);
+    connect(m_positionTimer, &QTimer::timeout, this, &MpvItem::refreshPosition);
+    m_positionTimer->start();
     // Userdata 1: the track lists.
     for (const char *name : {"track-list", "aid", "sid"})
         mpv_observe_property(m_mpv, 1, name, MPV_FORMAT_NONE);
@@ -206,9 +224,133 @@ QQuickFramebufferObject::Renderer *MpvItem::createRenderer() const
     return new MpvRenderer(const_cast<MpvItem *>(this));
 }
 
+void MpvItem::applyCache()
+{
+    QByteArray bytes = "150MiB";
+    QByteArray back = "100MiB";
+    const bool disk = m_timeshiftMinutes > 0;
+    if (disk) {
+        // About 12 Mbit/s, an HD channel.
+        const qint64 size = qint64(m_timeshiftMinutes) * 60 * 1500 * 1000;
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/timeshift"_s;
+        QDir().mkpath(dir);
+        // Leave room on the disk.
+        const qint64 room = QStorageInfo(dir).bytesAvailable() / 2;
+        const qint64 use = room > 0 ? qMin(size, room) : size;
+        bytes = back = QByteArray::number(use);
+        mpv_set_option_string(m_mpv, "demuxer-cache-dir", QFile::encodeName(dir).constData());
+    }
+    mpv_set_option_string(m_mpv, "cache-on-disk", disk ? "yes" : "no");
+    // Forward: what comes in while paused. Back: what can be rewound.
+    mpv_set_option_string(m_mpv, "demuxer-max-bytes", bytes.constData());
+    mpv_set_option_string(m_mpv, "demuxer-max-back-bytes", back.constData());
+}
+
+void MpvItem::setTimeshiftMinutes(int minutes)
+{
+    minutes = qBound(0, minutes, 240);
+    if (minutes == m_timeshiftMinutes)
+        return;
+    m_timeshiftMinutes = minutes;
+    applyCache();
+    emit timeshiftChanged();
+}
+
+void MpvItem::setPaused(bool paused)
+{
+    int flag = paused ? 1 : 0;
+    mpv_set_property(m_mpv, "pause", MPV_FORMAT_FLAG, &flag);
+}
+
+void MpvItem::seekBy(double seconds)
+{
+    if (m_live) {
+        seekTo(m_position + seconds);
+        return;
+    }
+    command({u"seek"_s, QString::number(seconds), u"relative"_s});
+}
+
+void MpvItem::seekTo(double seconds)
+{
+    double target = seconds;
+    if (m_live) {
+        if (m_bufferEnd <= m_bufferStart)
+            return;
+        // Not to the very end: there is nothing to show past it yet.
+        target = qBound(m_bufferStart, seconds, qMax(m_bufferStart, m_bufferEnd - 1.0));
+    }
+    command({u"seek"_s, QString::number(target, 'f', 3), u"absolute"_s});
+    m_position = target;
+    emit positionChanged();
+}
+
+void MpvItem::goLive()
+{
+    if (m_live && m_bufferEnd > m_bufferStart)
+        seekTo(m_bufferEnd);
+    setPaused(false);
+}
+
+void MpvItem::refreshPosition()
+{
+    if (!m_videoRunning) {
+        if (m_position != 0 || m_bufferEnd != 0 || m_duration != 0) {
+            m_position = m_bufferStart = m_bufferEnd = m_duration = 0;
+            emit positionChanged();
+        }
+        return;
+    }
+    double pos = 0, duration = 0;
+    mpv_get_property(m_mpv, "time-pos", MPV_FORMAT_DOUBLE, &pos);
+    if (mpv_get_property(m_mpv, "duration", MPV_FORMAT_DOUBLE, &duration) < 0)
+        duration = 0;
+    double start = 0, end = 0;
+    mpv_node state;
+    if (mpv_get_property(m_mpv, "demuxer-cache-state", MPV_FORMAT_NODE, &state) >= 0) {
+        if (state.format == MPV_FORMAT_NODE_MAP) {
+            for (int i = 0; i < state.u.list->num; ++i) {
+                if (qstrcmp(state.u.list->keys[i], "seekable-ranges") != 0)
+                    continue;
+                const mpv_node &ranges = state.u.list->values[i];
+                if (ranges.format != MPV_FORMAT_NODE_ARRAY)
+                    continue;
+                // The range that holds the playback position, else the last.
+                for (int r = 0; r < ranges.u.list->num; ++r) {
+                    const mpv_node &range = ranges.u.list->values[r];
+                    if (range.format != MPV_FORMAT_NODE_MAP)
+                        continue;
+                    double s = 0, e = 0;
+                    for (int k = 0; k < range.u.list->num; ++k) {
+                        const QVariant v = nodeValue(range.u.list->values[k]);
+                        if (qstrcmp(range.u.list->keys[k], "start") == 0)
+                            s = v.toDouble();
+                        else if (qstrcmp(range.u.list->keys[k], "end") == 0)
+                            e = v.toDouble();
+                    }
+                    start = s;
+                    end = e;
+                    if (s <= pos && pos <= e)
+                        break;
+                }
+            }
+        }
+        mpv_free_node_contents(&state);
+    }
+    if (pos != m_position || start != m_bufferStart || end != m_bufferEnd || duration != m_duration) {
+        m_position = pos;
+        m_bufferStart = start;
+        m_bufferEnd = end;
+        m_duration = duration;
+        emit positionChanged();
+    }
+}
+
 void MpvItem::load(const QString &url)
 {
     setVideoRunning(false);
+    setPaused(false);
+    m_live = url.startsWith(u"satip://");
     command({QStringLiteral("loadfile"), url});
 }
 
@@ -292,7 +434,14 @@ void MpvItem::handleEvents()
             break;
         }
         case MPV_EVENT_PROPERTY_CHANGE:
-            if (event->reply_userdata == 1)
+            if (event->reply_userdata == 2) {
+                auto *prop = static_cast<mpv_event_property *>(event->data);
+                const bool p = prop->format == MPV_FORMAT_FLAG && *static_cast<int *>(prop->data);
+                if (p != m_paused) {
+                    m_paused = p;
+                    emit playStateChanged();
+                }
+            } else if (event->reply_userdata == 1)
                 refreshTracks();
             else
                 refreshInfo();
