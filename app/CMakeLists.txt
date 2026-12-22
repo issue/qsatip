@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-find_package(Qt6 6.5 REQUIRED COMPONENTS Gui Qml Quick QuickControls2 OpenGL Sql)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Gui Qml Quick QuickControls2 OpenGL Sql LinguistTools)
 find_package(PkgConfig REQUIRED)
 
 # Homebrew keeps libarchive, which mpv's pkg-config file needs, out of the
@@ -41,6 +41,14 @@ qt_add_qml_module(qsatip
     VERSION 1.0
     QML_FILES qml/Main.qml qml/Osd.qml qml/PlayerControls.qml qml/ChannelSidebar.qml qml/ScanDialog.qml qml/TextDialog.qml qml/GuidePanel.qml qml/GuideGrid.qml qml/StreamInfo.qml qml/ChannelLogo.qml qml/LogoDialog.qml qml/SettingsDialog.qml qml/ServerDialog.qml
         qml/RecordingsDialog.qml qml/TeletextPanel.qml qml/ChannelOverlay.qml qml/TvMenu.qml qml/WelcomeDialog.qml qml/AntennaSetup.qml
+)
+
+# English is the source language; the German file holds the translations.
+qt_add_translations(qsatip
+    TS_FILES i18n/qsatip_de.ts
+    SOURCE_TARGETS qsatip
+    RESOURCE_PREFIX /i18n
+    LUPDATE_OPTIONS -no-obsolete -locations none
 )
 
 target_include_directories(qsatip PRIVATE src)

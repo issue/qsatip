@@ -10,6 +10,9 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QGuiApplication>
+#include <QLibraryInfo>
+#include <QLocale>
+#include <QTranslator>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -87,6 +90,20 @@ int main(int argc, char *argv[])
     QGuiApplication::setOrganizationName(QStringLiteral("qsatip"));
     QGuiApplication::setApplicationVersion(satip::version());
     setUpLogging();
+
+    // Language: the setting, else the system's. English needs no file.
+    const QString language = QSettings().value(QStringLiteral("ui/language")).toString();
+    const QLocale locale = language.isEmpty() ? QLocale::system() : QLocale(language);
+    QTranslator appTranslator;
+    QTranslator qtTranslator;
+    if (appTranslator.load(locale, QStringLiteral("qsatip"), QStringLiteral("_"), QStringLiteral(":/i18n"))) {
+        QGuiApplication::installTranslator(&appTranslator);
+        // Qt's own texts (standard buttons, file dialogs), where installed.
+        if (qtTranslator.load(locale, QStringLiteral("qt"), QStringLiteral("_"), QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
+            QGuiApplication::installTranslator(&qtTranslator);
+    }
+    if (!language.isEmpty())
+        QLocale::setDefault(locale);
     // libmpv needs the C locale for numbers.
     std::setlocale(LC_NUMERIC, "C");
 

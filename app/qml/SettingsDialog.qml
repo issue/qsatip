@@ -69,6 +69,24 @@ Dialog {
                 }
             }
             RowLayout {
+                Label { text: qsTr("Language") }
+                ComboBox {
+                    id: languageBox
+                    // Language names stay in their own language.
+                    readonly property var codes: ["", "en", "de"]
+                    property string startLanguage
+                    Component.onCompleted: startLanguage = uiSettings.language
+                    model: [qsTr("Like the system"), "English", "Deutsch"]
+                    currentIndex: Math.max(0, codes.indexOf(uiSettings.language))
+                    onActivated: (index) => uiSettings.language = codes[index]
+                }
+                Label {
+                    visible: uiSettings.language !== languageBox.startLanguage
+                    text: qsTr("Takes effect at the next start.")
+                    opacity: 0.6
+                }
+            }
+            RowLayout {
                 Label { text: qsTr("Accent colour") }
                 Repeater {
                     model: Theme.accents
@@ -362,6 +380,12 @@ Dialog {
         property bool debug: false
         property bool file: false
     }
+    Settings {
+        id: uiSettings
+        category: "ui"
+        property string language
+    }
+
     Settings {
         category: "log"
         property alias debug: logSettings.debug
