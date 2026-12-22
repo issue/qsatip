@@ -9,15 +9,6 @@
 
 namespace satip {
 
-namespace {
-
-// After a stream closes, SatPI takes a moment to free the tuner and answers
-// 503 meanwhile; a retune hits that every time.
-constexpr int BusyRetries = 5;
-constexpr int BusyRetryDelayMs = 700;
-
-}
-
 HttpEngine::HttpEngine(const Stream::Options &options, std::shared_ptr<StreamShared> shared)
     : StreamEngine(options, std::move(shared))
 {
@@ -167,9 +158,10 @@ void HttpEngine::onFinished()
     if (status >= 300) {
         const QByteArray body = reply->isOpen() ? reply->readAll() : QByteArray();
         error = Error::fromStatus(status, reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString(), body);
-        if (status == 503 && m_attempt < BusyRetries) {
+        // SatPI frees the tuner a moment after the old request closed; a retune hits that every time.
+        if (status == 503 && m_attempt < m_options.busyRetries) {
             qCDebug(lcHttp) << "server busy, trying again";
-            m_retry.start(BusyRetryDelayMs);
+            m_retry.start(m_options.busyRetryDelayMs);
             return;
         }
     } else if (reply->error() != QNetworkReply::NoError) {

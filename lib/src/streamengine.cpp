@@ -84,6 +84,7 @@ void RtspEngine::open(const TuneRequest &request)
     m_pendingRetune.reset();
     m_closeRequested = false;
     m_keepAliveFailures = 0;
+    m_setupAttempts = 0;
     setState(Stream::State::Opening);
 
     if (!m_rtsp) {
@@ -164,6 +165,20 @@ void RtspEngine::onSetupReply(const RtspResponse &response, const Error &error)
         if (m_closeRequested) {
             cleanup();
             setState(Stream::State::Idle);
+            return;
+        }
+        if (error.kind == Error::Kind::ServiceUnavailable && m_setupAttempts < m_options.busyRetries) {
+            ++m_setupAttempts;
+            qCDebug(lcRtsp) << "server busy, SETUP again in" << m_options.busyRetryDelayMs << "ms";
+            const quint64 generation = m_generation;
+            QTimer::singleShot(m_options.busyRetryDelayMs, this, [this, generation] {
+                if (generation == m_generation && !m_closeRequested)
+                    setup();
+                else if (generation == m_generation) {
+                    cleanup();
+                    setState(Stream::State::Idle);
+                }
+            });
             return;
         }
         Error e = error;
@@ -372,6 +387,7 @@ void RtspEngine::setupAgain()
         m_pendingRetune.reset();
     }
     m_receiver->resetSequence();
+    m_setupAttempts = 0;
     setState(Stream::State::Opening);
     setup();
 }

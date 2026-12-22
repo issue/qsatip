@@ -244,6 +244,11 @@ void FakeRtspServer::handle(QTcpSocket *socket, const QByteArray &text)
     const QByteArray sessionHeader = "Session: " + m_session + (sendTimeout ? ";timeout=" + QByteArray::number(timeout) : QByteArray());
 
     if (r.method == "SETUP") {
+        if (busySetups > 0) {
+            --busySetups;
+            reply(socket, 503, cseq, {}, "No-More: frontends");
+            return;
+        }
         if (setupStatus != 200) {
             reply(socket, setupStatus, cseq, {}, setupErrorBody);
             return;

@@ -6,8 +6,23 @@
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
 #include <QSurfaceFormat>
+#include <QTimer>
+
+#include <atomic>
+#include <csignal>
 
 #include <clocale>
+
+namespace {
+
+std::atomic<bool> quitRequested{false};
+
+void onQuitSignal(int)
+{
+    quitRequested = true;
+}
+
+}
 
 int main(int argc, char *argv[])
 {
@@ -37,6 +52,16 @@ int main(int argc, char *argv[])
     parser.addOption(server);
     parser.process(app);
     app.setProperty("extraServers", parser.values(server));
+
+    // Ctrl+C and SIGTERM end the app normally, so the stream gets its TEARDOWN.
+    std::signal(SIGINT, onQuitSignal);
+    std::signal(SIGTERM, onQuitSignal);
+    QTimer quitCheck;
+    QObject::connect(&quitCheck, &QTimer::timeout, &app, [] {
+        if (quitRequested)
+            QCoreApplication::quit();
+    });
+    quitCheck.start(200);
 
     QQmlApplicationEngine engine;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,

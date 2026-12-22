@@ -93,6 +93,7 @@ private:
     QString m_transportText;
     QTimer m_keepAlive{this};
     int m_keepAliveFailures = 0;
+    int m_setupAttempts = 0;
     quint64 m_generation = 0; // bumps on cleanup, so stale callbacks do nothing
 };
 

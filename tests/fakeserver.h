@@ -101,6 +101,7 @@ public:
     bool closeAfterReply = false; // like "Connection: close" servers
     int setupStatus = 200;
     QByteArray setupErrorBody;
+    int busySetups = 0;           // answer this many SETUPs with 503 first
     int playStatus = 200;         // for PLAY with a query (retune)
     bool answerOptionsWith454 = false;
     bool ignoreRequests = false;  // never reply

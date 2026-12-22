@@ -52,6 +52,7 @@ private:
         o.rtspPort = server.port();
         o.requestTimeoutMs = 1000;
         o.deadAfterMs = 500;
+        o.busyRetryDelayMs = 50;
         return o;
     }
 
@@ -262,6 +263,33 @@ private slots:
         stream.open(tune(538));
         QVERIFY(waitForState(stream, Stream::State::Playing));
         QVERIFY(!stream.lastError().isError());
+    }
+
+    void busyTunerRetried()
+    {
+        FakeRtspServer server;
+        server.busySetups = 2;
+        Stream stream(options(server));
+        QSignalSpy errors(&stream, &Stream::errorOccurred);
+        stream.open(tune(538));
+        QVERIFY(waitForState(stream, Stream::State::Playing));
+        QCOMPARE(server.count("SETUP"), 3);
+        QCOMPARE(errors.size(), 0);
+    }
+
+    void closeWhileWaitingForTuner()
+    {
+        FakeRtspServer server;
+        server.busySetups = 100;
+        Stream::Options o = options(server);
+        o.busyRetryDelayMs = 300;
+        Stream stream(o);
+        stream.open(tune(538));
+        QTRY_COMPARE(server.count("SETUP"), 1);
+        stream.close();
+        QVERIFY(waitForState(stream, Stream::State::Idle));
+        QTest::qWait(500);
+        QCOMPARE(server.count("SETUP"), 1);
     }
 
     void requestTimeout()

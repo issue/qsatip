@@ -265,8 +265,15 @@ void TvController::play(int channelIndex)
             setMessage(e.message);
     });
     connect(m_stream, &Stream::signalStatusChanged, this, [this](const SignalStatus &s) {
+        const bool wasLocked = m_signal && m_signal->lock;
         m_signal = s;
         emit statsChanged();
+        if (m_player && m_player->videoRunning())
+            return;
+        if (!s.lock)
+            setMessage(tr("No signal (level %1 %)").arg(qRound(s.levelPercent())));
+        else if (!wasLocked)
+            setMessage(tr("Tuning…"));
     });
     connect(m_stream, &Stream::aliveChanged, this, [this](bool alive) {
         if (!alive && m_stream->state() == Stream::State::Playing)

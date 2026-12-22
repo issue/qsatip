@@ -77,6 +77,10 @@ public:
         QString multicastInterface;
 
         int requestTimeoutMs = 5000;
+        // A 503 is retried this often: a server frees a tuner only a moment
+        // after the TEARDOWN of the session that used it.
+        int busyRetries = 5;
+        int busyRetryDelayMs = 700;
         int deadAfterMs = 2000;
         int receiveBufferSize = 4 * 1024 * 1024;
         qsizetype bufferSize = TsBuffer::DefaultCapacity;
