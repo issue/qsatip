@@ -212,6 +212,32 @@ private slots:
         QVERIFY(changed.size() >= 8);
     }
 
+    void m3uExport()
+    {
+        ChannelStore store;
+        store.mergeScan(scan({service(1, "ZDF"), service(2, "3sat"), service(3, "KiKA")}));
+        store.channels[0].name = QStringLiteral("Zett");
+        const QByteArray m3u = store.toM3u({2, 0}, QStringLiteral("192.0.2.82"));
+        const auto entries = parseM3u(m3u);
+        QCOMPARE(entries.size(), 2);
+        QCOMPARE(entries[0].name, QStringLiteral("KiKA"));
+        QCOMPARE(entries[0].lcn, 1);
+        QCOMPARE(entries[1].name, QStringLiteral("Zett"));
+        QCOMPARE(entries[1].url.toString(), QStringLiteral("rtsp://192.0.2.82/?freq=570&bw=8&msys=dvbt2&plp=0&pids=0,1"));
+
+        // The view without hidden channels is what gets exported.
+        ChannelModel model(&store);
+        model.reset();
+        model.setHidden(1, true);
+        QCOMPARE(model.exportChannels(), (QList<int>{0, 2}));
+
+        // An exported list imports again.
+        ChannelStore again;
+        again.mergeM3u(entries);
+        QCOMPARE(names(again), (QStringList{"KiKA", "Zett"}));
+        QCOMPARE(again.entry(1, QStringLiteral("192.0.2.82")).tune->toQuery(), QStringLiteral("freq=570&bw=8&msys=dvbt2&plp=0&pids=0,1"));
+    }
+
     void sorting()
     {
         ChannelStore store;

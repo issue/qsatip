@@ -58,6 +58,8 @@ public:
     // The next channel of the current view (hidden and filtered ones skipped).
     int neighbour(int channelIndex, int delta) const;
     QString source() const;
+    // The channels of the current view without hidden ones, ignoring the search.
+    QList<int> exportChannels() const;
 
     Q_INVOKABLE int rowOfChannel(int channelIndex) const;
     Q_INVOKABLE int channelOfRow(int row) const;

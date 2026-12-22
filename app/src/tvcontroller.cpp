@@ -8,9 +8,14 @@
 #include <QLoggingCategory>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QFileInfo>
+#include <QRegularExpression>
+#include <QSaveFile>
 #include <QSettings>
+#include <QStandardPaths>
 
 using namespace satip;
+using namespace Qt::StringLiterals;
 
 Q_LOGGING_CATEGORY(lcTv, "qsatip.tv", QtInfoMsg)
 
@@ -240,6 +245,75 @@ void TvController::fetchServerList(bool merge)
         if (!merge)
             restoreLastChannel();
     });
+}
+
+namespace {
+
+bool isM3uFile(const QString &path)
+{
+    return path.endsWith(u".m3u", Qt::CaseInsensitive) || path.endsWith(u".m3u8", Qt::CaseInsensitive);
+}
+
+}
+
+QString TvController::suggestedExportName(bool m3u) const
+{
+    const ServerInfo *server = m_servers->server(m_currentServer);
+    QString name = server ? server->displayName() : QStringLiteral("channels");
+    name.replace(QRegularExpression(QStringLiteral("[^\\w.-]+")), QStringLiteral("-"));
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    return QUrl::fromLocalFile(dir + u'/' + name + (m3u ? u".m3u"_s : u".json"_s)).toString();
+}
+
+bool TvController::exportChannels(const QUrl &file)
+{
+    const QString path = file.toLocalFile();
+    const ServerInfo *server = m_servers->server(m_currentServer);
+    if (path.isEmpty() || !server)
+        return false;
+    const QByteArray data = isM3uFile(path) ? m_store.toM3u(m_channels->exportChannels(), server->host()) : m_store.toJson();
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly) || out.write(data) < 0 || !out.commit()) {
+        setMessage(tr("Could not write %1: %2").arg(path, out.errorString()));
+        return false;
+    }
+    setMessage(tr("Saved %1").arg(QFileInfo(path).fileName()));
+    return true;
+}
+
+bool TvController::importChannels(const QUrl &file)
+{
+    const QString path = file.toLocalFile();
+    const ServerInfo *server = m_servers->server(m_currentServer);
+    if (path.isEmpty() || !server)
+        return false;
+    QFile in(path);
+    if (!in.open(QIODevice::ReadOnly)) {
+        setMessage(tr("Could not read %1: %2").arg(path, in.errorString()));
+        return false;
+    }
+    const QByteArray data = in.readAll();
+    if (isM3uFile(path) || data.trimmed().startsWith("#EXTM3U")) {
+        const QList<M3uEntry> entries = parseM3u(data, server->location);
+        if (entries.isEmpty()) {
+            setMessage(tr("%1 has no channels").arg(QFileInfo(path).fileName()));
+            return false;
+        }
+        m_store.mergeM3u(entries);
+    } else {
+        QString error;
+        auto store = ChannelStore::fromJson(data, &error);
+        if (!store) {
+            setMessage(tr("%1 is no channel list: %2").arg(QFileInfo(path).fileName(), error));
+            return false;
+        }
+        m_store = *store;
+    }
+    saveStore();
+    m_channels->reset();
+    emit currentChannelChanged();
+    setMessage(tr("%n channel(s) in the list", nullptr, int(m_store.channels.size())));
+    return true;
 }
 
 void TvController::saveStore()

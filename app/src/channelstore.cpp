@@ -206,6 +206,20 @@ void ChannelStore::sortByName()
     });
 }
 
+QByteArray ChannelStore::toM3u(const QList<int> &indexes, const QString &host, int rtspPort) const
+{
+    QByteArray out = "#EXTM3U\n";
+    int number = 0;
+    for (int i : indexes) {
+        const M3uEntry e = entry(i, host, rtspPort);
+        if (e.rawUrl.isEmpty())
+            continue;
+        out += QStringLiteral("#EXTINF:0,%1. %2\n").arg(++number).arg(channels[i].name).toUtf8();
+        out += e.rawUrl.toUtf8() + '\n';
+    }
+    return out;
+}
+
 QByteArray ChannelStore::toJson() const
 {
     QJsonArray list;

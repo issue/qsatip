@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import QSatip
 
@@ -61,8 +62,23 @@ Pane {
                     MenuItem { text: qsTr("Sort by number"); onTriggered: sidebar.channels.sortByNumber() }
                     MenuItem { text: qsTr("Sort by name"); onTriggered: sidebar.channels.sortByName() }
                     MenuItem {
-                        text: qsTr("Add channels from the server's list")
+                        text: qsTr("Load the server's channel list")
                         onTriggered: Tv.importServerList()
+                    }
+                    MenuSeparator {}
+                    MenuItem {
+                        text: qsTr("Export for other players (M3U)…")
+                        enabled: sidebar.channels.totalCount > 0
+                        onTriggered: exportDialog.openFor(true)
+                    }
+                    MenuItem {
+                        text: qsTr("Back up the channel list…")
+                        enabled: sidebar.channels.totalCount > 0
+                        onTriggered: exportDialog.openFor(false)
+                    }
+                    MenuItem {
+                        text: qsTr("Import a channel list…")
+                        onTriggered: importDialog.open()
                     }
                     MenuSeparator {}
                     MenuItem {
@@ -366,5 +382,48 @@ Pane {
     TextDialog {
         id: textDialog
         parent: Overlay.overlay
+    }
+
+    FileDialog {
+        id: exportDialog
+        property bool m3u: true
+        fileMode: FileDialog.SaveFile
+        title: m3u ? qsTr("Export channels as M3U") : qsTr("Back up the channel list")
+        nameFilters: m3u ? [qsTr("M3U playlists (*.m3u *.m3u8)")] : [qsTr("Channel lists (*.json)")]
+        defaultSuffix: m3u ? "m3u" : "json"
+        function openFor(asM3u) {
+            m3u = asM3u
+            selectedFile = Tv.suggestedExportName(asM3u)
+            open()
+        }
+        onAccepted: Tv.exportChannels(selectedFile)
+    }
+
+    FileDialog {
+        id: importDialog
+        fileMode: FileDialog.OpenFile
+        title: qsTr("Import a channel list")
+        nameFilters: [qsTr("Channel lists (*.json *.m3u *.m3u8)"), qsTr("All files (*)")]
+        onAccepted: {
+            if (sidebar.channels.totalCount === 0)
+                Tv.importChannels(selectedFile)
+            else
+                confirmImport.open()
+        }
+    }
+
+    Dialog {
+        id: confirmImport
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Replace the channel list?")
+        standardButtons: Dialog.Yes | Dialog.Cancel
+        Label {
+            width: 340
+            wrapMode: Text.Wrap
+            text: qsTr("The list of this server is replaced by the imported one. A backup (.json) brings back its favourites too; for an M3U list, channels that are in both keep their names and hidden state.")
+        }
+        onAccepted: Tv.importChannels(importDialog.selectedFile)
     }
 }

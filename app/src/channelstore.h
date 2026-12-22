@@ -67,6 +67,9 @@ public:
     void sortByLcn();
     void sortByName();
 
+    // Extended M3U of the given channels, numbered in that order.
+    QByteArray toM3u(const QList<int> &indexes, const QString &host, int rtspPort = 554) const;
+
     QByteArray toJson() const;
     static std::optional<ChannelStore> fromJson(const QByteArray &json, QString *error = nullptr);
 

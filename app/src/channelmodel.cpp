@@ -144,6 +144,13 @@ void ChannelModel::updateNumbers()
     }
 }
 
+QList<int> ChannelModel::exportChannels() const
+{
+    QList<int> list = viewChannels(false);
+    list.removeIf([this](int i) { return m_store->channels[i].hidden; });
+    return list;
+}
+
 int ChannelModel::neighbour(int channelIndex, int delta) const
 {
     // Zapping never lands on hidden channels, also while editing.

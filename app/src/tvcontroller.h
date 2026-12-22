@@ -71,6 +71,11 @@ public:
     Q_INVOKABLE void reloadChannels();
     // Merges the server's M3U list into the channel list.
     Q_INVOKABLE void importServerList();
+    // By file extension: .m3u/.m3u8 (the current view, for other players) or
+    // .json (the whole list with favourites). Import replaces the list.
+    Q_INVOKABLE bool exportChannels(const QUrl &file);
+    Q_INVOKABLE bool importChannels(const QUrl &file);
+    Q_INVOKABLE QString suggestedExportName(bool m3u) const;
     Q_INVOKABLE void play(int channelIndex);
     Q_INVOKABLE void zap(int delta);
     // By channel number; false when no channel has it.
