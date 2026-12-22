@@ -1,9 +1,221 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "scancontroller.h"
 
-using namespace satip;
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QLocale>
+#include <QProcess>
+#include <QTemporaryDir>
 
-ScanController::ScanController(QObject *parent) : QObject(parent) {}
+#include <functional>
+#include <QSettings>
+#include <QStandardPaths>
+
+using namespace satip;
+using namespace Qt::StringLiterals;
+
+ScanController::ScanController(QObject *parent) : QObject(parent), m_tables(tableRoots()) {}
+
+QStringList ScanController::tableRoots()
+{
+    // A downloaded update first, then the copy inside the app.
+    return {QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + u"/dtv-scan-tables"_s,
+            u":/dtv-scan-tables"_s};
+}
+
+QString ScanController::tablesInfo() const
+{
+    if (!m_tablesMessage.isEmpty())
+        return m_tablesMessage;
+    const QString updated = tableRoots().first();
+    if (QFile::exists(updated + u"/SOURCE"_s)) {
+        const QDateTime when = QFileInfo(updated + u"/SOURCE"_s).lastModified();
+        return tr("Updated on %1").arg(QLocale().toString(when.date(), QLocale::ShortFormat));
+    }
+    QFile f(u":/dtv-scan-tables/SOURCE"_s);
+    if (f.open(QIODevice::ReadOnly)) {
+        for (const QByteArray &line : f.readAll().split('\n')) {
+            if (line.startsWith("Last-Modified:"))
+                return tr("From the app, as of %1").arg(QString::fromLatin1(line.mid(14).trimmed()));
+        }
+    }
+    return {};
+}
+
+void ScanController::updateTables()
+{
+    if (m_updatingTables)
+        return;
+    m_updatingTables = true;
+    m_tablesMessage = tr("Downloading…");
+    emit tablesChanged();
+
+    auto *tmp = new QTemporaryDir;
+    auto fail = [this, tmp](const QString &why) {
+        delete tmp;
+        m_updatingTables = false;
+        m_tablesMessage = tr("Update failed: %1").arg(why);
+        emit tablesChanged();
+    };
+    // curl and tar come with macOS, Linux and Windows 10 and later. curl also
+    // speaks TLS 1.3, which linuxtv.org needs and Secure Transport lacks.
+    auto run = [this, tmp](const QString &program, const QStringList &args, std::function<void(QString)> next) {
+        auto *p = new QProcess(this);
+        p->setWorkingDirectory(tmp->path());
+        connect(p, &QProcess::finished, this, [p, next](int code, QProcess::ExitStatus status) {
+            p->deleteLater();
+            const QString err = QString::fromLocal8Bit(p->readAllStandardError()).trimmed();
+            next(status == QProcess::NormalExit && code == 0 ? QString() : (err.isEmpty() ? QStringLiteral("exit %1").arg(code) : err));
+        });
+        connect(p, &QProcess::errorOccurred, this, [p, next, program](QProcess::ProcessError e) {
+            if (e == QProcess::FailedToStart) {
+                p->deleteLater();
+                next(QStringLiteral("%1 not found").arg(program));
+            }
+        });
+        p->start(program, args);
+    };
+    run(u"curl"_s, {u"-fsSL"_s, u"--max-time"_s, u"120"_s, u"-o"_s, u"tables.tar.bz2"_s,
+                    u"https://linuxtv.org/downloads/dtv-scan-tables/dtv-scan-tables-LATEST.tar.bz2"_s},
+        [this, tmp, fail, run](const QString &error) {
+            if (!error.isEmpty())
+                return fail(error);
+            m_tablesMessage = tr("Unpacking…");
+            emit tablesChanged();
+            run(u"tar"_s, {u"-xjf"_s, u"tables.tar.bz2"_s}, [this, tmp, fail](const QString &error) {
+                const QString base = tmp->filePath(u"usr/share/dvb"_s);
+                if (!error.isEmpty() || !QDir(base + u"/dvb-s"_s).exists())
+                    return fail(error.isEmpty() ? tr("unexpected contents") : error);
+                const QString target = tableRoots().first();
+                QDir(target).removeRecursively();
+                QDir().mkpath(target);
+                bool ok = true;
+                for (const QString &name : {u"dvb-s"_s, u"dvb-t"_s, u"dvb-c"_s, u"COPYING"_s, u"COPYING.LGPL"_s})
+                    ok = QFile::rename(base + u'/' + name, target + u'/' + name) && ok;
+                if (!ok) {
+                    QDir(target).removeRecursively();
+                    return fail(tr("could not move the files"));
+                }
+                QFile source(target + u"/SOURCE"_s);
+                if (source.open(QIODevice::WriteOnly))
+                    source.write("Downloaded from https://linuxtv.org/downloads/dtv-scan-tables/\n");
+                delete tmp;
+                m_tables = ScanTables(tableRoots());
+                m_updatingTables = false;
+                m_tablesMessage.clear();
+                emit tablesChanged();
+            });
+        });
+}
+
+QVariantList ScanController::antenna() const
+{
+    QSettings settings;
+    QVariantList list;
+    for (int src = 1; src <= 4; ++src) {
+        const QVariant v = settings.value(u"antenna/src%1"_s.arg(src));
+        list << (v.isValid() ? QVariant(v.toInt()) : QVariant());
+    }
+    return list;
+}
+
+void ScanController::setAntenna(int src, const QVariant &orbital)
+{
+    if (src < 1 || src > 4)
+        return;
+    QSettings settings;
+    const QString key = u"antenna/src%1"_s.arg(src);
+    if (orbital.isNull() || !orbital.isValid())
+        settings.remove(key);
+    else
+        settings.setValue(key, orbital.toInt());
+    emit antennaChanged();
+}
+
+QString ScanController::positionName(int orbital)
+{
+    return ScanTables::positionName(orbital);
+}
+
+QVariantList ScanController::satellitePositions() const
+{
+    QVariantList list;
+    // The common positions first, in their order, then the rest east to west.
+    QList<SatellitePosition> positions = m_tables.satellites();
+    const QList<int> common = commonSatellitePositions();
+    std::stable_sort(positions.begin(), positions.end(), [&common](const SatellitePosition &a, const SatellitePosition &b) {
+        const qsizetype ia = common.indexOf(a.orbital), ib = common.indexOf(b.orbital);
+        return (ia < 0 ? common.size() : ia) < (ib < 0 ? common.size() : ib);
+    });
+    for (const SatellitePosition &p : std::as_const(positions)) {
+        QStringList names;
+        for (const QString &f : p.files)
+            names << f.section(u'-', 0, -2);
+        names.removeDuplicates();
+        list << QVariantMap{{u"orbital"_s, p.orbital}, {u"name"_s, ScanTables::positionName(p.orbital)},
+                            {u"satellites"_s, names.join(u", "_s)}};
+    }
+    return list;
+}
+
+namespace {
+
+QString folderOf(const QString &system)
+{
+    return system == u"dvbc" ? u"dvb-c"_s : u"dvb-t"_s;
+}
+
+QString countryName(const QString &code)
+{
+    const QLocale::Territory t = QLocale::codeToTerritory(code.toUpper());
+    return t == QLocale::AnyTerritory ? code.toUpper() : QLocale::territoryToString(t);
+}
+
+}
+
+QVariantList ScanController::countries(const QString &system) const
+{
+    QStringList codes;
+    for (const QString &file : m_tables.regions(folderOf(system))) {
+        const QString code = file.section(u'-', 0, 0);
+        if (code.size() == 2 && !codes.contains(code))
+            codes << code;
+    }
+    QVariantList list;
+    for (const QString &c : codes)
+        list << QVariantMap{{u"code"_s, c}, {u"name"_s, countryName(c)}};
+    std::sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
+        return a.toMap().value(u"name"_s).toString().localeAwareCompare(b.toMap().value(u"name"_s).toString()) < 0;
+    });
+    return list;
+}
+
+QVariantList ScanController::regions(const QString &system, const QString &country) const
+{
+    QVariantList list;
+    for (const QString &file : m_tables.regions(folderOf(system))) {
+        if (file.section(u'-', 0, 0) != country)
+            continue;
+        QString name = file.section(u'-', 1);
+        name.replace(u'_', u' ');
+        if (name == u"All")
+            name = tr("Whole country");
+        list << QVariantMap{{u"file"_s, file}, {u"name"_s, name}};
+    }
+    return list;
+}
+
+QString ScanController::defaultCountry(const QString &system) const
+{
+    const QString code = QLocale::territoryToCode(QLocale::system().territory()).toLower();
+    for (const QVariant &c : countries(system)) {
+        if (c.toMap().value(u"code"_s) == code)
+            return code;
+    }
+    return {};
+}
 
 ScanController::~ScanController()
 {
@@ -39,10 +251,29 @@ bool ScanController::start(const QString &system, const QVariantMap &options)
         return false;
 
     QList<ScanTarget> targets;
-    if (system == u"dvbt") {
+    const QString region = options.value(u"region"_s).toString();
+    if ((system == u"dvbt" || system == u"dvbc") && !region.isEmpty()) {
+        targets = tableTargets(m_tables.entries(folderOf(system), region));
+        if (targets.isEmpty()) {
+            emit errorOccurred(tr("No tuning data for %1.").arg(region));
+            return false;
+        }
+    } else if (system == u"dvbt") {
         const bool vhf = options.value(QStringLiteral("vhf")).toBool();
         targets = terrestrialTargets(BandPlan::europe(vhf), options.value(QStringLiteral("t2"), true).toBool(),
                                      options.value(QStringLiteral("t"), true).toBool());
+    } else if (system == u"dvbs" && options.value(u"frequency"_s).toDouble() <= 0) {
+        const int src = qMax(1, options.value(u"src"_s, 1).toInt());
+        const QVariant orbital = antenna().value(src - 1);
+        if (orbital.isNull()) {
+            emit errorOccurred(tr("Set the satellite of input %1 first, or give a transponder.").arg(src));
+            return false;
+        }
+        targets = tableTargets(m_tables.satelliteEntries(orbital.toInt(), src));
+        if (targets.isEmpty()) {
+            emit errorOccurred(tr("No tuning data for %1.").arg(ScanTables::positionName(orbital.toInt())));
+            return false;
+        }
     } else if (system == u"dvbc") {
         const double freq = options.value(QStringLiteral("frequency")).toDouble();
         const int sr = options.value(QStringLiteral("symbolRate")).toInt();
@@ -87,12 +318,53 @@ bool ScanController::start(const QString &system, const QVariantMap &options)
     clearFound();
     m_hasResult = false;
     m_result = {};
+    m_detecting = false;
 
     Scanner::Options so;
     so.host = m_host;
     so.rtspPort = m_rtspPort;
     delete m_scanner;
     m_scanner = new Scanner(so, this);
+    connectScanner();
+    m_scanner->start(targets);
+    emit stateChanged();
+    return true;
+}
+
+bool ScanController::detectSatellites(const QVariantList &inputs)
+{
+    if (running() || m_host.isEmpty())
+        return false;
+    QList<int> sources;
+    for (const QVariant &v : inputs)
+        sources << v.toInt();
+    const QList<ScanTarget> targets = satelliteDetectionTargets(m_tables, sources, commonSatellitePositions());
+    if (targets.isEmpty())
+        return false;
+    emit aboutToStart();
+    clearFound();
+    m_hasResult = false;
+    m_result = {};
+    m_detecting = true;
+
+    Scanner::Options so;
+    so.host = m_host;
+    so.rtspPort = m_rtspPort;
+    so.followNit = false;
+    delete m_scanner;
+    m_scanner = new Scanner(so, this);
+    connectScanner();
+    connect(m_scanner, &Scanner::tuning, this, [this](const TuneRequest &r) {
+        m_status = tr("Input %1: trying %2 MHz").arg(r.src.value_or(1)).arg(r.freq.value_or(0));
+        emit progressChanged();
+    });
+    m_scanner->start(targets);
+    emit stateChanged();
+    return true;
+}
+
+void ScanController::connectScanner()
+{
     connect(m_scanner, &Scanner::tuning, this, [this](const TuneRequest &r) {
         m_status = tr("Searching %1 MHz").arg(r.freq.value_or(0));
         m_locked = false;
@@ -125,6 +397,20 @@ bool ScanController::start(const QString &system, const QVariantMap &options)
         emit errorOccurred(tr("Scan failed: %1").arg(e.message));
     });
     connect(m_scanner, &Scanner::finished, this, [this](bool cancelled) {
+        if (m_detecting) {
+            QVariantMap found;
+            for (const ScanTransponder &t : m_scanner->result().transponders) {
+                if (t.orbitalPosition)
+                    found.insert(QString::number(t.tune.src.value_or(1)), *t.orbitalPosition);
+            }
+            m_progress = 1;
+            m_status = found.isEmpty() ? (cancelled ? tr("Stopped") : tr("No satellite found on these inputs."))
+                                       : tr("Found %n satellite(s).", nullptr, int(found.size()));
+            emit progressChanged();
+            emit stateChanged();
+            emit detectionFinished(found);
+            return;
+        }
         m_result = m_scanner->result();
         m_hasResult = !m_result.services.isEmpty();
         m_progress = 1;
@@ -133,9 +419,6 @@ bool ScanController::start(const QString &system, const QVariantMap &options)
         emit progressChanged();
         emit stateChanged();
     });
-    m_scanner->start(targets);
-    emit stateChanged();
-    return true;
 }
 
 void ScanController::cancel()

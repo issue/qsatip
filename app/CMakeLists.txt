@@ -35,7 +35,7 @@ endif()
 qt_add_qml_module(qsatip
     URI QSatip
     VERSION 1.0
-    QML_FILES qml/Main.qml qml/Osd.qml qml/PlayerControls.qml qml/ChannelSidebar.qml qml/ScanDialog.qml qml/TextDialog.qml qml/GuidePanel.qml qml/GuideGrid.qml qml/StreamInfo.qml qml/ChannelLogo.qml qml/LogoDialog.qml qml/SettingsDialog.qml qml/ServerDialog.qml qml/WelcomeDialog.qml
+    QML_FILES qml/Main.qml qml/Osd.qml qml/PlayerControls.qml qml/ChannelSidebar.qml qml/ScanDialog.qml qml/TextDialog.qml qml/GuidePanel.qml qml/GuideGrid.qml qml/StreamInfo.qml qml/ChannelLogo.qml qml/LogoDialog.qml qml/SettingsDialog.qml qml/ServerDialog.qml qml/WelcomeDialog.qml qml/AntennaSetup.qml
 )
 
 target_include_directories(qsatip PRIVATE src)
@@ -59,3 +59,13 @@ install(TARGETS qsatip
     BUNDLE DESTINATION .
     RUNTIME DESTINATION bin
 )
+
+# Tuning data (dtv-scan-tables), readable at :/dtv-scan-tables.
+set(scan_tables_dir ${PROJECT_SOURCE_DIR}/third_party/dtv-scan-tables)
+file(GLOB_RECURSE scan_table_files RELATIVE ${scan_tables_dir} CONFIGURE_DEPENDS
+    ${scan_tables_dir}/dvb-s/* ${scan_tables_dir}/dvb-t/* ${scan_tables_dir}/dvb-c/*)
+list(TRANSFORM scan_table_files PREPEND ${scan_tables_dir}/)
+qt_add_resources(qsatip scan_tables
+    PREFIX /dtv-scan-tables
+    BASE ${scan_tables_dir}
+    FILES ${scan_table_files} ${scan_tables_dir}/COPYING ${scan_tables_dir}/COPYING.LGPL ${scan_tables_dir}/SOURCE)

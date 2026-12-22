@@ -9,6 +9,8 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QHash>
+#include <QSet>
 #include <QTextStream>
 #include <QTimer>
 
@@ -44,7 +46,9 @@ int runScan(QCoreApplication &app, const QStringList &arguments)
         "Scan a server for services.\n\n"
         "Terrestrial: walks the band plan (UHF, and VHF III with --vhf).\n"
         "Cable: a network scan from --freq, or a band scan without it.\n"
-        "Satellite: starts from --table (a dtv-scan-tables file) or --freq/--pol/--sr, then follows the NIT."));
+        "Satellite: starts from --position, --table (a dtv-scan-tables file) or --freq/--pol/--sr, then follows the NIT.\n"
+        "--detect finds which satellite each input receives.\n"
+        "--region takes the start frequencies of a terrestrial or cable region from the tables."));
     parser.addHelpOption();
     parser.addPositionalArgument(QStringLiteral("server"), QStringLiteral("Host, host:port or UUID."));
     const QCommandLineOption systemOption({QStringLiteral("y"), QStringLiteral("system")},
@@ -77,8 +81,21 @@ int runScan(QCoreApplication &app, const QStringList &arguments)
     const QCommandLineOption tablesOption(QStringLiteral("tables-timeout"),
                                           QStringLiteral("Wait for the tables this long after lock (ms)."), QStringLiteral("ms"),
                                           QStringLiteral("8000"));
+    const QCommandLineOption tablesDirOption(QStringLiteral("tables-dir"),
+                                             QStringLiteral("dtv-scan-tables folder with dvb-s, dvb-t and dvb-c."),
+                                             QStringLiteral("dir"), QStringLiteral(SATIP_SCAN_TABLES_DIR));
+    const QCommandLineOption detectOption(QStringLiteral("detect"),
+                                          QStringLiteral("Detect the satellites on these inputs, e.g. 1-4 or 1,2."),
+                                          QStringLiteral("inputs"));
+    const QCommandLineOption positionOption(QStringLiteral("position"),
+                                            QStringLiteral("Satellite position for the start transponders, e.g. 19.2E."),
+                                            QStringLiteral("pos"));
+    const QCommandLineOption regionOption(QStringLiteral("region"),
+                                          QStringLiteral("Terrestrial or cable region from the tables, e.g. de-Berlin."),
+                                          QStringLiteral("name"));
     parser.addOptions({systemOption, vhfOption, rangeOption, freqOption, polOption, srOption, mtypeOption, srcOption,
-                       tableOption, nitOption, noNitOption, outOption, m3uOption, lockOption, tablesOption});
+                       tableOption, nitOption, noNitOption, outOption, m3uOption, lockOption, tablesOption,
+                       tablesDirOption, detectOption, positionOption, regionOption});
     parser.process(arguments);
 
     QTextStream out(stdout);
@@ -146,8 +163,42 @@ int runScan(QCoreApplication &app, const QStringList &arguments)
                                parts.value(2, parts[1]).toDouble());
     }
 
+    const ScanTables tables({parser.value(tablesDirOption)});
+    const bool detect = parser.isSet(detectOption);
     QList<ScanTarget> targets;
-    if (parser.isSet(tableOption)) {
+    if (detect) {
+        QList<int> inputs;
+        for (const QString &part : parser.value(detectOption).split(u',', Qt::SkipEmptyParts)) {
+            const QStringList range = part.split(u'-');
+            for (int i = range.value(0).toInt(); i <= range.value(range.size() - 1).toInt(); ++i)
+                inputs << i;
+        }
+        QList<int> positions = commonSatellitePositions();
+        if (parser.isSet(positionOption)) {
+            const auto p = ScanTables::orbitalFromName(parser.value(positionOption).toUpper());
+            if (!p) {
+                err << "Unknown position " << parser.value(positionOption) << '\n';
+                return 2;
+            }
+            positions = {*p};
+        }
+        targets = satelliteDetectionTargets(tables, inputs, positions);
+        options.followNit = false;
+    } else if (parser.isSet(positionOption)) {
+        const auto p = ScanTables::orbitalFromName(parser.value(positionOption).toUpper());
+        if (!p) {
+            err << "Unknown position " << parser.value(positionOption) << '\n';
+            return 2;
+        }
+        targets = tableTargets(tables.satelliteEntries(*p, src));
+    } else if (parser.isSet(regionOption)) {
+        const QString folder = system == u"dvbc" ? QStringLiteral("dvb-c") : QStringLiteral("dvb-t");
+        targets = tableTargets(tables.entries(folder, parser.value(regionOption)));
+        if (targets.isEmpty()) {
+            err << "No region " << parser.value(regionOption) << " in " << folder << '\n';
+            return 2;
+        }
+    } else if (parser.isSet(tableOption)) {
         QFile file(parser.value(tableOption));
         if (!file.open(QIODevice::ReadOnly)) {
             err << "Cannot open " << file.fileName() << ": " << file.errorString() << '\n';
@@ -157,8 +208,7 @@ int runScan(QCoreApplication &app, const QStringList &arguments)
         const auto entries = parseDvbv5(file.readAll(), src, &warnings);
         for (const QString &w : warnings)
             err << w << '\n';
-        for (const ScanTableEntry &e : entries)
-            targets << ScanTarget{{e.tune}};
+        targets << tableTargets(entries);
     } else if (system == u"dvbt" || system == u"dvbt2" || system == u"dvbt+t2") {
         if (plan.channels.isEmpty()) {
             if (!freqs.isEmpty()) {
@@ -261,6 +311,22 @@ int runScan(QCoreApplication &app, const QStringList &arguments)
     waitUntil([] { return false; }, 1500); // let the TEARDOWN go out
 
     const ChannelList list = scanner.result();
+    if (detect) {
+        QHash<int, int> found;
+        for (const ScanTransponder &t : list.transponders) {
+            if (t.orbitalPosition)
+                found.insert(t.tune.src.value_or(1), *t.orbitalPosition);
+        }
+        out << "\n";
+        QSet<int> inputs;
+        for (const ScanTarget &t : std::as_const(targets))
+            inputs.insert(t.variants.value(0).src.value_or(1));
+        QList<int> sorted(inputs.cbegin(), inputs.cend());
+        std::sort(sorted.begin(), sorted.end());
+        for (int i : sorted)
+            out << "Input " << i << ": " << (found.contains(i) ? ScanTables::positionName(found.value(i)) : QStringLiteral("nothing found")) << '\n';
+        return exitCode;
+    }
     out << "\n" << list.transponders.size() << " transponders, " << list.services.size() << " services\n";
     for (const ScanService &s : list.services)
         out << "  " << describe(s) << '\n';

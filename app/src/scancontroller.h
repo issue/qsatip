@@ -2,6 +2,7 @@
 #pragma once
 
 #include <satip/scanner.h>
+#include <satip/scantables.h>
 
 #include <QObject>
 #include <QPointer>
@@ -25,6 +26,12 @@ class ScanController : public QObject
     Q_PROPERTY(QStringList found READ found NOTIFY foundChanged)
     Q_PROPERTY(int level READ level NOTIFY progressChanged)
     Q_PROPERTY(bool locked READ locked NOTIFY progressChanged)
+    // Satellite position per input 1-4, in tenths of a degree east; null where unused.
+    Q_PROPERTY(QVariantList antenna READ antenna NOTIFY antennaChanged)
+    Q_PROPERTY(bool detecting READ detecting NOTIFY stateChanged)
+    // Where the tuning tables come from, and an update in progress.
+    Q_PROPERTY(QString tablesInfo READ tablesInfo NOTIFY tablesChanged)
+    Q_PROPERTY(bool updatingTables READ updatingTables NOTIFY tablesChanged)
 
 public:
     explicit ScanController(QObject *parent = nullptr);
@@ -45,10 +52,33 @@ public:
     int level() const { return m_level; }
     bool locked() const { return m_locked; }
 
+    QVariantList antenna() const;
+    Q_INVOKABLE void setAntenna(int src, const QVariant &orbital);
+    bool detecting() const { return running() && m_detecting; }
+
+    // From the tuning tables: {orbital, name, satellites} east to west.
+    Q_INVOKABLE QVariantList satellitePositions() const;
+    // Countries with regions for "dvbt" or "dvbc": {code, name}, by name.
+    Q_INVOKABLE QVariantList countries(const QString &system) const;
+    // The regions of a country: {file, name}.
+    Q_INVOKABLE QVariantList regions(const QString &system, const QString &country) const;
+    // The country of the system language, if the tables have it.
+    Q_INVOKABLE QString defaultCountry(const QString &system) const;
+    Q_INVOKABLE static QString positionName(int orbital);
+
+    QString tablesInfo() const;
+    bool updatingTables() const { return m_updatingTables; }
+    // Downloads the latest dtv-scan-tables into the app data folder.
+    Q_INVOKABLE void updateTables();
+
+    // Which satellite each input receives; the result goes to the antenna setup.
+    Q_INVOKABLE bool detectSatellites(const QVariantList &inputs);
+
     // system: "dvbt", "dvbc" or "dvbs". Options:
-    //   dvbt: vhf (bool), t2 and t (bool, both by default)
-    //   dvbc: frequency (MHz, 0 for a band scan), symbolRate (kSym/s), modulation ("256qam")
-    //   dvbs: src, frequency (MHz), polarization ("h"/"v"), symbolRate
+    //   dvbt: region (a table file) or vhf (bool) for a band scan, t2 and t (bool, both by default)
+    //   dvbc: region, or frequency (MHz, 0 for a band scan), symbolRate (kSym/s), modulation ("256qam")
+    //   dvbs: src, and the transponders of the position set for it, or frequency (MHz),
+    //         polarization ("h"/"v"), symbolRate
     Q_INVOKABLE bool start(const QString &system, const QVariantMap &options);
     Q_INVOKABLE void cancel();
     // Hand the result to the channel list, or drop it.
@@ -66,9 +96,15 @@ signals:
     void aboutToStart();
     void saveRequested(const satip::ChannelList &list);
     void errorOccurred(const QString &message);
+    void antennaChanged();
+    void tablesChanged();
+    // src -> orbital for the inputs that received something.
+    void detectionFinished(const QVariantMap &found);
 
 private:
     void clearFound();
+    void connectScanner();
+    static QStringList tableRoots();
 
     QString m_host;
     quint16 m_rtspPort = 554;
@@ -84,4 +120,8 @@ private:
     QStringList m_found;
     int m_level = 0;
     bool m_locked = false;
+    bool m_detecting = false;
+    bool m_updatingTables = false;
+    QString m_tablesMessage;
+    satip::ScanTables m_tables;
 };

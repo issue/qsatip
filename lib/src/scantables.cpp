@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <satip/scantables.h>
 
+#include <QDir>
+#include <QFile>
 #include <QHash>
+#include <QRegularExpression>
+#include <QSet>
+
+#include <algorithm>
 
 namespace satip {
 
@@ -164,6 +170,98 @@ QList<ScanTableEntry> parseDvbv5(const QByteArray &data, int src, QStringList *w
     }
     flush();
     return entries;
+}
+
+ScanTables::ScanTables(const QStringList &roots) : m_roots(roots) {}
+
+bool ScanTables::isEmpty() const
+{
+    for (const QString &root : m_roots) {
+        if (QDir(root + QStringLiteral("/dvb-s")).exists() || QDir(root + QStringLiteral("/dvb-t")).exists())
+            return false;
+    }
+    return true;
+}
+
+std::optional<int> ScanTables::orbitalFromName(QStringView name)
+{
+    static const QRegularExpression re(QStringLiteral("(\\d{1,3})\\.(\\d)([EW])$"));
+    const auto m = re.matchView(name);
+    if (!m.hasMatch())
+        return std::nullopt;
+    const int tenths = m.capturedView(1).toInt() * 10 + m.capturedView(2).toInt();
+    return m.capturedView(3) == u"W" ? -tenths : tenths;
+}
+
+QString ScanTables::positionName(int orbital)
+{
+    return QStringLiteral("%1.%2°%3").arg(std::abs(orbital) / 10).arg(std::abs(orbital) % 10).arg(orbital < 0 ? u'W' : u'E');
+}
+
+QString ScanTables::path(const QString &folder, const QString &file) const
+{
+    for (const QString &root : m_roots) {
+        const QString p = root + u'/' + folder + u'/' + file;
+        if (QFile::exists(p))
+            return p;
+    }
+    return {};
+}
+
+QStringList ScanTables::regions(const QString &folder) const
+{
+    QSet<QString> names;
+    for (const QString &root : m_roots) {
+        const QStringList files = QDir(root + u'/' + folder).entryList(QDir::Files);
+        for (const QString &f : files)
+            names.insert(f);
+    }
+    QStringList list(names.cbegin(), names.cend());
+    std::sort(list.begin(), list.end(), [](const QString &a, const QString &b) { return a.compare(b, Qt::CaseInsensitive) < 0; });
+    return list;
+}
+
+QList<ScanTableEntry> ScanTables::entries(const QString &folder, const QString &file, int src) const
+{
+    QFile f(path(folder, file));
+    if (file.isEmpty() || !f.open(QIODevice::ReadOnly))
+        return {};
+    return parseDvbv5(f.readAll(), src);
+}
+
+QList<SatellitePosition> ScanTables::satellites() const
+{
+    QMap<int, QStringList> byPosition;
+    for (const QString &file : regions(QStringLiteral("dvb-s"))) {
+        if (const auto orbital = orbitalFromName(file))
+            byPosition[*orbital] << file;
+    }
+    QList<SatellitePosition> list;
+    for (auto it = byPosition.cbegin(); it != byPosition.cend(); ++it)
+        list.prepend(SatellitePosition{it.key(), it.value()});
+    return list;
+}
+
+QList<ScanTableEntry> ScanTables::satelliteEntries(int orbital, int src) const
+{
+    QList<ScanTableEntry> list;
+    QSet<QString> seen;
+    for (const QString &file : regions(QStringLiteral("dvb-s"))) {
+        if (orbitalFromName(file) != orbital)
+            continue;
+        for (const ScanTableEntry &e : entries(QStringLiteral("dvb-s"), file, src)) {
+            // The same transponder in two files, within a MHz.
+            const QString key = QStringLiteral("%1%2").arg(qRound(e.tune.freq.value_or(0))).arg(e.tune.pol ? int(*e.tune.pol) : -1);
+            if (seen.contains(key))
+                continue;
+            seen.insert(key);
+            list << e;
+        }
+    }
+    std::sort(list.begin(), list.end(), [](const ScanTableEntry &a, const ScanTableEntry &b) {
+        return a.tune.freq.value_or(0) < b.tune.freq.value_or(0);
+    });
+    return list;
 }
 
 }

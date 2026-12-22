@@ -1,0 +1,9 @@
+Tuning data from the dtv-scan-tables project of LinuxTV:
+https://git.linuxtv.org/dtv-scan-tables.git
+
+Snapshot: https://linuxtv.org/downloads/dtv-scan-tables/dtv-scan-tables-LATEST.tar.bz2
+Last-Modified: Sun, 28 Jun 2026 06:15:02 GMT
+SHA-256: 653ce8dad61e7ba7ba90dca6e88465eeef035ed9deeb2c9f6c9cbc9ed841297c
+
+Only the dvb-s, dvb-t and dvb-c folders are kept. The files are under
+GPL-2.0 and LGPL-2.1, see COPYING and COPYING.LGPL.

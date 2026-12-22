@@ -44,6 +44,7 @@ Dialog {
         TabButton { text: qsTr("General") }
         TabButton { text: qsTr("Playback") }
         TabButton { text: qsTr("Servers") }
+        TabButton { text: qsTr("Antenna") }
         TabButton { text: qsTr("Logos") }
         TabButton { text: qsTr("Logging") }
     }
@@ -172,6 +173,36 @@ Dialog {
                     Layout.fillWidth: true
                     Label { text: modelData; Layout.fillWidth: true; elide: Text.ElideMiddle }
                     Button { text: qsTr("Remove"); onClicked: Tv.removeManualServer(modelData) }
+                }
+            }
+            Item { Layout.fillHeight: true }
+        }
+
+        // Antenna.
+        ColumnLayout {
+            Label {
+                visible: !Tv.scan.systems.includes("dvbs")
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: qsTr("The current server has no satellite tuners.")
+            }
+            AntennaSetup {
+                visible: Tv.scan.systems.includes("dvbs")
+                Layout.fillWidth: true
+            }
+            Section { text: qsTr("Tuning data") }
+            Note {
+                textFormat: Text.StyledText
+                onLinkActivated: (link) => Qt.openUrlExternally(link)
+                text: qsTr("Known transponders and transmitters from <a href=\"https://git.linuxtv.org/dtv-scan-tables.git\">dtv-scan-tables</a> "
+                           + "(GPL-2.0 and LGPL-2.1). The search follows the network from there, so old data is usually fine.")
+            }
+            RowLayout {
+                Label { text: Tv.scan.tablesInfo; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideRight }
+                Button {
+                    text: qsTr("Update")
+                    enabled: !Tv.scan.updatingTables
+                    onClicked: Tv.scan.updateTables()
                 }
             }
             Item { Layout.fillHeight: true }

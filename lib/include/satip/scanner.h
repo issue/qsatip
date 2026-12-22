@@ -84,6 +84,8 @@ struct SATIP_EXPORT ScanTransponder
     int level = 0;   // 0-255, as reported
     int quality = 0; // 0-15
     int services = 0;
+    // From the NIT's satellite delivery descriptor: tenths of a degree, east positive.
+    std::optional<int> orbitalPosition;
 
     QJsonObject toJson() const;
     static std::optional<ScanTransponder> fromJson(const QJsonObject &o);
@@ -110,7 +112,21 @@ struct SATIP_EXPORT ChannelList
 struct SATIP_EXPORT ScanTarget
 {
     QList<TuneRequest> variants;
+    // Once a target of a group finds a transponder, the other targets of the
+    // group are skipped (satellite detection: one position per input).
+    QString group;
 };
+
+class ScanTables;
+// Satellite detection: for each input, a target per position with a few of
+// its transponders; the inputs are the groups. Positions in tenths of a
+// degree, east positive, tried in the order given.
+SATIP_EXPORT QList<ScanTarget> satelliteDetectionTargets(const ScanTables &tables, const QList<int> &sources,
+                                                         const QList<int> &positions, int perPosition = 3);
+// The positions satellite detection tries by default: the common ones in Europe.
+SATIP_EXPORT QList<int> commonSatellitePositions();
+// Targets from table entries; DVB-T entries also try T2 on the same frequency.
+SATIP_EXPORT QList<ScanTarget> tableTargets(const QList<struct ScanTableEntry> &entries);
 
 SATIP_EXPORT QList<ScanTarget> terrestrialTargets(const BandPlan &plan, bool dvbt2 = true, bool dvbt = true);
 // Cable band scan: every symbol rate and modulation on every channel.

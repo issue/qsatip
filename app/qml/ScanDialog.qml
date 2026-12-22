@@ -42,30 +42,64 @@ Dialog {
                 }
             }
 
-            // Terrestrial
-            Label { text: qsTr("Bands"); visible: dialog.system === "dvbt" }
+            // Terrestrial and cable: a region from the tuning tables.
+            Label { text: qsTr("Country"); visible: dialog.system === "dvbt" || dialog.system === "dvbc" }
+            ComboBox {
+                id: countryBox
+                visible: dialog.system === "dvbt" || dialog.system === "dvbc"
+                Layout.fillWidth: true
+                readonly property var items: dialog.system === "dvbt" || dialog.system === "dvbc"
+                                             ? dialog.scan.countries(dialog.system) : []
+                model: [dialog.system === "dvbc" ? qsTr("Other: enter a frequency") : qsTr("Any: search all channels")]
+                       .concat(items.map(c => c.name))
+                readonly property string code: currentIndex > 0 ? items[currentIndex - 1].code : ""
+                function reset() {
+                    const c = dialog.scan.defaultCountry(dialog.system)
+                    currentIndex = Math.max(0, items.findIndex(i => i.code === c) + 1)
+                }
+                onItemsChanged: reset()
+            }
+            Label { text: dialog.system === "dvbc" ? qsTr("Provider") : qsTr("Region"); visible: countryBox.visible && countryBox.code !== "" }
+            ComboBox {
+                id: regionBox
+                visible: countryBox.visible && countryBox.code !== ""
+                Layout.fillWidth: true
+                readonly property var items: countryBox.code !== "" ? dialog.scan.regions(dialog.system, countryBox.code) : []
+                model: items.map(r => r.name)
+                readonly property string file: visible && currentIndex >= 0 ? (items[currentIndex] || {}).file || "" : ""
+            }
+            Label {
+                visible: regionBox.visible
+                Layout.columnSpan: 2
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                opacity: 0.6
+                font.pixelSize: 11
+                text: qsTr("Starts from the known frequencies of the region. The data can be old; if nothing turns up, search all channels instead.")
+            }
+            Label { text: qsTr("Bands"); visible: dialog.system === "dvbt" && countryBox.code === "" }
             CheckBox {
                 id: vhfBox
-                visible: dialog.system === "dvbt"
+                visible: dialog.system === "dvbt" && countryBox.code === ""
                 text: qsTr("Include VHF (band III)")
             }
 
-            // Cable
-            Label { text: qsTr("Frequency"); visible: dialog.system === "dvbc" }
+            // Cable by hand
+            Label { text: qsTr("Frequency"); visible: dialog.system === "dvbc" && countryBox.code === "" }
             RowLayout {
-                visible: dialog.system === "dvbc"
+                visible: dialog.system === "dvbc" && countryBox.code === ""
                 TextField { id: cableFreq; placeholderText: qsTr("e.g. 346"); Layout.preferredWidth: 90; validator: DoubleValidator { bottom: 0 } }
                 Label { text: qsTr("MHz") }
             }
-            Label { text: qsTr("Symbol rate"); visible: dialog.system === "dvbc" }
+            Label { text: qsTr("Symbol rate"); visible: dialog.system === "dvbc" && countryBox.code === "" }
             RowLayout {
-                visible: dialog.system === "dvbc"
+                visible: dialog.system === "dvbc" && countryBox.code === ""
                 TextField { id: cableSr; text: "6900"; Layout.preferredWidth: 90; validator: IntValidator { bottom: 0 } }
                 Label { text: qsTr("kSym/s") }
                 ComboBox { id: cableMod; model: ["256qam", "64qam", "128qam"] }
             }
             Label {
-                visible: dialog.system === "dvbc"
+                visible: dialog.system === "dvbc" && countryBox.code === ""
                 Layout.columnSpan: 2
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
@@ -74,12 +108,32 @@ Dialog {
                 text: qsTr("With a frequency, the search follows the network from there. Without one it tries every channel, which takes long.")
             }
 
-            // Satellite
+            // Satellite: an input with its position, or a transponder by hand.
             Label { text: qsTr("Input"); visible: dialog.system === "dvbs" }
-            SpinBox { id: satSrc; visible: dialog.system === "dvbs"; from: 1; to: 4; value: 1 }
-            Label { text: qsTr("Transponder"); visible: dialog.system === "dvbs" }
             RowLayout {
                 visible: dialog.system === "dvbs"
+                Layout.fillWidth: true
+                ComboBox {
+                    id: satInput
+                    Layout.fillWidth: true
+                    model: dialog.scan.antenna.map((o, i) => qsTr("Input %1: %2").arg(i + 1)
+                                                   .arg(o === null || o === undefined ? qsTr("not set") : dialog.scan.positionName(o)))
+                    currentIndex: Math.max(0, dialog.scan.antenna.findIndex(o => o !== null && o !== undefined))
+                }
+                Button {
+                    text: qsTr("Antenna…")
+                    onClicked: antennaPopup.open()
+                }
+            }
+            Label { text: qsTr("Start"); visible: dialog.system === "dvbs" }
+            CheckBox {
+                id: ownTransponder
+                visible: dialog.system === "dvbs"
+                text: qsTr("From a transponder I enter")
+            }
+            Label { text: qsTr("Transponder"); visible: dialog.system === "dvbs" && ownTransponder.checked }
+            RowLayout {
+                visible: dialog.system === "dvbs" && ownTransponder.checked
                 TextField { id: satFreq; placeholderText: "11494"; Layout.preferredWidth: 80; validator: DoubleValidator { bottom: 0 } }
                 Label { text: qsTr("MHz") }
                 ComboBox { id: satPol; model: ["h", "v"]; Layout.preferredWidth: 60 }
@@ -93,7 +147,8 @@ Dialog {
                 wrapMode: Text.Wrap
                 opacity: 0.6
                 font.pixelSize: 11
-                text: qsTr("One known transponder is enough: the search follows the network from there.")
+                text: ownTransponder.checked ? qsTr("One known transponder is enough: the search follows the network from there.")
+                                             : qsTr("Starts from the known transponders of the satellite and follows the network.")
             }
             Label {
                 visible: dialog.scan.status !== ""
@@ -172,11 +227,14 @@ Dialog {
             onClicked: {
                 let options = {}
                 if (dialog.system === "dvbt")
-                    options = { vhf: vhfBox.checked }
+                    options = regionBox.file !== "" ? { region: regionBox.file } : { vhf: vhfBox.checked }
                 else if (dialog.system === "dvbc")
-                    options = { frequency: Number(cableFreq.text), symbolRate: Number(cableSr.text), modulation: cableMod.currentText }
+                    options = regionBox.file !== "" ? { region: regionBox.file }
+                            : { frequency: Number(cableFreq.text), symbolRate: Number(cableSr.text), modulation: cableMod.currentText }
                 else if (dialog.system === "dvbs")
-                    options = { src: satSrc.value, frequency: Number(satFreq.text), polarization: satPol.currentText, symbolRate: Number(satSr.text) }
+                    options = ownTransponder.checked
+                            ? { src: satInput.currentIndex + 1, frequency: Number(satFreq.text), polarization: satPol.currentText, symbolRate: Number(satSr.text) }
+                            : { src: satInput.currentIndex + 1 }
                 dialog.scan.start(dialog.system, options)
             }
         }
@@ -195,6 +253,20 @@ Dialog {
             text: dialog.scan.hasResult ? qsTr("Discard") : qsTr("Close")
             visible: !dialog.scan.running
             onClicked: { if (dialog.scan.hasResult) dialog.scan.discard(); dialog.close() }
+        }
+    }
+
+    Popup {
+        id: antennaPopup
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(520, parent.width - 40)
+        padding: 16
+        contentItem: ColumnLayout {
+            Label { text: qsTr("Antenna"); font.bold: true }
+            AntennaSetup { Layout.fillWidth: true }
+            Button { text: qsTr("Done"); Layout.alignment: Qt.AlignRight; onClicked: antennaPopup.close() }
         }
     }
 }

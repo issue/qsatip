@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <satip/scanner.h>
+#include <satip/scantables.h>
 
 #include <satip/si.h>
 #include <satip/stream.h>
@@ -377,6 +378,17 @@ struct Scanner::Private
         if (nitActual) {
             tp.networkId = nitActual->networkId;
             tp.networkName = nitActual->networkName;
+            // The position: from this stream's entry, or any satellite entry of the network.
+            for (const si::TransportStream &ts : nitActual->transportStreams) {
+                const auto *sat = std::get_if<si::SatelliteDelivery>(&ts.delivery);
+                if (!sat)
+                    continue;
+                const bool own = ts.transportStreamId == tp.transportStreamId && ts.originalNetworkId == tp.originalNetworkId;
+                if (own || !tp.orbitalPosition)
+                    tp.orbitalPosition = sat->orbitalPosition;
+                if (own)
+                    break;
+            }
         }
         if (lastStatus) {
             tp.level = lastStatus->level;
@@ -395,6 +407,11 @@ struct Scanner::Private
         }
         if (followNit())
             queueFromNit();
+        if (!current.group.isEmpty()) {
+            const qsizetype before = queue.size();
+            queue.removeIf([this](const ScanTarget &t) { return t.group == current.group; });
+            done += int(before - queue.size());
+        }
 
         ++done;
         emit q->progress(done, done + int(queue.size()));
@@ -551,7 +568,7 @@ struct Scanner::Private
                 }
                 if (!queued) {
                     qCDebug(lcScan) << "from NIT:" << r->toQuery();
-                    queue << ScanTarget{{*r}};
+                    queue << ScanTarget{{*r}, {}};
                 }
             }
         }
@@ -605,6 +622,73 @@ BandPlan BandPlan::range(double firstMhz, double lastMhz, double stepMhz, double
     for (double f = firstMhz; f <= lastMhz + 1e-6; f += stepMhz)
         plan.channels << Channel{f, bandwidthMhz};
     return plan;
+}
+
+QList<int> commonSatellitePositions()
+{
+    return {192, 130, 282, 235, 90, 160, 70, -8};
+}
+
+QList<ScanTarget> satelliteDetectionTargets(const ScanTables &tables, const QList<int> &sources,
+                                            const QList<int> &positions, int perPosition)
+{
+    // Long-lived transponders first (Das Erste HD and ZDF HD on Astra);
+    // otherwise some spread over the table, as entries go stale.
+    static const QHash<int, QList<std::pair<double, Polarization>>> preferred{
+        {192, {{11493.75, Polarization::Horizontal}, {11361.75, Polarization::Horizontal}}},
+    };
+    QList<ScanTarget> targets;
+    for (int src : sources) {
+        for (int orbital : positions) {
+            const QList<ScanTableEntry> all = tables.satelliteEntries(orbital, src);
+            if (all.isEmpty())
+                continue;
+            QList<TuneRequest> picks;
+            auto add = [&picks, perPosition](const TuneRequest &r) {
+                if (picks.size() >= perPosition)
+                    return;
+                for (const TuneRequest &p : std::as_const(picks)) {
+                    if (qAbs(p.freq.value_or(0) - r.freq.value_or(0)) < 1 && p.pol == r.pol)
+                        return;
+                }
+                picks << r;
+            };
+            for (const auto &[freq, pol] : preferred.value(orbital)) {
+                for (const ScanTableEntry &e : all) {
+                    if (qAbs(e.tune.freq.value_or(0) - freq) < 1 && e.tune.pol == pol)
+                        add(e.tune);
+                }
+            }
+            for (int k = 0; picks.size() < perPosition && k < perPosition * 2; ++k)
+                add(all.at(int(all.size()) * (2 * k + 1) / (perPosition * 4)).tune);
+            ScanTarget t;
+            t.variants = picks;
+            t.group = QStringLiteral("src%1").arg(src);
+            targets << t;
+        }
+    }
+    return targets;
+}
+
+QList<ScanTarget> tableTargets(const QList<ScanTableEntry> &entries)
+{
+    QList<ScanTarget> targets;
+    for (const ScanTableEntry &e : entries) {
+        ScanTarget t;
+        t.variants << e.tune;
+        // The tables still list many DVB-T transmitters that moved to T2.
+        if (e.tune.msys == DeliverySystem::DvbT || e.tune.msys == DeliverySystem::DvbT2) {
+            TuneRequest other = e.tune;
+            other.msys = e.tune.msys == DeliverySystem::DvbT ? DeliverySystem::DvbT2 : DeliverySystem::DvbT;
+            if (other.msys == DeliverySystem::DvbT2 && !other.plp)
+                other.plp = 0;
+            if (other.msys == DeliverySystem::DvbT)
+                other.plp.reset();
+            t.variants << other;
+        }
+        targets << t;
+    }
+    return targets;
 }
 
 QList<ScanTarget> terrestrialTargets(const BandPlan &plan, bool dvbt2, bool dvbt)

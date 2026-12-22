@@ -11,7 +11,7 @@ Dialog {
     modal: true
     anchors.centerIn: parent
     width: Math.min(560, parent.width - 40)
-    height: Math.min(480, parent.height - 40)
+    height: Math.min(600, parent.height - 40)
     closePolicy: Popup.NoAutoClose
     title: qsTr("Welcome")
 
@@ -114,6 +114,10 @@ Dialog {
                              + "channels yourself: a search finds what the antenna or cable actually receives, with "
                              + "names, radio and the programme guide.", "", Tv.channels.totalCount)
                       : qsTr("Search for channels to fill the list.")
+            }
+            AntennaSetup {
+                visible: Tv.scan.systems.includes("dvbs")
+                Layout.fillWidth: true
             }
             Item { Layout.fillHeight: true }
             Button {

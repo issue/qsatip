@@ -8,9 +8,13 @@
 
 #include <QSignalSpy>
 #include <QTest>
+#include <QFile>
+#include <QDir>
+#include <QTemporaryDir>
 #include <QUrlQuery>
 
 using namespace satip;
+using namespace Qt::StringLiterals;
 
 namespace {
 
@@ -85,6 +89,9 @@ struct FakeMux
     QList<FakeService> services;
     QList<double> nitCable; // other transport streams in the NIT, as cable frequencies
     int quality = 15;
+    int src = 0;        // satellite input; 0 for any
+    int orbital = 0;    // tenths of a degree; adds a satellite delivery descriptor for this stream
+    QString pol = QStringLiteral("h");
     bool sendPat = true;
     bool reportLock = true;
 
@@ -126,7 +133,21 @@ struct FakeMux
             if (s.lcn)
                 lcns += bytesOf({s.sid >> 8, s.sid & 0xff, 0xFC | (s.lcn >> 8), s.lcn & 0xff});
         }
-        const QByteArray own = lcns.isEmpty() ? QByteArray() : descriptor(0x83, lcns);
+        QByteArray own = lcns.isEmpty() ? QByteArray() : descriptor(0x83, lcns);
+        if (orbital) {
+            auto bcd = [](qint64 value, int digits) {
+                const QString d = QStringLiteral("%1").arg(value, digits, 10, QLatin1Char('0'));
+                QByteArray b;
+                for (int i = 0; i + 1 < d.size(); i += 2)
+                    b += char(d.at(i).digitValue() << 4 | d.at(i + 1).digitValue());
+                return b;
+            };
+            // Frequency in 10 kHz, position, east, polarization, DVB-S2 8PSK, 22000 kS/s with FEC 3/4.
+            QByteArray d = bcd(qRound64(freq * 100), 8) + bcd(qAbs(orbital), 4);
+            d += char((orbital > 0 ? 0x80 : 0) | (pol == u"v" ? 0x20 : 0) | 0x04 | 0x02);
+            d += bcd(2200003, 8); // 0220000 in 100 S/s, then FEC 3/4 in the last nibble
+            own += descriptor(0x43, d);
+        }
         tsLoop += bytesOf({tsid >> 8, tsid & 0xff, onid >> 8, onid & 0xff}) + loop(own);
         quint16 otherTsid = 0x500;
         for (double f : nitCable) {
@@ -164,8 +185,9 @@ private:
         const QUrlQuery q{QString::fromLatin1(query)};
         const double freq = q.queryItemValue(QStringLiteral("freq")).toDouble();
         const QString msys = q.queryItemValue(QStringLiteral("msys"));
+        const int src = q.queryItemValue(QStringLiteral("src")).toInt();
         for (const FakeMux &m : muxes) {
-            if (qAbs(m.freq - freq) < 0.5 && m.msys == msys)
+            if (qAbs(m.freq - freq) < 0.5 && m.msys == msys && (m.src == 0 || m.src == src))
                 return &m;
         }
         return nullptr;
@@ -175,6 +197,7 @@ private:
     {
         if (query != m_lastQuery) {
             m_lastQuery = query;
+            tunedQueries << query;
             m_index = 0;
             m_cached = muxFor(query) ? muxFor(query)->tsPackets() : QList<QByteArray>{};
         }
@@ -206,6 +229,10 @@ private:
         const int quality = m ? m->quality : 0;
         const QString msys = q.queryItemValue(QStringLiteral("msys"));
         QString tuner;
+        if (msys == u"dvbs" || msys == u"dvbs2")
+            return QStringLiteral("ver=1.0;src=%1;tuner=1,%2,%3,%4,%5,h,%6,8psk,off,0.35,22000,34;pids=0")
+                .arg(q.queryItemValue(QStringLiteral("src")).toInt()).arg(lock ? 200 : 0).arg(lock).arg(quality).arg(freq, msys)
+                .toLatin1();
         if (msys == u"dvbc")
             tuner = QStringLiteral("1,%1,%2,%3,%4,dvbc,256qam,6900,,,,0").arg(lock ? 200 : 0).arg(lock).arg(quality).arg(freq);
         else
@@ -485,6 +512,110 @@ private slots:
         QCOMPARE(entries[2].name, QStringLiteral("Berlin"));
         QCOMPARE(entries[2].tune.toQuery(), QStringLiteral("freq=506&bw=8&msys=dvbt2&plp=0"));
         QCOMPARE(entries[3].tune.toQuery(), QStringLiteral("freq=346&msys=dvbc&mtype=256qam&sr=6900"));
+    }
+
+    void scanTablesAndPositions()
+    {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath(u"dvb-s"_s);
+        QDir(dir.path()).mkpath(u"dvb-t"_s);
+        auto write = [&](const QString &name, const QByteArray &data) {
+            QFile f(dir.path() + u'/' + name);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(data);
+        };
+        const QByteArray astra = "[A]\n\tDELIVERY_SYSTEM = DVBS2\n\tFREQUENCY = 11493750\n\tPOLARIZATION = HORIZONTAL\n"
+                                 "\tSYMBOL_RATE = 22000000\n\tINNER_FEC = 2/3\n\tMODULATION = PSK/8\n"
+                                 "[B]\n\tDELIVERY_SYSTEM = DVBS\n\tFREQUENCY = 12188000\n\tPOLARIZATION = HORIZONTAL\n"
+                                 "\tSYMBOL_RATE = 27500000\n\tINNER_FEC = 3/4\n";
+        write(u"dvb-s/Astra-1M-19.2E"_s, astra);
+        write(u"dvb-s/Astra-1N-19.2E"_s, astra); // the same transponders again
+        write(u"dvb-s/Hotbird-13.0E"_s, "[H]\n\tDELIVERY_SYSTEM = DVBS\n\tFREQUENCY = 10971000\n\tPOLARIZATION = HORIZONTAL\n"
+                                        "\tSYMBOL_RATE = 29700000\n\tINNER_FEC = 2/3\n");
+        write(u"dvb-s/Thor-5-0.8W"_s, "[T]\n\tDELIVERY_SYSTEM = DVBS\n\tFREQUENCY = 11216000\n\tPOLARIZATION = VERTICAL\n"
+                                     "\tSYMBOL_RATE = 24500000\n\tINNER_FEC = 7/8\n");
+        write(u"dvb-t/de-Berlin"_s, "[CH25]\n\tDELIVERY_SYSTEM = DVBT\n\tFREQUENCY = 506000000\n\tBANDWIDTH_HZ = 8000000\n");
+
+        QCOMPARE(ScanTables::orbitalFromName(u"Astra-1M-19.2E"), 192);
+        QCOMPARE(ScanTables::orbitalFromName(u"Thor-5-0.8W"), -8);
+        QVERIFY(!ScanTables::orbitalFromName(u"de-Berlin"));
+        QCOMPARE(ScanTables::positionName(-8), u"0.8°W"_s);
+
+        // A second root with an update wins over the first for the same file.
+        QTemporaryDir update;
+        QDir(update.path()).mkpath(u"dvb-t"_s);
+        QFile f(update.path() + u"/dvb-t/de-Berlin"_s);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("[CH27]\n\tDELIVERY_SYSTEM = DVBT2\n\tFREQUENCY = 522000000\n\tBANDWIDTH_HZ = 8000000\n");
+        f.close();
+        const ScanTables tables({update.path(), dir.path()});
+        QVERIFY(!tables.isEmpty());
+        const auto positions = tables.satellites();
+        QCOMPARE(positions.size(), 3);
+        QCOMPARE(positions[0].orbital, 192); // east to west
+        QCOMPARE(positions[0].files.size(), 2);
+        QCOMPARE(positions[2].orbital, -8);
+        QCOMPARE(tables.satelliteEntries(192, 2).size(), 2);
+        QCOMPARE(tables.satelliteEntries(192, 2).first().tune.src, 2);
+        QCOMPARE(tables.regions(u"dvb-t"_s), QStringList{u"de-Berlin"_s});
+        const auto berlin = tables.entries(u"dvb-t"_s, u"de-Berlin"_s);
+        QCOMPARE(berlin.size(), 1);
+        QCOMPARE(*berlin[0].tune.freq, 522.0);
+
+        // T2 entries also try DVB-T.
+        const auto targets = tableTargets(berlin);
+        QCOMPARE(targets.size(), 1);
+        QCOMPARE(targets[0].variants.size(), 2);
+        QCOMPARE(*targets[0].variants[1].msys, DeliverySystem::DvbT);
+
+        const auto detect = satelliteDetectionTargets(tables, {1, 2}, {130, 192, 282});
+        QCOMPARE(detect.size(), 4); // 28.2E has no table
+        QCOMPARE(detect[0].group, u"src1"_s);
+        QCOMPARE(*detect[1].variants[0].freq, 11493.75); // the known Astra transponder first
+        QCOMPARE(detect[3].group, u"src2"_s);
+    }
+
+    void satelliteDetection()
+    {
+        FakeRtspServer server;
+        FakeAir air(server);
+        // Input 1 has Astra, input 2 Hotbird, input 3 nothing.
+        air.muxes << FakeMux{11493.75, u"dvbs2"_s, 0x3fb, 1, {{0x283d, "Das Erste HD", 0x19, 0}}, {}};
+        air.muxes.last().src = 1;
+        air.muxes.last().orbital = 192;
+        air.muxes << FakeMux{10971, u"dvbs"_s, 0x0c8, 318, {{0x1b7a, "Rai 1", 0x01, 0}}, {}};
+        air.muxes.last().src = 2;
+        air.muxes.last().orbital = 130;
+
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath(u"dvb-s"_s);
+        auto write = [&](const QString &name, const QByteArray &data) {
+            QFile f(dir.path() + u'/' + name);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(data);
+        };
+        write(u"dvb-s/Astra-19.2E"_s, "[A]\n\tDELIVERY_SYSTEM = DVBS2\n\tFREQUENCY = 11493750\n\tPOLARIZATION = HORIZONTAL\n"
+                                     "\tSYMBOL_RATE = 22000000\n\tINNER_FEC = 2/3\n\tMODULATION = PSK/8\n");
+        write(u"dvb-s/Hotbird-13.0E"_s, "[H]\n\tDELIVERY_SYSTEM = DVBS\n\tFREQUENCY = 10971000\n\tPOLARIZATION = HORIZONTAL\n"
+                                        "\tSYMBOL_RATE = 29700000\n\tINNER_FEC = 2/3\n");
+        const ScanTables tables({dir.path()});
+
+        Scanner::Options o = scanOptions(server);
+        o.followNit = false;
+        Scanner scanner(o);
+        QVERIFY(runScan(scanner, satelliteDetectionTargets(tables, {1, 2, 3}, {192, 130})));
+        QHash<int, int> found;
+        for (const ScanTransponder &t : scanner.result().transponders)
+            found.insert(*t.tune.src, t.orbitalPosition.value_or(0));
+        QCOMPARE(found.value(1), 192);
+        QCOMPARE(found.value(2), 130);
+        QVERIFY(!found.contains(3));
+        // Input 1 stopped after Astra: Hotbird was never tried there.
+        QVERIFY(air.tunedQueries.size() >= 3);
+        QVERIFY(std::any_of(air.tunedQueries.cbegin(), air.tunedQueries.cend(),
+                            [](const QByteArray &q) { return q.contains("src=3"); }));
+        for (const QByteArray &q : air.tunedQueries)
+            QVERIFY2(!(q.contains("src=1&") && q.contains("freq=10971")), q.constData());
     }
 };
 

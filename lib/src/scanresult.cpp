@@ -172,6 +172,8 @@ QJsonObject ScanTransponder::toJson() const
         o.insert(QStringLiteral("networkId"), networkId);
     if (!networkName.isEmpty())
         o.insert(QStringLiteral("network"), networkName);
+    if (orbitalPosition)
+        o.insert(QStringLiteral("position"), *orbitalPosition);
     return o;
 }
 
@@ -189,6 +191,8 @@ std::optional<ScanTransponder> ScanTransponder::fromJson(const QJsonObject &o)
     t.services = o.value(QStringLiteral("services")).toInt();
     t.level = o.value(QStringLiteral("level")).toInt();
     t.quality = o.value(QStringLiteral("quality")).toInt();
+    if (o.contains(QStringLiteral("position")))
+        t.orbitalPosition = o.value(QStringLiteral("position")).toInt();
     return t;
 }
 
