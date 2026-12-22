@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=qsatip
+GenericName=SAT>IP TV
+GenericName[de]=SAT>IP-Fernsehen
+Comment=Watch and record TV from SAT>IP servers
+Comment[de]=Fernsehen von SAT>IP-Servern schauen und aufnehmen
+Exec=qsatip
+Icon=io.github.issue.qsatip
+Terminal=false
+Categories=AudioVideo;Video;TV;Player;Qt;
+Keywords=DVB;SAT>IP;satellite;television;EPG;teletext;
+Keywords[de]=DVB;SAT>IP;Satellit;Fernsehen;EPG;Videotext;

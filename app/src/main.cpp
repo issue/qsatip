@@ -107,8 +107,9 @@ int main(int argc, char *argv[])
     QTranslator qtTranslator;
     if (appTranslator.load(locale, QStringLiteral("qsatip"), QStringLiteral("_"), QStringLiteral(":/i18n"))) {
         QGuiApplication::installTranslator(&appTranslator);
-        // Qt's own texts (standard buttons, file dialogs), where installed.
-        if (qtTranslator.load(locale, QStringLiteral("qt"), QStringLiteral("_"), QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
+        // Qt's own texts (standard buttons, file dialogs): built in, else Qt's folder.
+        if (qtTranslator.load(locale, QStringLiteral("qtbase"), QStringLiteral("_"), QStringLiteral(":/i18n"))
+            || qtTranslator.load(locale, QStringLiteral("qt"), QStringLiteral("_"), QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
             QGuiApplication::installTranslator(&qtTranslator);
     }
     if (!language.isEmpty())

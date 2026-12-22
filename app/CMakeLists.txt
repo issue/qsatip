@@ -48,6 +48,13 @@ qt_add_qml_module(qsatip
         qml/RecordingsDialog.qml qml/TeletextPanel.qml qml/ChannelOverlay.qml qml/TvMenu.qml qml/WelcomeDialog.qml qml/AntennaSetup.qml qml/TrayIcon.qml
 )
 
+# Qt's German texts (buttons, file dialogs), when Qt has them.
+find_file(QSATIP_QTBASE_DE qtbase_de.qm HINTS ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS} NO_DEFAULT_PATH)
+if(QSATIP_QTBASE_DE)
+    qt_add_resources(qsatip qt_translations PREFIX /i18n BASE ${QT6_INSTALL_PREFIX}/${QT6_INSTALL_TRANSLATIONS}
+                     FILES ${QSATIP_QTBASE_DE})
+endif()
+
 # English is the source language; the German file holds the translations.
 qt_add_translations(qsatip
     TS_FILES ${CMAKE_CURRENT_SOURCE_DIR}/i18n/qsatip_de.ts
@@ -84,13 +91,89 @@ endif()
 
 set_target_properties(qsatip PROPERTIES
     MACOSX_BUNDLE ON
+    MACOSX_BUNDLE_INFO_PLIST ${PROJECT_SOURCE_DIR}/packaging/macos/Info.plist.in
     WIN32_EXECUTABLE ON
 )
 
+if(APPLE)
+    set(app_icns ${PROJECT_SOURCE_DIR}/packaging/icons/qsatip.icns)
+    target_sources(qsatip PRIVATE ${app_icns})
+    set_source_files_properties(${app_icns} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+elseif(WIN32)
+    configure_file(${PROJECT_SOURCE_DIR}/packaging/windows/qsatip.rc.in ${CMAKE_CURRENT_BINARY_DIR}/qsatip.rc @ONLY)
+    target_sources(qsatip PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/qsatip.rc)
+endif()
+
+include(GNUInstallDirs)
+if(APPLE)
+    install(FILES ${PROJECT_SOURCE_DIR}/LICENSE DESTINATION . COMPONENT app)
+endif()
 install(TARGETS qsatip
-    BUNDLE DESTINATION .
-    RUNTIME DESTINATION bin
+    BUNDLE DESTINATION . COMPONENT app
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT app
 )
+
+# Bundles Qt and the other libraries with the app. Linux packages use the
+# system's libraries instead.
+if(APPLE OR WIN32)
+    set(deploy_default ON)
+else()
+    set(deploy_default OFF)
+endif()
+option(QSATIP_DEPLOY "Copy Qt and libmpv next to the app when installing" ${deploy_default})
+if(QSATIP_DEPLOY)
+    qt_generate_deploy_qml_app_script(
+        TARGET qsatip
+        OUTPUT_SCRIPT deploy_script
+        NO_UNSUPPORTED_PLATFORM_ERROR
+        NO_TRANSLATIONS
+    )
+    install(SCRIPT ${deploy_script} COMPONENT app)
+    if(APPLE)
+        # Ad hoc by default; a Developer ID can be given later.
+        set(QSATIP_CODESIGN_IDENTITY "-" CACHE STRING "Identity for codesign after deploying")
+        execute_process(COMMAND brew --prefix OUTPUT_VARIABLE brew_prefix
+                        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        set(lib_dirs ${MPV_LIBRARY_DIRS})
+        if(brew_prefix)
+            list(APPEND lib_dirs ${brew_prefix}/lib)
+        endif()
+        install(CODE "
+            set(bundle \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/qsatip.app\")
+            set(search_dirs \"${lib_dirs}\")
+            set(identity \"${QSATIP_CODESIGN_IDENTITY}\")
+            include(\"${PROJECT_SOURCE_DIR}/packaging/macos/fix-bundle.cmake\")
+        " COMPONENT app)
+    endif()
+    if(WIN32)
+        # windeployqt only knows Qt; libmpv comes from the mpv dev package.
+        find_file(QSATIP_MPV_DLL NAMES libmpv-2.dll mpv-2.dll
+                  HINTS ${MPV_LIBRARY_DIRS} ${MPV_LIBRARY_DIRS}/../bin ${MPV_PREFIX}/bin)
+        if(QSATIP_MPV_DLL)
+            install(FILES ${QSATIP_MPV_DLL} DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT app)
+        else()
+            message(WARNING "libmpv DLL not found; set QSATIP_MPV_DLL to package it")
+        endif()
+    endif()
+endif()
+
+if(UNIX AND NOT APPLE)
+    set(app_id io.github.issue.qsatip)
+    install(FILES ${PROJECT_SOURCE_DIR}/packaging/linux/${app_id}.desktop
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/applications COMPONENT app)
+    configure_file(${PROJECT_SOURCE_DIR}/packaging/linux/${app_id}.metainfo.xml
+                   ${CMAKE_CURRENT_BINARY_DIR}/${app_id}.metainfo.xml @ONLY)
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${app_id}.metainfo.xml
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo COMPONENT app)
+    foreach(size 16 32 48 64 128 256 512)
+        install(FILES ${PROJECT_SOURCE_DIR}/packaging/icons/qsatip-${size}.png
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps
+                RENAME ${app_id}.png COMPONENT app)
+    endforeach()
+    install(FILES ${PROJECT_SOURCE_DIR}/packaging/icons/qsatip.svg
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
+            RENAME ${app_id}.svg COMPONENT app)
+endif()
 
 # Tuning data (dtv-scan-tables), readable at :/dtv-scan-tables.
 set(scan_tables_dir ${PROJECT_SOURCE_DIR}/third_party/dtv-scan-tables)
