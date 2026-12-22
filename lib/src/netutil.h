@@ -22,4 +22,16 @@ inline QNetworkInterface interfaceReaching(const QHostAddress &address)
     return {};
 }
 
+// Where to join a group: the interface named in the options, else the one
+// that reaches the server.
+template<typename Options>
+QNetworkInterface multicastInterface(const Options &options)
+{
+    if (!options.multicastInterface.isEmpty())
+        return QNetworkInterface::interfaceFromName(options.multicastInterface);
+    if (options.host.isEmpty())
+        return {};
+    return interfaceReaching(QHostAddress(options.host));
+}
+
 }

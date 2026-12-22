@@ -3,7 +3,9 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QNetworkInterface>
 #include <QObject>
+#include <QPointer>
 #include <QTcpServer>
 #include <QTimer>
 #include <QUdpSocket>
@@ -110,6 +112,10 @@ public:
     int swapEvery = 0;            // swap packet n and n+1
     int duplicateEvery = 0;
     int emptyEvery = 0;           // send an empty RTP packet instead of data
+    bool offerTcp = true;         // false: answer a TCP SETUP with UDP, like SatPI
+    bool pickMulticastGroup = true; // false: answer 0.0.0.0/0-0, like SatPI
+    int multicastTimeout = 0;     // 0 is "never" (spec 3.5.2)
+    QNetworkInterface multicastInterface;
 
     // What happened
     struct Request
@@ -124,6 +130,8 @@ public:
     QByteArray lastQuery() const { return m_query; }
     quint32 packetsSent() const { return m_tsIndex; }
     bool playing() const { return m_playing; }
+    // macOS now and then refuses a multicast send ("Unable to send a datagram").
+    int sendFailures = 0;
     // Forget the session, as if the server timed it out.
     void dropSession() { m_session.clear(); stopData(); }
 
@@ -140,6 +148,11 @@ private:
     QTcpServer m_server;
     QUdpSocket m_udp;
     QUdpSocket m_udpRtcp;
+    enum class Mode { Unicast, Multicast, Tcp };
+    void sendRtcp(const QByteArray &packet);
+
+    Mode m_mode = Mode::Unicast;
+    QPointer<QTcpSocket> m_tcp; // interleaved data goes here
     QHostAddress m_client;
     quint16 m_clientPort = 0;
     QByteArray m_session;

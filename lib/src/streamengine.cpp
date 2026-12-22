@@ -2,6 +2,7 @@
 #include "streamengine.h"
 
 #include "logging.h"
+#include "netutil.h"
 #include "rtpreceiver.h"
 #include "rtspclient.h"
 #include "streamshared.h"
@@ -46,32 +47,19 @@ void StreamEngine::shutdown(int timeoutMs)
         loop.exec();
 }
 
-namespace {
-
-// Stands in for transports that are not there yet.
-class UnsupportedEngine : public StreamEngine
-{
-public:
-    using StreamEngine::StreamEngine;
-    void open(const TuneRequest &) override
-    {
-        emit errorOccurred(makeError(Error::Kind::Protocol, QStringLiteral("transport not supported")));
-        setState(Stream::State::Failed);
-    }
-    void retune(const TuneRequest &) override {}
-    void close() override { setState(Stream::State::Idle); }
-};
-
-}
-
 StreamEngine *createStreamEngine(const Stream::Options &options, std::shared_ptr<StreamShared> shared)
 {
     switch (options.transport) {
     case Stream::Transport::RtpUnicast:
+    case Stream::Transport::RtpMulticast:
+    case Stream::Transport::RtpTcp:
         return new RtspEngine(options, std::move(shared));
-    default:
-        return new UnsupportedEngine(options, std::move(shared));
+    case Stream::Transport::Http:
+        return new HttpEngine(options, std::move(shared));
+    case Stream::Transport::MulticastReceive:
+        return new MulticastEngine(options, std::move(shared));
     }
+    return nullptr;
 }
 
 RtspEngine::RtspEngine(const Stream::Options &options, std::shared_ptr<StreamShared> shared)
@@ -98,8 +86,25 @@ void RtspEngine::open(const TuneRequest &request)
     m_keepAliveFailures = 0;
     setState(Stream::State::Opening);
 
-    if (!m_rtsp)
+    if (!m_rtsp) {
         m_rtsp = new RtspClient(m_options.host, m_options.rtspPort, m_options.requestTimeoutMs, this);
+        if (m_options.transport == Stream::Transport::RtpTcp) {
+            connect(m_rtsp, &RtspClient::interleavedFrame, this, [this](quint8 channel, const QByteArray &data) {
+                if (!m_receiver || m_session.isEmpty())
+                    return;
+                if (channel == 0)
+                    m_receiver->handleRtp(data.constData(), data.size());
+                else if (channel == 1)
+                    m_receiver->handleRtcp(data);
+                m_receiver->publish();
+            });
+            connect(m_rtsp, &RtspClient::connectionClosed, this, [this] {
+                // The data came on that connection.
+                if (m_state == Stream::State::Playing)
+                    fail(makeError(Error::Kind::Network, QStringLiteral("the server closed the RTSP connection")));
+            });
+        }
+    }
     if (!m_receiver) {
         m_receiver = new RtpReceiver(m_shared, m_options.deadAfterMs, m_options.receiveBufferSize, this);
         connect(m_receiver, &RtpReceiver::signalStatus, this, &StreamEngine::signalStatus);
@@ -107,10 +112,12 @@ void RtspEngine::open(const TuneRequest &request)
     }
     m_receiver->resetSequence();
 
-    QString error;
-    if (!m_receiver->bindUnicast(m_options.clientPort, &error)) {
-        fail(makeError(Error::Kind::Network, error));
-        return;
+    if (m_options.transport == Stream::Transport::RtpUnicast) {
+        QString error;
+        if (!m_receiver->bindUnicast(m_options.clientPort, &error)) {
+            fail(makeError(Error::Kind::Network, error));
+            return;
+        }
     }
     setup();
 }
@@ -122,9 +129,26 @@ void RtspEngine::setup()
     r.uri = m_options.joinStreamId ? rtspUri(m_options.host, m_options.rtspPort, *m_options.joinStreamId)
                                    : rtspUri(m_options.host, m_options.rtspPort, std::nullopt, m_request.toQuery());
     Transport t;
-    t.mode = Transport::Mode::Unicast;
-    const quint16 port = m_receiver->rtpPort();
-    t.clientPort = PortPair(port, quint16(port + 1));
+    switch (m_options.transport) {
+    case Stream::Transport::RtpMulticast:
+        t.mode = Transport::Mode::Multicast;
+        if (!m_options.multicastGroup.isNull())
+            t.destination = m_options.multicastGroup;
+        if (m_options.multicastPort)
+            t.port = PortPair(m_options.multicastPort, quint16(m_options.multicastPort + 1));
+        t.ttl = m_options.multicastTtl;
+        break;
+    case Stream::Transport::RtpTcp:
+        t.profile = "RTP/AVP/TCP";
+        t.interleaved = PortPair(0, 1);
+        break;
+    default: {
+        t.mode = Transport::Mode::Unicast;
+        const quint16 port = m_receiver->rtpPort();
+        t.clientPort = PortPair(port, quint16(port + 1));
+        break;
+    }
+    }
     r.headers.add("Transport", t.toString());
 
     const quint64 generation = m_generation;
@@ -153,7 +177,8 @@ void RtspEngine::onSetupReply(const RtspResponse &response, const Error &error)
         return;
     }
     m_session = session->id;
-    m_timeout = std::max(session->timeout, 2);
+    // 0 means the session never expires (usual for multicast, spec 3.5.2).
+    m_timeout = session->timeout == 0 ? 0 : std::max(session->timeout, 2);
 
     if (m_closeRequested) {
         teardown(true);
@@ -173,9 +198,37 @@ void RtspEngine::onSetupReply(const RtspResponse &response, const Error &error)
 
     const auto transport = response.transport();
     m_transportText = transport ? QString::fromLatin1(transport->toString()) : QString();
-    if (transport && transport->clientPort && transport->clientPort->first != m_receiver->rtpPort())
+    if (m_options.transport == Stream::Transport::RtpUnicast && transport && transport->clientPort
+        && transport->clientPort->first != m_receiver->rtpPort())
         qCWarning(lcRtsp) << "server sends to port" << transport->clientPort->first << "but we listen on"
                           << m_receiver->rtpPort();
+
+    if (m_options.transport == Stream::Transport::RtpTcp && (!transport || !transport->interleaved)) {
+        // Some servers, SatPI among them, answer with a UDP transport instead.
+        teardown(false);
+        fail(makeError(Error::Kind::Protocol, QStringLiteral("the server does not offer RTP over TCP (it answered %1)")
+                                                  .arg(m_transportText)));
+        return;
+    }
+
+    if (m_options.transport == Stream::Transport::RtpMulticast) {
+        const QHostAddress group = transport && !transport->destination.isNull() ? transport->destination
+                                                                                 : m_options.multicastGroup;
+        const quint16 port = transport && transport->port ? transport->port->first : m_options.multicastPort;
+        if (group.isNull() || !group.isMulticast() || port == 0) {
+            teardown(false);
+            // SatPI answers destination=0.0.0.0;port=0-0 unless the client names them.
+            fail(makeError(Error::Kind::Protocol,
+                           QStringLiteral("the server picked no multicast group and port (it answered %1)").arg(m_transportText)));
+            return;
+        }
+        QString error;
+        if (!m_receiver->joinMulticast(group, port, multicastInterface(m_options), &error)) {
+            teardown(false);
+            fail(makeError(Error::Kind::Network, error));
+            return;
+        }
+    }
 
     qCDebug(lcRtsp) << "session" << m_session << "timeout" << m_timeout << "stream" << m_streamId << m_transportText;
     emit sessionChanged(m_streamId, m_session, m_transportText);
@@ -269,7 +322,8 @@ void RtspEngine::sendWithSession(RtspRequest request, std::function<void(const R
     request.headers.add("Session", m_session);
     m_rtsp->send(request, std::move(callback));
     // Any request with the session keeps it alive (spec 3.5.4).
-    m_keepAlive.start(m_timeout * 800);
+    if (m_timeout > 0)
+        m_keepAlive.start(m_timeout * 800);
 }
 
 void RtspEngine::sendKeepAlive()

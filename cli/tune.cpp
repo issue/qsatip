@@ -10,6 +10,7 @@
 #include <QFile>
 #include <QTextStream>
 #include <QTimer>
+#include <QUrl>
 
 #include <atomic>
 #include <csignal>
@@ -55,30 +56,49 @@ int runTune(QCoreApplication &app, const QStringList &arguments)
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Tune a server and record the stream."));
     parser.addHelpOption();
-    parser.addPositionalArgument(QStringLiteral("server"), QStringLiteral("Host, host:port of RTSP, or a UUID."));
+    parser.addPositionalArgument(QStringLiteral("server"),
+                                 QStringLiteral("Host, host:port of RTSP, a UUID, or a full rtsp://, http:// or rtp:// URL."));
     parser.addPositionalArgument(QStringLiteral("query"),
-                                 QStringLiteral("Tuning query, e.g. \"freq=538&msys=dvbt2&bw=8&pids=0,16,17\"."));
+                                 QStringLiteral("Tuning query, e.g. \"freq=538&msys=dvbt2&bw=8&pids=0,16,17\"."),
+                                 QStringLiteral("[query]"));
     const QCommandLineOption output({QStringLiteral("o"), QStringLiteral("output")},
                                     QStringLiteral("Write the TS here; - for stdout."), QStringLiteral("file"));
     const QCommandLineOption seconds({QStringLiteral("s"), QStringLiteral("seconds")},
                                      QStringLiteral("How long to record (default 10)."), QStringLiteral("n"),
                                      QStringLiteral("10"));
     const QCommandLineOption retune(QStringLiteral("retune"),
-                                    QStringLiteral("Switch to this query halfway through, in the same session."),
-                                    QStringLiteral("query"));
+                                    QStringLiteral("Switch to this query halfway through."), QStringLiteral("query"));
+    const QCommandLineOption transport({QStringLiteral("t"), QStringLiteral("transport")},
+                                       QStringLiteral("rtp (default), tcp, multicast or http."), QStringLiteral("name"));
     const QCommandLineOption port(QStringLiteral("rtsp-port"), QStringLiteral("RTSP port (default 554)."),
-                                  QStringLiteral("port"), QStringLiteral("554"));
+                                  QStringLiteral("port"));
+    const QCommandLineOption httpPort(QStringLiteral("http-port"),
+                                      QStringLiteral("HTTP port; found from the server description when left out."),
+                                      QStringLiteral("port"));
     const QCommandLineOption clientPort(QStringLiteral("client-port"),
                                         QStringLiteral("First even UDP port to receive RTP on."),
                                         QStringLiteral("port"), QStringLiteral("0"));
+    const QCommandLineOption group(QStringLiteral("group"),
+                                   QStringLiteral("Multicast group to ask the server for."), QStringLiteral("address"));
+    const QCommandLineOption groupPort(QStringLiteral("group-port"),
+                                       QStringLiteral("Multicast RTP port to ask the server for."), QStringLiteral("port"));
+    const QCommandLineOption ttl(QStringLiteral("ttl"), QStringLiteral("Multicast TTL to ask the server for."),
+                                 QStringLiteral("n"));
+    const QCommandLineOption iface(QStringLiteral("interface"),
+                                   QStringLiteral("Network interface to join multicast groups on."),
+                                   QStringLiteral("name"));
+    const QCommandLineOption join(QStringLiteral("join"),
+                                  QStringLiteral("Join this existing stream instead of setting one up."),
+                                  QStringLiteral("stream-id"));
     const QCommandLineOption quiet({QStringLiteral("q"), QStringLiteral("quiet")},
                                    QStringLiteral("Print only the totals."));
-    parser.addOptions({output, seconds, retune, port, clientPort, quiet});
+    parser.addOptions({output, seconds, retune, transport, port, httpPort, clientPort, group, groupPort, ttl, iface, join,
+                       quiet});
     parser.process(arguments);
 
     const QStringList args = parser.positionalArguments();
-    if (args.size() != 2) {
-        err() << "Need a server and a query. See --help.\n";
+    if (args.isEmpty() || args.size() > 2) {
+        err() << "Need a server and a query, or a URL. See --help.\n";
         return 2;
     }
 
@@ -89,27 +109,38 @@ int runTune(QCoreApplication &app, const QStringList &arguments)
         return 2;
     }
 
-    QString parseError;
-    const auto request = TuneRequest::fromQuery(args[1], &parseError);
-    if (!request) {
-        err() << "Bad query: " << parseError << '\n';
-        return 2;
-    }
-    std::optional<TuneRequest> retuneRequest;
-    if (parser.isSet(retune)) {
-        retuneRequest = TuneRequest::fromQuery(parser.value(retune), &parseError);
-        if (!retuneRequest) {
-            err() << "Bad --retune query: " << parseError << '\n';
+    Stream::Options options;
+    QString server = args[0];
+    QString query = args.value(1);
+    std::optional<quint16> httpPortValue;
+
+    if (server.contains(QLatin1String("://"))) {
+        const QUrl url(server);
+        if (!url.isValid() || url.host().isEmpty()) {
+            err() << "Bad URL: " << server << '\n';
             return 2;
         }
-    }
-
-    Stream::Options options;
-    options.rtspPort = quint16(parser.value(port).toUInt());
-    options.clientPort = quint16(parser.value(clientPort).toUInt());
-
-    QString server = args[0];
-    if (looksLikeUuid(server)) {
+        const QString scheme = url.scheme().toLower();
+        if (scheme == u"rtsp") {
+            options.transport = Stream::Transport::RtpUnicast;
+            options.rtspPort = quint16(url.port(554));
+            if (const int id = url.path().indexOf(QLatin1String("stream=")); id >= 0)
+                options.joinStreamId = url.path().mid(id + 7).toInt();
+        } else if (scheme == u"http") {
+            options.transport = Stream::Transport::Http;
+            httpPortValue = quint16(url.port(80));
+        } else if (scheme == u"rtp" || scheme == u"udp") {
+            options.transport = Stream::Transport::MulticastReceive;
+            options.multicastGroup = QHostAddress(url.host());
+            options.multicastPort = quint16(url.port(0));
+        } else {
+            err() << "Unknown URL scheme: " << scheme << '\n';
+            return 2;
+        }
+        if (query.isEmpty())
+            query = url.query(QUrl::FullyEncoded);
+        server = url.host();
+    } else if (looksLikeUuid(server)) {
         Discovery discovery;
         discovery.start();
         QElapsedTimer t;
@@ -122,13 +153,80 @@ int runTune(QCoreApplication &app, const QStringList &arguments)
             return 1;
         }
         server = info->host();
-    }
-    const int colon = server.lastIndexOf(u':');
-    if (colon > 0 && !server.startsWith(u'[') && server.count(u':') == 1) {
-        options.rtspPort = quint16(server.mid(colon + 1).toUInt());
-        server.truncate(colon);
+        httpPortValue = quint16(info->location.port(80));
+    } else {
+        const int colon = server.lastIndexOf(u':');
+        if (colon > 0 && server.count(u':') == 1) {
+            options.rtspPort = quint16(server.mid(colon + 1).toUInt());
+            server.truncate(colon);
+        }
     }
     options.host = server;
+
+    if (parser.isSet(transport)) {
+        const QString name = parser.value(transport).toLower();
+        if (name == u"rtp" || name == u"udp")
+            options.transport = Stream::Transport::RtpUnicast;
+        else if (name == u"tcp")
+            options.transport = Stream::Transport::RtpTcp;
+        else if (name == u"multicast")
+            options.transport = Stream::Transport::RtpMulticast;
+        else if (name == u"http")
+            options.transport = Stream::Transport::Http;
+        else {
+            err() << "Unknown transport: " << name << '\n';
+            return 2;
+        }
+    }
+    if (parser.isSet(port))
+        options.rtspPort = quint16(parser.value(port).toUInt());
+    if (parser.isSet(httpPort))
+        httpPortValue = quint16(parser.value(httpPort).toUInt());
+    options.clientPort = quint16(parser.value(clientPort).toUInt());
+    if (parser.isSet(group))
+        options.multicastGroup = QHostAddress(parser.value(group));
+    if (parser.isSet(groupPort))
+        options.multicastPort = quint16(parser.value(groupPort).toUInt());
+    if (parser.isSet(ttl))
+        options.multicastTtl = parser.value(ttl).toInt();
+    if (parser.isSet(join))
+        options.joinStreamId = parser.value(join).toInt();
+    options.multicastInterface = parser.value(iface);
+
+    if (options.transport == Stream::Transport::Http && !httpPortValue) {
+        // SatPI serves HTTP on its description port (8875), not on 80.
+        Discovery discovery; // not started: only the description lookup
+        std::optional<ServerInfo> found;
+        bool done = false;
+        QObject::connect(&discovery, &Discovery::manualServerAdded, &app, [&](const QString &, const ServerInfo &s) {
+            found = s;
+            done = true;
+        });
+        QObject::connect(&discovery, &Discovery::manualServerFailed, &app, [&] { done = true; });
+        discovery.addManualServer(server);
+        QElapsedTimer t;
+        t.start();
+        while (!done && t.elapsed() < 5000)
+            QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 100);
+        httpPortValue = found ? quint16(found->location.port(80)) : quint16(80);
+    }
+    if (httpPortValue)
+        options.httpPort = *httpPortValue;
+
+    QString parseError;
+    const auto request = TuneRequest::fromQuery(query, &parseError);
+    if (!request) {
+        err() << "Bad query: " << parseError << '\n';
+        return 2;
+    }
+    std::optional<TuneRequest> retuneRequest;
+    if (parser.isSet(retune)) {
+        retuneRequest = TuneRequest::fromQuery(parser.value(retune), &parseError);
+        if (!retuneRequest) {
+            err() << "Bad --retune query: " << parseError << '\n';
+            return 2;
+        }
+    }
 
     QFile file;
     if (parser.isSet(output)) {
@@ -193,8 +291,11 @@ int runTune(QCoreApplication &app, const QStringList &arguments)
                 break; // set up again after the session was lost
             playing.start();
             if (verbose) {
-                err() << "Playing stream " << stream.streamId().value_or(-1) << ", session " << stream.sessionId()
-                      << ", " << stream.transportDescription() << '\n';
+                if (stream.streamId())
+                    err() << "Playing stream " << *stream.streamId() << ", session " << stream.sessionId() << ", "
+                          << stream.transportDescription() << '\n';
+                else
+                    err() << "Playing " << stream.transportDescription() << '\n';
                 err().flush();
             }
             report.start();

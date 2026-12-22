@@ -155,8 +155,9 @@ QByteArray makeRtcpSes1(const QByteArray &text)
 FakeRtspServer::FakeRtspServer(QObject *parent) : QObject(parent)
 {
     m_server.listen(QHostAddress::LocalHost, 0);
-    m_udp.bind(QHostAddress::LocalHost, 0);
-    m_udpRtcp.bind(QHostAddress::LocalHost, 0);
+    // Any address, so multicast can leave by a real interface.
+    m_udp.bind(QHostAddress::AnyIPv4, 0);
+    m_udpRtcp.bind(QHostAddress::AnyIPv4, 0);
     connect(&m_server, &QTcpServer::newConnection, this, &FakeRtspServer::onConnection);
     m_dataTimer = new QTimer(this);
     m_dataTimer->setInterval(5);
@@ -166,7 +167,7 @@ FakeRtspServer::FakeRtspServer(QObject *parent) : QObject(parent)
     connect(m_rtcpTimer, &QTimer::timeout, this, [this] {
         // DVB-T2 format: tuner=fe,level,lock,quality,freq,bw,msys,...
         const QByteArray text = "ver=1.1;tuner=1,200,1,15,538.00,8,dvbt2,32k,256qam,1/128,23,0,,0;pids=0,16";
-        m_udpRtcp.writeDatagram(makeRtcpSes1(text), m_client, quint16(m_clientPort + 1));
+        sendRtcp(makeRtcpSes1(text));
     });
 }
 
@@ -239,27 +240,64 @@ void FakeRtspServer::handle(QTcpSocket *socket, const QByteArray &text)
 
     const qsizetype q = r.uri.indexOf('?');
     const QByteArray query = q >= 0 ? r.uri.mid(q + 1) : QByteArray();
-    const QByteArray sessionHeader = "Session: " + m_session + (sendTimeout ? ";timeout=" + QByteArray::number(sessionTimeout) : QByteArray());
+    const int timeout = m_mode == Mode::Multicast ? multicastTimeout : sessionTimeout;
+    const QByteArray sessionHeader = "Session: " + m_session + (sendTimeout ? ";timeout=" + QByteArray::number(timeout) : QByteArray());
 
     if (r.method == "SETUP") {
         if (setupStatus != 200) {
             reply(socket, setupStatus, cseq, {}, setupErrorBody);
             return;
         }
+        QByteArray destination;
+        quint16 requestedPort = 0;
         for (const QByteArray &part : r.transport.split(';')) {
             if (part.startsWith("client_port="))
                 m_clientPort = quint16(part.mid(12).split('-').value(0).toUInt());
+            else if (part.startsWith("destination="))
+                destination = part.mid(12);
+            else if (part.startsWith("port="))
+                requestedPort = quint16(part.mid(5).split('-').value(0).toUInt());
         }
-        m_client = socket->peerAddress();
         m_session = QByteArray::number(0x1234 + count("SETUP"), 16).rightJustified(10, '0');
         m_query = query;
         m_streamId = 7;
-        const QByteArray transport = "Transport: RTP/AVP;unicast;destination=" + m_client.toString().toLatin1()
-            + ";source=127.0.0.1;client_port=" + QByteArray::number(m_clientPort) + "-"
-            + QByteArray::number(m_clientPort + 1) + ";server_port=" + QByteArray::number(m_udp.localPort()) + "-"
-            + QByteArray::number(m_udpRtcp.localPort());
+        QByteArray transport;
+        int timeout = sessionTimeout;
+        if (r.transport.startsWith("RTP/AVP/TCP") && offerTcp) {
+            m_mode = Mode::Tcp;
+            m_tcp = socket;
+            transport = "Transport: RTP/AVP/TCP;interleaved=0-1";
+        } else if (r.transport.contains(";multicast")) {
+            m_mode = Mode::Multicast;
+            if (destination.isEmpty() && pickMulticastGroup)
+                destination = "239.255.42.42";
+            if (requestedPort == 0 && pickMulticastGroup)
+                requestedPort = 47000;
+            if (destination.isEmpty())
+                destination = "0.0.0.0";
+            m_client = QHostAddress(QString::fromLatin1(destination));
+            m_clientPort = requestedPort;
+            m_udp.setMulticastInterface(multicastInterface);
+            m_udpRtcp.setMulticastInterface(multicastInterface);
+            // TTL 0: delivered on this machine only, nothing goes onto the LAN.
+            m_udp.setSocketOption(QAbstractSocket::MulticastTtlOption, 0);
+            m_udpRtcp.setSocketOption(QAbstractSocket::MulticastTtlOption, 0);
+            transport = "Transport: RTP/AVP;multicast;destination=" + destination + ";port="
+                + QByteArray::number(requestedPort) + "-" + QByteArray::number(requestedPort ? requestedPort + 1 : 0)
+                + ";ttl=1";
+            timeout = multicastTimeout;
+        } else {
+            m_mode = Mode::Unicast;
+            m_client = socket->peerAddress();
+            if (r.transport.startsWith("RTP/AVP/TCP"))
+                m_clientPort = 0; // what SatPI does
+            transport = "Transport: RTP/AVP;unicast;destination=" + m_client.toString().toLatin1()
+                + ";source=127.0.0.1;client_port=" + QByteArray::number(m_clientPort) + "-"
+                + QByteArray::number(m_clientPort ? m_clientPort + 1 : 0) + ";server_port="
+                + QByteArray::number(m_udp.localPort()) + "-" + QByteArray::number(m_udpRtcp.localPort());
+        }
         reply(socket, 200, cseq,
-              {"Session: " + m_session + (sendTimeout ? ";timeout=" + QByteArray::number(sessionTimeout) : QByteArray()),
+              {"Session: " + m_session + (sendTimeout ? ";timeout=" + QByteArray::number(timeout) : QByteArray()),
                transport, "com.ses.streamID: " + QByteArray::number(m_streamId)});
         return;
     }
@@ -326,7 +364,31 @@ void FakeRtspServer::sendRtp(const QByteArray &payload, quint16 seq)
     qToBigEndian<quint16>(seq, packet.data() + 2);
     qToBigEndian<quint32>(m_rtpCount * 900, packet.data() + 4);
     qToBigEndian<quint32>(0xdeadbeef, packet.data() + 8);
-    m_udp.writeDatagram(packet + payload, m_client, m_clientPort);
+    packet += payload;
+    if (m_mode == Mode::Tcp) {
+        if (!m_tcp)
+            return;
+        QByteArray frame("$\0\0\0", 4);
+        qToBigEndian<quint16>(quint16(packet.size()), frame.data() + 2);
+        m_tcp->write(frame + packet);
+        return;
+    }
+    if (m_udp.writeDatagram(packet, m_client, m_clientPort) < 0) {
+        ++sendFailures;
+    }
+}
+
+void FakeRtspServer::sendRtcp(const QByteArray &packet)
+{
+    if (m_mode == Mode::Tcp) {
+        if (!m_tcp)
+            return;
+        QByteArray frame("$\1\0\0", 4);
+        qToBigEndian<quint16>(quint16(packet.size()), frame.data() + 2);
+        m_tcp->write(frame + packet);
+        return;
+    }
+    m_udpRtcp.writeDatagram(packet, m_client, quint16(m_clientPort + 1));
 }
 
 void FakeRtspServer::tick()

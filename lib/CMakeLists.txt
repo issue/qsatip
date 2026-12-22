@@ -16,9 +16,11 @@ add_library(satip
     include/satip/version.h
     src/discovery.cpp
     src/error.cpp
+    src/httpengine.cpp
     src/logging.cpp
     src/logging.h
     src/m3u.cpp
+    src/multicastengine.cpp
     src/netutil.h
     src/rtp.cpp
     src/rtpreceiver.cpp

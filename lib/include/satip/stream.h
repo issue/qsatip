@@ -72,6 +72,9 @@ public:
         QHostAddress multicastGroup;
         quint16 multicastPort = 0;
         std::optional<int> multicastTtl;
+        // The network interface to join on, by name; by default the one in
+        // the server's subnet.
+        QString multicastInterface;
 
         int requestTimeoutMs = 5000;
         int deadAfterMs = 2000;

@@ -4,10 +4,15 @@
 #include <satip/rtsp.h>
 #include <satip/stream.h>
 
+#include <QElapsedTimer>
 #include <QObject>
+#include <QPointer>
 #include <QTimer>
 
 #include <memory>
+
+class QNetworkAccessManager;
+class QNetworkReply;
 
 namespace satip {
 
@@ -89,6 +94,60 @@ private:
     QTimer m_keepAlive{this};
     int m_keepAliveFailures = 0;
     quint64 m_generation = 0; // bumps on cleanup, so stale callbacks do nothing
+};
+
+// GET http://host/?query (spec 3.5.16). A retune is a new request.
+class HttpEngine : public StreamEngine
+{
+    Q_OBJECT
+
+public:
+    HttpEngine(const Stream::Options &options, std::shared_ptr<StreamShared> shared);
+    ~HttpEngine() override;
+
+    void open(const TuneRequest &request) override;
+    void retune(const TuneRequest &request) override;
+    void close() override;
+
+private:
+    void start(int attempt);
+    void onMetaData();
+    void onReadyRead();
+    void onFinished();
+    void stopReply();
+    void checkAlive();
+    void setAlive(bool alive);
+
+    QNetworkAccessManager *m_nam = nullptr;
+    QPointer<QNetworkReply> m_reply;
+    TuneRequest m_request;
+    bool m_retuning = false;
+    bool m_started = false; // the current reply answered 200
+    bool m_synced = false;
+    QByteArray m_pending; // the start of a TS packet whose rest has not come yet
+    quint64 m_bytes = 0;
+    QElapsedTimer m_lastData;
+    bool m_alive = false;
+    QTimer m_check{this};
+    QTimer m_retry{this};
+    int m_attempt = 0;
+    quint64 m_generation = 0;
+};
+
+// Joins a multicast group without any RTSP (rtp:// entries of M3U lists).
+class MulticastEngine : public StreamEngine
+{
+    Q_OBJECT
+
+public:
+    MulticastEngine(const Stream::Options &options, std::shared_ptr<StreamShared> shared);
+
+    void open(const TuneRequest &request) override;
+    void retune(const TuneRequest &request) override;
+    void close() override;
+
+private:
+    RtpReceiver *m_receiver = nullptr;
 };
 
 }
