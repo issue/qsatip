@@ -4,6 +4,7 @@
 #include <satip/satip_export.h>
 
 #include <QByteArray>
+#include <QList>
 #include <QMutex>
 #include <QWaitCondition>
 
@@ -37,6 +38,11 @@ public:
     bool waitForData(int timeoutMs);
     void wakeReaders();
 
+    // A second reader for a few PIDs (the EPG, for instance): packets of these
+    // PIDs are also copied aside, up to 4 MB, and taken with takeTapped().
+    void setTapPids(const QList<quint16> &pids);
+    QByteArray takeTapped();
+
     qsizetype capacity() const { return m_capacity; }
     quint64 bytesWritten() const;
     quint64 bytesDropped() const;
@@ -54,6 +60,8 @@ private:
     quint64 m_dropped = 0;
     bool m_notified = false;
     std::function<void()> m_callback;
+    QList<quint16> m_tapPids;
+    QByteArray m_tapped;
 };
 
 }

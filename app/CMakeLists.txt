@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-find_package(Qt6 6.5 REQUIRED COMPONENTS Gui Qml Quick QuickControls2 OpenGL)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Gui Qml Quick QuickControls2 OpenGL Sql)
 find_package(PkgConfig REQUIRED)
 
 # Homebrew keeps libarchive, which mpv's pkg-config file needs, out of the
@@ -17,6 +17,7 @@ qt_add_executable(qsatip
     src/main.cpp
     src/channelmodel.cpp src/channelmodel.h
     src/channelstore.cpp src/channelstore.h
+    src/epgstore.cpp src/epgstore.h
     src/scancontroller.cpp src/scancontroller.h
     src/mpvitem.cpp src/mpvitem.h
     src/mpvsource.cpp src/mpvsource.h
@@ -31,7 +32,7 @@ endif()
 qt_add_qml_module(qsatip
     URI QSatip
     VERSION 1.0
-    QML_FILES qml/Main.qml qml/Osd.qml qml/PlayerControls.qml qml/ChannelSidebar.qml qml/ScanDialog.qml qml/TextDialog.qml
+    QML_FILES qml/Main.qml qml/Osd.qml qml/PlayerControls.qml qml/ChannelSidebar.qml qml/ScanDialog.qml qml/TextDialog.qml qml/GuidePanel.qml
 )
 
 target_include_directories(qsatip PRIVATE src)
@@ -42,6 +43,7 @@ target_link_libraries(qsatip PRIVATE
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::OpenGL
+    Qt6::Sql
     PkgConfig::MPV
 )
 

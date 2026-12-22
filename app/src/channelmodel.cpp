@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "channelmodel.h"
 
+#include "epgstore.h"
+
 ChannelModel::ChannelModel(ChannelStore *store, QObject *parent) : QAbstractListModel(parent), m_store(store) {}
 
 int ChannelModel::rowCount(const QModelIndex &parent) const
@@ -44,6 +46,21 @@ QVariant ChannelModel::data(const QModelIndex &index, int role) const
         return c.renamed();
     case OriginalNameRole:
         return c.originalName;
+    case NowTitleRole:
+    case NowProgressRole:
+    case NextTitleRole: {
+        if (!m_epg || c.serviceRef.isEmpty())
+            return role == NowProgressRole ? QVariant(-1.0) : QVariant(QString());
+        const EpgStore::NowNext nn = m_epg->nowNext(c.serviceRef);
+        if (role == NowTitleRole)
+            return nn.now.title;
+        if (role == NextTitleRole)
+            return nn.next.title;
+        if (!nn.now.isValid() || nn.now.duration <= 0)
+            return -1.0;
+        const qint64 elapsed = nn.now.start.secsTo(QDateTime::currentDateTimeUtc());
+        return qBound(0.0, double(elapsed) / nn.now.duration, 1.0);
+    }
     }
     return {};
 }
@@ -61,7 +78,10 @@ QHash<int, QByteArray> ChannelModel::roleNames() const
             {ScrambledRole, "scrambled"},
             {FavouriteRole, "favourite"},
             {RenamedRole, "renamed"},
-            {OriginalNameRole, "originalName"}};
+            {OriginalNameRole, "originalName"},
+            {NowTitleRole, "nowTitle"},
+            {NowProgressRole, "nowProgress"},
+            {NextTitleRole, "nextTitle"}};
 }
 
 void ChannelModel::reset()
@@ -72,6 +92,24 @@ void ChannelModel::reset()
     }
     emit viewNamesChanged();
     rebuild();
+}
+
+void ChannelModel::setEpg(EpgStore *epg)
+{
+    m_epg = epg;
+    connect(epg, &EpgStore::changed, this, [this] {
+        if (!m_rows.isEmpty())
+            emit dataChanged(index(0), index(int(m_rows.size()) - 1), {NowTitleRole, NowProgressRole, NextTitleRole});
+    });
+}
+
+int ChannelModel::indexOfServiceRef(const QString &ref) const
+{
+    for (int i = 0; i < m_store->channels.size(); ++i) {
+        if (m_store->channels[i].serviceRef == ref)
+            return i;
+    }
+    return -1;
 }
 
 const Channel *ChannelModel::channel(int channelIndex) const

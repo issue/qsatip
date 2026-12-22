@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "channelmodel.h"
 #include "channelstore.h"
+#include "epgstore.h"
+
+#include <satip/si.h>
+
+#include <QFile>
 
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
 using namespace satip;
+using namespace Qt::StringLiterals;
 
 namespace {
 
@@ -236,6 +242,74 @@ private slots:
         again.mergeM3u(entries);
         QCOMPARE(names(again), (QStringList{"KiKA", "Zett"}));
         QCOMPARE(again.entry(1, QStringLiteral("192.0.2.82")).tune->toQuery(), QStringLiteral("freq=570&bw=8&msys=dvbt2&plp=0&pids=0,1"));
+    }
+
+    void epgFromRecording()
+    {
+        EpgStore epg;
+        QVERIFY(epg.open(QStringLiteral(":memory:")));
+        QFile file(QStringLiteral(SATIP_TEST_DATA "/si/zdf-mux-si.ts"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        si::Decoder::Callbacks cb;
+        int sections = 0;
+        cb.eit = [&](const si::Eit &eit) {
+            epg.add(eit);
+            ++sections;
+        };
+        si::Decoder::Options o;
+        o.eitSchedule = true;
+        si::Decoder decoder(cb, o);
+        decoder.feed(file.readAll());
+        QVERIFY(sections > 5);
+
+        // The recording is from 22 December 2026, 12:43 UTC; ZDF is 8468.515.2001.
+        const QString zdf = EpgStore::serviceRef(8468, 515, 2001);
+        const QDateTime at(QDate(2026, 12, 22), QTime(12, 43), QTimeZone::UTC);
+        const auto nn = epg.nowNextAt(zdf, at);
+        QVERIFY(nn.now.isValid());
+        QVERIFY(nn.now.start <= at && at < nn.now.end());
+        QVERIFY(!nn.now.title.isEmpty());
+        QVERIFY(nn.next.isValid());
+        QVERIFY(nn.next.start >= nn.now.end()); // the test file has only part of the schedule
+
+        const auto day = epg.events(zdf, at, nn.next.end());
+        QVERIFY(day.size() >= 2);
+        for (int i = 1; i < day.size(); ++i)
+            QVERIFY(day[i - 1].start < day[i].start);
+    }
+
+    void epgReplaceAndSearch()
+    {
+        EpgStore epg;
+        QVERIFY(epg.open(QStringLiteral(":memory:")));
+        const QDateTime base = QDateTime::currentDateTimeUtc().addSecs(3600);
+        auto event = [&](int id, int startMinutes, int minutes, const QString &name, const QString &text = {}) {
+            si::Event e;
+            e.eventId = quint16(id);
+            e.start = base.addSecs(startMinutes * 60);
+            e.durationSeconds = minutes * 60;
+            e.name = name;
+            e.shortText = text;
+            e.contentNibbles = {0x23};
+            e.minimumAge = 12;
+            return e;
+        };
+        epg.add(QStringLiteral("1.2.3"), {event(1, 0, 60, "Tagesschau"), event(2, 60, 90, u"Tatort"_s, u"Krimi aus Münster"_s)});
+        // The schedule changed: a new programme with another id takes the slot.
+        epg.add(QStringLiteral("1.2.3"), {event(3, 60, 45, "Sondersendung")});
+        const auto list = epg.events(QStringLiteral("1.2.3"), base, base.addSecs(4 * 3600));
+        QCOMPARE(list.size(), 2);
+        QCOMPARE(list[1].title, QStringLiteral("Sondersendung"));
+        QCOMPARE(list[1].genre, 2);
+        QCOMPARE(list[1].minimumAge, 12);
+        QCOMPARE(EpgStore::genreName(2), QStringLiteral("News / Current affairs"));
+
+        QCOMPARE(epg.search(QStringLiteral("sonder")).size(), 1);
+        QCOMPARE(epg.search(QStringLiteral("tagess")).size(), 1);
+        QCOMPARE(epg.search(QStringLiteral("100%")).size(), 0);
+
+        epg.prune(base.addSecs(3 * 3600));
+        QCOMPARE(epg.events(QStringLiteral("1.2.3"), base, base.addSecs(4 * 3600)).size(), 0);
     }
 
     void sorting()

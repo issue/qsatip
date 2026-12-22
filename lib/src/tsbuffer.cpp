@@ -3,8 +3,13 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 namespace satip {
+
+namespace {
+constexpr qsizetype TapCapacity = 4 * 1024 * 1024;
+}
 
 TsBuffer::TsBuffer(qsizetype capacity)
     : m_capacity(std::max<qsizetype>(capacity / TsPacketSize * TsPacketSize, TsPacketSize))
@@ -47,6 +52,17 @@ void TsBuffer::write(const char *data, qsizetype size)
         if (first < size)
             std::memcpy(m_data.data(), data + first, size_t(size - first));
         m_size += size;
+
+        if (!m_tapPids.isEmpty()) {
+            for (qsizetype i = 0; i + TsPacketSize <= size; i += TsPacketSize) {
+                const auto *p = reinterpret_cast<const uchar *>(data + i);
+                if (p[0] != 0x47)
+                    continue;
+                const quint16 pid = quint16((p[1] & 0x1f) << 8 | p[2]);
+                if (m_tapPids.contains(pid) && m_tapped.size() < TapCapacity)
+                    m_tapped.append(data + i, TsPacketSize);
+            }
+        }
 
         if (!m_notified) {
             m_notified = true;
@@ -127,6 +143,20 @@ quint64 TsBuffer::bytesDropped() const
 {
     QMutexLocker lock(&m_mutex);
     return m_dropped;
+}
+
+void TsBuffer::setTapPids(const QList<quint16> &pids)
+{
+    QMutexLocker lock(&m_mutex);
+    m_tapPids = pids;
+    if (pids.isEmpty())
+        m_tapped.clear();
+}
+
+QByteArray TsBuffer::takeTapped()
+{
+    QMutexLocker lock(&m_mutex);
+    return std::exchange(m_tapped, QByteArray());
 }
 
 }

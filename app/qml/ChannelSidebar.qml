@@ -172,6 +172,8 @@ Pane {
                 required property bool hd
                 required property bool scrambled
                 required property bool favourite
+                required property string nowTitle
+                required property double nowProgress
                 width: ListView.view.width
                 enabled: playable || sidebar.editing
                 highlighted: channelIndex === Tv.currentChannel
@@ -227,10 +229,34 @@ Pane {
                             font.pixelSize: 12
                         }
                     }
-                    Label {
-                        text: row.name
-                        elide: Text.ElideRight
+                    ColumnLayout {
                         Layout.fillWidth: true
+                        spacing: 1
+                        Label {
+                            text: row.name
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                        // The programme on now, from the guide.
+                        Label {
+                            visible: row.nowTitle !== "" && !sidebar.editing
+                            text: row.nowTitle
+                            elide: Text.ElideRight
+                            font.pixelSize: 11
+                            opacity: 0.6
+                            Layout.fillWidth: true
+                        }
+                        Rectangle {
+                            visible: row.nowProgress >= 0 && !sidebar.editing
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 2
+                            color: Qt.rgba(0.5, 0.5, 0.5, 0.3)
+                            Rectangle {
+                                width: parent.width * Math.max(0, row.nowProgress)
+                                height: parent.height
+                                color: palette.highlight
+                            }
+                        }
                     }
                     Label {
                         visible: row.scrambled

@@ -3,6 +3,7 @@
 
 #include "channelmodel.h"
 #include "channelstore.h"
+#include "epgstore.h"
 #include "scancontroller.h"
 #include "servermodel.h"
 
@@ -41,6 +42,12 @@ class TvController : public QObject
     Q_PROPERTY(int signalQuality READ signalQuality NOTIFY statsChanged)
     Q_PROPERTY(double bitrate READ bitrate NOTIFY statsChanged)
     Q_PROPERTY(QString statsText READ statsText NOTIFY statsChanged)
+    // Now and next of the current channel.
+    Q_PROPERTY(QString nowTitle READ nowTitle NOTIFY nowNextChanged)
+    Q_PROPERTY(QString nowTime READ nowTime NOTIFY nowNextChanged)
+    Q_PROPERTY(double nowProgress READ nowProgress NOTIFY nowNextChanged)
+    Q_PROPERTY(QString nextTitle READ nextTitle NOTIFY nowNextChanged)
+    Q_PROPERTY(QString nextTime READ nextTime NOTIFY nowNextChanged)
 
 public:
     explicit TvController(QObject *parent = nullptr);
@@ -65,6 +72,17 @@ public:
     int signalQuality() const { return m_signal ? qRound(m_signal->qualityPercent()) : 0; }
     double bitrate() const { return m_bitrate; }
     QString statsText() const;
+    QString nowTitle() const { return m_nowNext.now.title; }
+    QString nowTime() const;
+    double nowProgress() const;
+    QString nextTitle() const { return m_nowNext.next.title; }
+    QString nextTime() const;
+
+    // The programme guide. Events are maps with title, texts, times and so on.
+    Q_INVOKABLE bool hasGuide(int channelIndex) const;
+    Q_INVOKABLE QString nameOf(int channelIndex) const;
+    Q_INVOKABLE QVariantList guideEvents(int channelIndex) const;
+    Q_INVOKABLE QVariantList searchGuide(const QString &text) const;
 
     Q_INVOKABLE void selectServer(int row);
     Q_INVOKABLE void addServer(const QString &address);
@@ -90,12 +108,17 @@ signals:
     void loadingChannelsChanged();
     void messageChanged();
     void statsChanged();
+    void nowNextChanged();
 
 private:
     std::optional<satip::Stream::Options> optionsFor(const satip::M3uEntry &entry) const;
     satip::M3uEntry entryFor(int channelIndex) const;
     void fetchServerList(bool merge);
     void saveStore();
+    void startEpgCollection(const satip::TuneRequest &tune);
+    void drainEpg();
+    void updateNowNext();
+    QVariantMap eventMap(const EpgEvent &e) const;
     void dropStream();
     void loadIntoPlayer();
     void setMessage(const QString &message);
@@ -108,6 +131,14 @@ private:
     ChannelModel *m_channels;
     ScanController *m_scan;
     QTimer m_saveTimer;
+    EpgStore *m_epg;
+    std::unique_ptr<satip::si::Decoder> m_epgDecoder;
+    QTimer m_epgTimer;
+    EpgStore::NowNext m_nowNext;
+    // Learning the service of an M3U channel while it plays.
+    QList<quint16> m_tunedPids;
+    std::optional<quint16> m_learnedSid;
+    std::optional<QPair<quint16, quint16>> m_learnedStream; // onid, tsid
     QNetworkAccessManager *m_nam;
     QPointer<MpvItem> m_player;
     QPointer<satip::Stream> m_stream;

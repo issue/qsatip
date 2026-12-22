@@ -363,6 +363,31 @@ private:
         }
         return out;
     }
+
+    void tsBufferTap()
+    {
+        TsBuffer buffer;
+        auto packet = [](quint16 pid) {
+            QByteArray p(188, char(0xff));
+            p[0] = 0x47;
+            p[1] = char(pid >> 8);
+            p[2] = char(pid & 0xff);
+            return p;
+        };
+        const QByteArray one = packet(18);
+        buffer.write(one.constData(), one.size());
+        QVERIFY(buffer.takeTapped().isEmpty()); // no tap yet
+        buffer.setTapPids({0, 18});
+        const QByteArray four = packet(18) + packet(100) + packet(0) + packet(18);
+        buffer.write(four.constData(), four.size());
+        const QByteArray tapped = buffer.takeTapped();
+        QCOMPARE(tapped.size(), 3 * 188);
+        QCOMPARE(uchar(tapped[2]), uchar(18));
+        QCOMPARE(uchar(tapped[188 + 2]), uchar(0));
+        QVERIFY(buffer.takeTapped().isEmpty());
+        // The main reader still gets everything.
+        QCOMPARE(buffer.bytesAvailable(), 5 * 188);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestRtp)

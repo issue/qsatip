@@ -9,6 +9,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QFileInfo>
+#include <QLocale>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSettings>
@@ -25,8 +26,16 @@ TvController::TvController(QObject *parent)
       m_servers(new ServerModel(m_discovery, this)),
       m_channels(new ChannelModel(&m_store, this)),
       m_scan(new ScanController(this)),
+      m_epg(new EpgStore(this)),
       m_nam(new QNetworkAccessManager(this))
 {
+    m_epg->open();
+    m_channels->setEpg(m_epg);
+    connect(m_epg, &EpgStore::changed, this, &TvController::updateNowNext);
+    connect(this, &TvController::currentChannelChanged, this, &TvController::updateNowNext);
+    m_epgTimer.setInterval(1000);
+    connect(&m_epgTimer, &QTimer::timeout, this, &TvController::drainEpg);
+    m_epgTimer.start();
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(500);
     connect(&m_saveTimer, &QTimer::timeout, this, &TvController::saveStore);
@@ -402,7 +411,15 @@ void TvController::play(int channelIndex)
     m_signal.reset();
     setMessage(tr("Tuning…"));
     m_pendingLoad = true;
-    const TuneRequest tune = entry->tune.value_or(TuneRequest{});
+    TuneRequest tune = entry->tune.value_or(TuneRequest{});
+    // SDT and EIT for the programme guide.
+    if (tune.pids && tune.pids->mode == PidList::Mode::List) {
+        for (quint16 pid : {si::Pid::Sdt, si::Pid::Eit}) {
+            if (!tune.pids->pids.contains(pid))
+                tune.pids->pids << pid;
+        }
+    }
+    startEpgCollection(tune);
 
     const bool canRetune = m_stream
         && (m_stream->state() == Stream::State::Playing || m_stream->state() == Stream::State::Opening)
@@ -417,6 +434,7 @@ void TvController::play(int channelIndex)
     Stream *previous = m_stream && m_stream->options().host == options->host ? m_stream.data() : nullptr;
     dropStream();
     m_stream = new Stream(*options, this);
+    m_stream->buffer()->setTapPids({si::Pid::Pat, si::Pid::Sdt, si::Pid::Eit});
     connect(m_stream, &Stream::stateChanged, this, [this](Stream::State state) {
         if (state == Stream::State::Playing && m_pendingLoad)
             loadIntoPlayer();
@@ -460,6 +478,157 @@ void TvController::play(int channelIndex)
             next->open(tune);
     };
     connect(previous, &QObject::destroyed, m_stream, openNext);
+}
+
+void TvController::startEpgCollection(const TuneRequest &tune)
+{
+    m_tunedPids = tune.pids ? tune.pids->pids : QList<quint16>{};
+    m_learnedSid.reset();
+    m_learnedStream.reset();
+    if (m_stream)
+        m_stream->buffer()->takeTapped(); // the old transponder's
+
+    si::Decoder::Callbacks cb;
+    cb.eit = [this](const si::Eit &eit) { m_epg->add(eit); };
+    // For a channel without a known service: its PMT PID is in the request,
+    // the PAT names the service of that PMT, the SDT the network and stream.
+    auto learn = [this] {
+        const int index = currentChannel();
+        if (index < 0 || !m_learnedSid || !m_learnedStream || !m_store.channels[index].serviceRef.isEmpty())
+            return;
+        m_store.channels[index].serviceRef = EpgStore::serviceRef(m_learnedStream->first, m_learnedStream->second, *m_learnedSid);
+        qCInfo(lcTv) << "service of" << m_store.channels[index].name << "is" << m_store.channels[index].serviceRef;
+        m_saveTimer.start();
+        updateNowNext();
+    };
+    cb.pat = [this, learn](const si::Pat &pat) {
+        for (const si::Pat::Program &p : pat.programs) {
+            if (m_tunedPids.contains(p.pmtPid)) {
+                m_learnedSid = p.programNumber;
+                break;
+            }
+        }
+        learn();
+    };
+    cb.sdt = [this, learn](const si::Sdt &sdt) {
+        if (sdt.actual)
+            m_learnedStream = qMakePair(sdt.originalNetworkId, sdt.transportStreamId);
+        learn();
+    };
+    si::Decoder::Options o;
+    o.pmt = false;
+    o.nit = false;
+    o.time = false;
+    o.eitSchedule = true;
+    o.eitOther = true;
+    m_epgDecoder = std::make_unique<si::Decoder>(cb, o);
+}
+
+void TvController::drainEpg()
+{
+    if (!m_stream || !m_epgDecoder)
+        return;
+    const QByteArray data = m_stream->buffer()->takeTapped();
+    if (!data.isEmpty())
+        m_epgDecoder->feed(data);
+}
+
+void TvController::updateNowNext()
+{
+    const Channel *c = m_channels->channel(currentChannel());
+    m_nowNext = c ? m_epg->nowNext(c->serviceRef) : EpgStore::NowNext{};
+    emit nowNextChanged();
+}
+
+QString TvController::nowTime() const
+{
+    if (!m_nowNext.now.isValid())
+        return {};
+    const QLocale l;
+    return QStringLiteral("%1–%2").arg(l.toString(m_nowNext.now.start.toLocalTime().time(), QLocale::ShortFormat),
+                                       l.toString(m_nowNext.now.end().toLocalTime().time(), QLocale::ShortFormat));
+}
+
+double TvController::nowProgress() const
+{
+    if (!m_nowNext.now.isValid() || m_nowNext.now.duration <= 0)
+        return -1;
+    return qBound(0.0, double(m_nowNext.now.start.secsTo(QDateTime::currentDateTimeUtc())) / m_nowNext.now.duration, 1.0);
+}
+
+QString TvController::nextTime() const
+{
+    if (!m_nowNext.next.isValid())
+        return {};
+    return QLocale().toString(m_nowNext.next.start.toLocalTime().time(), QLocale::ShortFormat);
+}
+
+QString TvController::nameOf(int channelIndex) const
+{
+    const Channel *c = m_channels->channel(channelIndex);
+    return c ? c->name : QString();
+}
+
+bool TvController::hasGuide(int channelIndex) const
+{
+    const Channel *c = m_channels->channel(channelIndex);
+    return c && !c->serviceRef.isEmpty();
+}
+
+QVariantMap TvController::eventMap(const EpgEvent &e) const
+{
+    const QLocale l;
+    const QDateTime start = e.start.toLocalTime();
+    const QDateTime end = e.end().toLocalTime();
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const bool running = e.start <= now && now < e.end();
+    const QDate today = QDate::currentDate();
+    QString day = l.toString(start.date(), QStringLiteral("dddd, d MMMM"));
+    if (start.date() == today)
+        day = tr("Today");
+    else if (start.date() == today.addDays(1))
+        day = tr("Tomorrow");
+    return {{QStringLiteral("title"), e.title},
+            {QStringLiteral("shortText"), e.shortText},
+            {QStringLiteral("longText"), e.longText},
+            {QStringLiteral("day"), day},
+            {QStringLiteral("startTime"), l.toString(start.time(), QLocale::ShortFormat)},
+            {QStringLiteral("timeText"), QStringLiteral("%1–%2").arg(l.toString(start.time(), QLocale::ShortFormat),
+                                                                     l.toString(end.time(), QLocale::ShortFormat))},
+            {QStringLiteral("minutes"), e.duration / 60},
+            {QStringLiteral("genre"), EpgStore::genreName(e.genre)},
+            {QStringLiteral("age"), e.minimumAge},
+            {QStringLiteral("running"), running},
+            {QStringLiteral("progress"), running ? double(e.start.secsTo(now)) / qMax(1, e.duration) : -1.0},
+            {QStringLiteral("startMs"), e.start.toMSecsSinceEpoch()},
+            {QStringLiteral("endMs"), e.end().toMSecsSinceEpoch()}};
+}
+
+QVariantList TvController::guideEvents(int channelIndex) const
+{
+    QVariantList list;
+    const Channel *c = m_channels->channel(channelIndex);
+    if (!c || c->serviceRef.isEmpty())
+        return list;
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    for (const EpgEvent &e : m_epg->events(c->serviceRef, now, now.addDays(14)))
+        list << eventMap(e);
+    return list;
+}
+
+QVariantList TvController::searchGuide(const QString &text) const
+{
+    QVariantList list;
+    for (const EpgEvent &e : m_epg->search(text)) {
+        const int index = m_channels->indexOfServiceRef(e.service);
+        if (index < 0)
+            continue; // a service not in this server's list
+        QVariantMap m = eventMap(e);
+        m.insert(QStringLiteral("channelIndex"), index);
+        m.insert(QStringLiteral("channelName"), m_store.channels[index].name);
+        list << m;
+    }
+    return list;
 }
 
 void TvController::loadIntoPlayer()

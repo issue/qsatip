@@ -3,6 +3,8 @@
 
 #include "channelstore.h"
 
+class EpgStore;
+
 #include <QAbstractListModel>
 #include <QtQml/qqmlregistration.h>
 
@@ -36,7 +38,10 @@ public:
         ScrambledRole,
         FavouriteRole,
         RenamedRole,
-        OriginalNameRole
+        OriginalNameRole,
+        NowTitleRole,
+        NowProgressRole,
+        NextTitleRole
     };
     // Views before the favourites lists.
     enum View { AllView, TvView, RadioView, FirstFavouriteView };
@@ -49,6 +54,8 @@ public:
 
     // After the store was replaced or loaded.
     void reset();
+    void setEpg(EpgStore *epg);
+    int indexOfServiceRef(const QString &ref) const;
 
     int totalCount() const { return int(m_store->channels.size()); }
     const Channel *channel(int channelIndex) const;
@@ -107,6 +114,7 @@ private:
     FavouriteList *favouriteList(int view);
 
     ChannelStore *m_store;
+    EpgStore *m_epg = nullptr;
     QList<int> m_rows;
     QList<int> m_numbers;
     QString m_filter;

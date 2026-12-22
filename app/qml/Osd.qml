@@ -48,6 +48,37 @@ Rectangle {
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
+            // Now and next from the programme guide.
+            RowLayout {
+                visible: Tv.nowTitle !== ""
+                Layout.fillWidth: true
+                spacing: 8
+                Label { text: Tv.nowTime; color: "#c0c0c0"; font.pixelSize: 13 }
+                Label {
+                    text: Tv.nowTitle
+                    color: "white"
+                    font.pixelSize: 15
+                    font.bold: true
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+            }
+            ProgressBar {
+                visible: Tv.nowProgress >= 0
+                from: 0
+                to: 1
+                value: Tv.nowProgress
+                Layout.fillWidth: true
+                Layout.preferredHeight: 4
+            }
+            Label {
+                visible: Tv.nextTitle !== ""
+                text: qsTr("Next: %1 %2").arg(Tv.nextTime).arg(Tv.nextTitle)
+                color: "#c0c0c0"
+                font.pixelSize: 13
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+            }
             Label {
                 text: Tv.statsText
                 color: "#c0c0c0"

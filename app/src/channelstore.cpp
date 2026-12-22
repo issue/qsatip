@@ -60,6 +60,7 @@ Channel fromService(const ScanService &s)
     c.scrambled = s.scrambled;
     c.lcn = s.lcn;
     c.service = s;
+    c.serviceRef = QStringLiteral("%1.%2.%3").arg(s.originalNetworkId).arg(s.transportStreamId).arg(s.serviceId);
     return c;
 }
 
@@ -128,6 +129,8 @@ void ChannelStore::merge(QList<Channel> incoming)
         if (old.renamed())
             c.name = old.name;
         c.hidden = old.hidden;
+        if (c.serviceRef.isEmpty())
+            c.serviceRef = old.serviceRef;
         result << c;
         incoming[*it].key.clear();
     }
@@ -237,6 +240,8 @@ QByteArray ChannelStore::toJson() const
             o.insert(QStringLiteral("url"), c.url);
             if (c.lcn)
                 o.insert(QStringLiteral("lcn"), *c.lcn);
+            if (!c.serviceRef.isEmpty())
+                o.insert(QStringLiteral("ref"), c.serviceRef);
         }
         list << o;
     }
@@ -281,6 +286,7 @@ std::optional<ChannelStore> ChannelStore::fromJson(const QByteArray &json, QStri
                 continue;
             if (o.contains(QStringLiteral("lcn")))
                 c.lcn = o.value(QStringLiteral("lcn")).toInt();
+            c.serviceRef = o.value(QStringLiteral("ref")).toString();
         }
         c.key = o.value(QStringLiteral("key")).toString();
         c.originalName = o.value(QStringLiteral("name")).toString();

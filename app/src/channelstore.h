@@ -28,6 +28,9 @@ struct Channel
 
     std::optional<satip::ScanService> service; // from a scan
     QString url;                               // from an M3U list
+    // "onid.tsid.sid" for the programme guide: from the scan, or learned
+    // from the tables while an M3U channel plays.
+    QString serviceRef;
 
     bool renamed() const { return name != originalName; }
 };

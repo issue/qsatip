@@ -9,6 +9,7 @@ Rectangle {
     id: controls
     required property MpvItem player
     signal fullScreenClicked()
+    signal guideClicked()
 
     width: row.implicitWidth + 16
     height: row.implicitHeight + 12
@@ -91,6 +92,10 @@ Rectangle {
             value: controls.player.volume
             onMoved: controls.player.volume = value
             Layout.preferredWidth: 110
+        }
+        ToolButton {
+            text: qsTr("Guide")
+            onClicked: controls.guideClicked()
         }
         ToolButton {
             text: qsTr("Full screen")

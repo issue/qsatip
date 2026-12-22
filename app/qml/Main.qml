@@ -27,6 +27,7 @@ ApplicationWindow {
     }
 
     Shortcut { sequences: ["F", "F11"]; enabled: !window.typing; onActivated: window.toggleFullScreen() }
+    Shortcut { sequence: "G"; enabled: !window.typing; onActivated: guide.visible ? guide.close() : guide.open() }
     Shortcut { sequence: "A"; enabled: !window.typing; onActivated: { player.cycleAudio(); controls.show() } }
     Shortcut { sequence: "S"; enabled: !window.typing; onActivated: { player.cycleSubtitle(); controls.show() } }
     Shortcut { sequence: "M"; enabled: !window.typing; onActivated: player.muted = !player.muted }
@@ -135,6 +136,7 @@ ApplicationWindow {
                 anchors.left: parent.left
                 anchors.margins: 12
                 onFullScreenClicked: window.toggleFullScreen()
+                onGuideClicked: guide.visible ? guide.close() : guide.open()
             }
 
             // What is going on when there is no picture.
@@ -150,6 +152,16 @@ ApplicationWindow {
                       : Tv.currentChannel < 0 ? qsTr("Pick a channel") : ""
                 style: Text.Outline
                 styleColor: "#80000000"
+            }
+
+            GuidePanel {
+                id: guide
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.right: parent.right
+                width: Math.min(440, parent.width * 0.5)
+                z: 2
+                onVisibleChanged: if (!visible) videoArea.forceActiveFocus()
             }
 
             Osd {
