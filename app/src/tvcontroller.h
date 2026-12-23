@@ -98,6 +98,9 @@ public:
     Q_INVOKABLE QString logoOf(int channelIndex) const;
     MpvPlayer *player() const { return m_player; }
     void setPlayer(MpvPlayer *player);
+    // Whether the last channel plays again on start; on by default. Off on
+    // iOS, where the picture only has a place once the player is open.
+    void setResumeLastChannel(bool on) { m_resumeLastChannel = on; }
 
     int currentServer() const { return m_currentServer; }
     int currentChannel() const { return m_channels->indexOfKey(m_currentKey); }
@@ -236,6 +239,7 @@ private:
     std::optional<QPair<quint16, quint16>> m_learnedStream; // onid, tsid
     QNetworkAccessManager *m_nam;
     QPointer<MpvPlayer> m_player;
+    bool m_resumeLastChannel = true;
     StreamBroker *m_broker;
     QPointer<StreamLease> m_lease; // live TV
     QPointer<satip::Stream> m_stream; // the session of m_lease

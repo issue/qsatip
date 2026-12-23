@@ -463,6 +463,8 @@ void TvController::saveStore()
 
 void TvController::restoreLastChannel()
 {
+    if (!m_resumeLastChannel)
+        return;
     // Saved as the key; older versions saved the name.
     int index = m_channels->indexOfKey(m_restoreChannel);
     for (int i = 0; index < 0 && i < m_store.channels.size(); ++i) {

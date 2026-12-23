@@ -82,6 +82,7 @@ void start(ChangeHandler handler, void *context)
 
     c.player = new MpvPlayer(c.app);
     c.tv = new TvController(c.app);
+    c.tv->setResumeLastChannel(false);
     c.tv->setPlayer(c.player);
 
     auto status = [] { core().changed(StatusChanged); };
