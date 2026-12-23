@@ -399,6 +399,13 @@ std::vector<std::string> split(JNIEnv *env, jstring list)
     return parts;
 }
 
+player::Options options(JNIEnv *env, jstring languages)
+{
+    player::Options options;
+    options.languages = split(env, languages);
+    return options;
+}
+
 player::Player &playerOf(jlong handle)
 {
     return reinterpret_cast<Player *>(handle)->player();
@@ -445,7 +452,7 @@ JNIEXPORT jboolean JNICALL Java_io_github_issue_qsatip_TvPlayer_nativePlayLive(J
         source = std::make_shared<RingSource>(source, path, capacity);
         env->ReleaseStringUTFChars(ring, path);
     }
-    playerOf(handle).play(source, split(env, languages));
+    playerOf(handle).play(source, options(env, languages));
     return true;
 }
 
@@ -476,7 +483,7 @@ JNIEXPORT jboolean JNICALL Java_io_github_issue_qsatip_TvPlayer_nativePlayFile(J
     env->ReleaseStringUTFChars(path, chars);
     if (!source->isOpen())
         return false;
-    playerOf(handle).play(source, split(env, languages));
+    playerOf(handle).play(source, options(env, languages));
     return true;
 }
 

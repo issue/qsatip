@@ -11,15 +11,116 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <cstring>
 #include <deque>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
 
+#include <vector>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
+
+// A file read and written at offsets, from any thread. `scratch` files are
+// new, and are deleted when closed.
+class RawFile
+{
+public:
+    RawFile(const std::string &path, bool scratch)
+    {
+#ifdef _WIN32
+        const int n = MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
+        std::wstring wide(size_t(n > 0 ? n : 1), L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, path.c_str(), -1, wide.data(), n);
+        m_handle = CreateFileW(wide.c_str(), scratch ? GENERIC_READ | GENERIC_WRITE : GENERIC_READ,
+                               FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                               scratch ? CREATE_ALWAYS : OPEN_EXISTING,
+                               scratch ? FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE : FILE_ATTRIBUTE_NORMAL,
+                               nullptr);
+#else
+        m_fd = scratch ? ::open(path.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0600) : ::open(path.c_str(), O_RDONLY);
+        if (scratch && m_fd >= 0)
+            ::unlink(path.c_str());
+#endif
+    }
+    ~RawFile()
+    {
+#ifdef _WIN32
+        if (isOpen())
+            CloseHandle(m_handle);
+#else
+        if (m_fd >= 0)
+            ::close(m_fd);
+#endif
+    }
+    RawFile(const RawFile &) = delete;
+    RawFile &operator=(const RawFile &) = delete;
+
+    bool isOpen() const
+    {
+#ifdef _WIN32
+        return m_handle != INVALID_HANDLE_VALUE;
+#else
+        return m_fd >= 0;
+#endif
+    }
+
+    // Bytes read or written; -1 on an error.
+    int64_t read(void *data, int64_t size, int64_t offset) const
+    {
+#ifdef _WIN32
+        OVERLAPPED at = {};
+        at.Offset = DWORD(offset);
+        at.OffsetHigh = DWORD(offset >> 32);
+        DWORD done = 0;
+        if (!ReadFile(m_handle, data, DWORD(size), &done, &at))
+            return GetLastError() == ERROR_HANDLE_EOF ? 0 : -1;
+        return done;
+#else
+        return ::pread(m_fd, data, size_t(size), offset);
+#endif
+    }
+    int64_t write(const void *data, int64_t size, int64_t offset)
+    {
+#ifdef _WIN32
+        OVERLAPPED at = {};
+        at.Offset = DWORD(offset);
+        at.OffsetHigh = DWORD(offset >> 32);
+        DWORD done = 0;
+        return WriteFile(m_handle, data, DWORD(size), &done, &at) ? int64_t(done) : -1;
+#else
+        return ::pwrite(m_fd, data, size_t(size), offset);
+#endif
+    }
+    int64_t size() const
+    {
+#ifdef _WIN32
+        LARGE_INTEGER n;
+        return isOpen() && GetFileSizeEx(m_handle, &n) ? int64_t(n.QuadPart) : -1;
+#else
+        struct stat st;
+        return m_fd >= 0 && ::fstat(m_fd, &st) == 0 ? int64_t(st.st_size) : -1;
+#endif
+    }
+
+private:
+#ifdef _WIN32
+    HANDLE m_handle = INVALID_HANDLE_VALUE;
+#else
+    int m_fd = -1;
+#endif
+};
 
 class TsSource
 {
@@ -44,22 +145,14 @@ class FileSource : public TsSource
 {
 public:
     // growing: wait at the end for more, until the file stops growing.
-    FileSource(const std::string &path, bool growing) : m_growing(growing)
-    {
-        m_fd = ::open(path.c_str(), O_RDONLY);
-    }
-    ~FileSource() override
-    {
-        if (m_fd >= 0)
-            ::close(m_fd);
-    }
-    bool isOpen() const { return m_fd >= 0; }
+    FileSource(const std::string &path, bool growing) : m_file(path, false), m_growing(growing) {}
+    bool isOpen() const { return m_file.isOpen(); }
 
     int read(uint8_t *data, int size, int timeoutMs) override
     {
-        if (m_fd < 0)
+        if (!m_file.isOpen())
             return -1;
-        const ssize_t n = ::pread(m_fd, data, size_t(size), m_pos);
+        const int64_t n = m_file.read(data, size, m_pos);
         if (n > 0) {
             m_pos += n;
             m_lastGrowth = Clock::now();
@@ -75,18 +168,14 @@ public:
         m_woken = false;
         return 0;
     }
-    bool canSeek() const override { return m_fd >= 0; }
+    bool canSeek() const override { return m_file.isOpen(); }
     bool seek(int64_t offset) override
     {
         m_pos = std::clamp<int64_t>(offset, 0, std::max<int64_t>(0, size()));
         m_lastGrowth = Clock::now();
         return true;
     }
-    int64_t size() const override
-    {
-        struct stat st;
-        return m_fd >= 0 && ::fstat(m_fd, &st) == 0 ? int64_t(st.st_size) : -1;
-    }
+    int64_t size() const override { return m_file.size(); }
     int64_t position() const override { return m_pos; }
     bool growing() const override { return m_growing; }
     void wake() override
@@ -98,7 +187,7 @@ public:
 
 private:
     using Clock = std::chrono::steady_clock;
-    int m_fd = -1;
+    RawFile m_file;
     std::atomic<int64_t> m_pos{0};
     bool m_growing;
     Clock::time_point m_lastGrowth = Clock::now();
@@ -110,15 +199,19 @@ private:
 // Writes the live stream (`input`) into a file used as a ring of `capacity`
 // bytes, on a thread of its own, so it goes on while the player is paused. Offsets
 // count from the start of the stream; the last `capacity` bytes are kept.
+// Without a path the ring is kept in memory.
 class RingSource : public TsSource
 {
 public:
     RingSource(std::shared_ptr<TsSource> input, const std::string &path, int64_t capacity)
-        : m_input(std::move(input)), m_path(path), m_capacity(capacity - capacity % 188)
+        : m_input(std::move(input)), m_capacity(capacity - capacity % 188)
     {
-        m_fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0600);
+        if (path.empty())
+            m_memory.resize(size_t(m_capacity));
+        else
+            m_file = std::make_unique<RawFile>(path, true);
         m_started = Clock::now();
-        if (m_fd >= 0)
+        if (!m_memory.empty() || (m_file && m_file->isOpen()))
             m_writer = std::thread([this] { write(); });
     }
     ~RingSource() override
@@ -128,10 +221,6 @@ public:
         wake();
         if (m_writer.joinable())
             m_writer.join();
-        if (m_fd >= 0) {
-            ::close(m_fd);
-            ::unlink(m_path.c_str());
-        }
     }
 
     int read(uint8_t *data, int size, int timeoutMs) override
@@ -151,7 +240,7 @@ public:
         const int64_t at = m_read % m_capacity;
         const int64_t n = std::min<int64_t>({int64_t(size), m_written - m_read, m_capacity - at});
         lock.unlock();
-        const ssize_t got = ::pread(m_fd, data, size_t(n), at);
+        const int64_t got = readAt(data, n, at);
         lock.lock();
         if (got <= 0)
             return m_stop ? -1 : 0;
@@ -225,10 +314,27 @@ private:
         int64_t offset;
     };
 
+    int64_t readAt(uint8_t *data, int64_t size, int64_t at) const
+    {
+        if (!m_file) {
+            memcpy(data, m_memory.data() + at, size_t(size));
+            return size;
+        }
+        return m_file->read(data, size, at);
+    }
+    int64_t writeAt(const uint8_t *data, int64_t size, int64_t at)
+    {
+        if (!m_file) {
+            memcpy(m_memory.data() + at, data, size_t(size));
+            return size;
+        }
+        return m_file->write(data, size, at);
+    }
+
     // Keeps a little away from the writer, so a read is never overwritten.
     int64_t firstLocked() const
     {
-        const int64_t margin = 4 * 1024 * 1024;
+        const int64_t margin = std::min<int64_t>(4 * 1024 * 1024, m_capacity / 8);
         const int64_t first = m_written - m_capacity + margin;
         return std::max<int64_t>(0, first - first % 188);
     }
@@ -254,7 +360,7 @@ private:
             while (done < n) {
                 const int64_t at = (written + done) % m_capacity;
                 const int part = int(std::min<int64_t>(n - done, m_capacity - at));
-                if (::pwrite(m_fd, buffer.get() + done, size_t(part), at) != part)
+                if (writeAt(buffer.get() + done, part, at) != part)
                     break;
                 done += part;
             }
@@ -273,9 +379,9 @@ private:
     }
 
     std::shared_ptr<TsSource> m_input;
-    std::string m_path;
     int64_t m_capacity;
-    int m_fd = -1;
+    std::unique_ptr<RawFile> m_file;
+    std::vector<uint8_t> m_memory;
     Clock::time_point m_started;
     std::thread m_writer;
     std::atomic<bool> m_stop{false};

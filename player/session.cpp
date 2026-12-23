@@ -7,11 +7,13 @@ extern "C" {
 #include <libavfilter/buffersrc.h>
 #include <libavutil/avstring.h>
 #include <libavutil/opt.h>
+#include <libavutil/pixdesc.h>
 }
 
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include <deque>
 
 namespace player {
@@ -128,6 +130,67 @@ std::string videoInfo(int width, int height, AVCodecID codec, int transfer)
     return info;
 }
 
+constexpr int trackId(int stream, int page)
+{
+    return stream << 16 | page;
+}
+
+std::string firstLanguage(const AVStream *st, size_t n = 0)
+{
+    const AVDictionaryEntry *tag = av_dict_get(st->metadata, "language", nullptr, 0);
+    if (!tag)
+        return {};
+    std::string all = tag->value;
+    size_t start = 0;
+    for (size_t i = 0; i < n; ++i) {
+        start = all.find(',', start);
+        if (start == std::string::npos)
+            return {};
+        ++start;
+    }
+    const std::string code = all.substr(start, all.find(',', start) - start);
+    return code.size() == 3 ? code : std::string();
+}
+
+// DVB subtitles: palette bitmaps on a canvas that covers the picture.
+Subtitle dvbBitmap(const AVSubtitle &sub, int width, int height)
+{
+    Subtitle out;
+    bool any = false;
+    std::vector<uint32_t> pixels(size_t(width) * size_t(height), 0);
+    for (unsigned r = 0; r < sub.num_rects; ++r) {
+        const AVSubtitleRect *rect = sub.rects[r];
+        if (rect->type != SUBTITLE_BITMAP || !rect->data[0] || !rect->data[1])
+            continue;
+        const auto *palette = reinterpret_cast<const uint32_t *>(rect->data[1]);
+        for (int y = 0; y < rect->h; ++y) {
+            const int cy = rect->y + y;
+            if (cy < 0 || cy >= height)
+                continue;
+            for (int x = 0; x < rect->w; ++x) {
+                const int cx = rect->x + x;
+                if (cx < 0 || cx >= width)
+                    continue;
+                const uint32_t c = palette[rect->data[0][y * rect->linesize[0] + x]];
+                const uint32_t a = c >> 24;
+                if (!a)
+                    continue;
+                const uint32_t red = ((c >> 16) & 0xff) * a / 255;
+                const uint32_t green = ((c >> 8) & 0xff) * a / 255;
+                const uint32_t blue = (c & 0xff) * a / 255;
+                pixels[size_t(cy) * size_t(width) + size_t(cx)] = a << 24 | red << 16 | green << 8 | blue;
+                any = true;
+            }
+        }
+    }
+    if (any) {
+        out.width = width;
+        out.height = height;
+        out.pixels = std::move(pixels);
+    }
+    return out;
+}
+
 int displayWidth(int width, AVRational sar)
 {
     const double ratio = sar.num > 0 && sar.den > 0 ? double(sar.num) / sar.den : 1;
@@ -183,13 +246,21 @@ bool Converter::convert(const AVFrame *frame, AVPixelFormat format, uint8_t *bit
 class Session
 {
 public:
-    Session(Host *host, std::shared_ptr<TsSource> source, std::vector<std::string> languages, bool paused,
-            float volume);
+    Session(Host *host, std::shared_ptr<TsSource> source, Options options, bool paused, float volume,
+            Deinterlace deinterlace);
     ~Session();
 
     void setPaused(bool paused);
     void selectAudio(int index) { m_wantAudio = index; }
-    void setVolume(float volume) { m_sound->setVolume(volume); }
+    void selectSubtitles(int id) { m_wantSubtitles = id; }
+    void setVolume(float volume)
+    {
+        m_volume = volume;
+        std::lock_guard lock(m_mutex);
+        m_sound->setVolume(volume);
+    }
+    void setDeinterlace(Deinterlace mode) { m_deinterlace = mode; }
+    void renewSound() { m_renewSound = true; }
 
     TsSource &source() const { return *m_input; }
     // Done on the session's thread, before the next packet.
@@ -236,10 +307,17 @@ private:
     int pickAudio() const;
     void switchAudio(int index);
     void reportTracks();
+    std::vector<SubtitleTrack> subtitleTracks() const;
+    void switchSubtitles(int id);
+    void subtitlePacket(const AVPacket *packet);
+    // With m_mutex held: shows `sub` once the clock reaches `at`.
+    void queueSubtitle(double at, Subtitle sub);
     void decodeVideo(const AVPacket *packet);
     void decodeAudio(const AVPacket *packet);
     void videoFrame(AVFrame *frame);
-    bool setUpDeinterlacer(const AVFrame *frame, AVRational tb);
+    bool setUpDeinterlacer(const AVFrame *frame, AVRational tb, bool all);
+    void renewSoundNow();
+    static AVPixelFormat pickFormat(AVCodecContext *ctx, const AVPixelFormat *formats);
     void queuePicture(const AVFrame *frame, AVRational tb);
     void queueHardware(int64_t id, double at);
     void playAudio(const AVFrame *frame);
@@ -260,11 +338,15 @@ private:
 
     Host *m_host;
     std::shared_ptr<TsSource> m_input;
-    std::vector<std::string> m_languages;
+    Options m_options;
     std::unique_ptr<Sound> m_sound;
+    std::atomic<float> m_volume;
+    std::atomic<Deinterlace> m_deinterlace;
+    std::atomic<bool> m_renewSound{false};
     std::atomic<bool> m_stop{false};
     std::atomic<bool> m_paused;
     std::atomic<int> m_wantAudio{-1};
+    std::atomic<int> m_wantSubtitles{-2};
     std::atomic<int64_t> m_seekOffset{-1};
     std::atomic<bool> m_ended{false};
     std::atomic<double> m_startTime{NAN};
@@ -282,6 +364,14 @@ private:
     AVCodecContext *m_audioCtx = nullptr;
     int m_videoIndex = -1;
     int m_audioIndex = -1;
+    // Subtitles: the track, its stream, and DVB's decoder or teletext's.
+    int m_subtitleId = -1;
+    int m_subtitleIndex = -1;
+    int m_teletextPage = 0;
+    bool m_teletextPossible = false;
+    AVCodecContext *m_subtitleCtx = nullptr;
+    std::unique_ptr<TeletextReader> m_teletext;
+    std::vector<TextLine> m_teletextLines;
     // The system decoder; packets wait in m_pending until it takes them,
     // from a keyframe on.
     std::unique_ptr<HardwareVideo> m_hardware;
@@ -297,6 +387,11 @@ private:
     int m_graphWidth = 0;
     int m_graphHeight = 0;
     int m_graphFormat = -1;
+    bool m_graphAll = false;
+    // FFmpeg's hardware decoding: the device, and the format of its frames.
+    AVBufferRef *m_device = nullptr;
+    AVPixelFormat m_hardwareFormat = AV_PIX_FMT_NONE;
+    AVFrame *m_downloaded = av_frame_alloc();
     AVFrame *m_filtered = av_frame_alloc();
 
     SwrContext *m_swr = nullptr;
@@ -307,6 +402,13 @@ private:
     mutable std::mutex m_mutex;
     std::condition_variable m_changed;
     std::deque<Picture> m_pictures;
+    struct Timed
+    {
+        double at;
+        Subtitle sub;
+    };
+    std::deque<Timed> m_subtitles;
+    bool m_subtitleShown = false;
 
     // The clock, in stream seconds. Without sound it runs on the system clock.
     std::atomic<bool> m_clockStarted{false};
@@ -325,10 +427,10 @@ private:
     std::thread m_shower;
 };
 
-Session::Session(Host *host, std::shared_ptr<TsSource> source, std::vector<std::string> languages, bool paused,
-                 float volume)
-    : m_host(host), m_input(std::move(source)), m_languages(std::move(languages)), m_sound(host->makeSound()),
-      m_paused(paused)
+Session::Session(Host *host, std::shared_ptr<TsSource> source, Options options, bool paused, float volume,
+                 Deinterlace deinterlace)
+    : m_host(host), m_input(std::move(source)), m_options(std::move(options)), m_sound(host->makeSound()),
+      m_volume(volume), m_deinterlace(deinterlace), m_paused(paused)
 {
     m_sound->setVolume(volume);
     m_thread = std::thread([this] { run(); });
@@ -427,6 +529,9 @@ void Session::seekBytes(int64_t offset)
         avcodec_flush_buffers(m_videoCtx);
     if (m_audioCtx)
         avcodec_flush_buffers(m_audioCtx);
+    if (m_subtitleCtx)
+        avcodec_flush_buffers(m_subtitleCtx);
+    m_teletextLines.clear();
     avfilter_graph_free(&m_graph);
     {
         std::lock_guard lock(m_mutex);
@@ -480,7 +585,9 @@ int Session::interrupted(void *opaque)
 
 void Session::run()
 {
-    if (open()) {
+    if (!open() && !m_stop) {
+        m_host->failed("The stream holds nothing that can be played.");
+    } else if (!m_stop) {
         AVPacket *packet = av_packet_alloc();
         for (;;) {
             const int64_t seekTo = m_seekOffset.exchange(-1);
@@ -502,9 +609,14 @@ void Session::run()
                     std::this_thread::sleep_for(std::chrono::milliseconds(50));
                 continue;
             }
+            if (m_renewSound.exchange(false))
+                renewSoundNow();
             const int want = m_wantAudio.exchange(-1);
             if (want >= 0 && want != m_audioIndex)
                 switchAudio(want);
+            const int wantSubtitles = m_wantSubtitles.exchange(-2);
+            if (wantSubtitles != -2 && wantSubtitles != m_subtitleId)
+                switchSubtitles(wantSubtitles);
             if (packet->stream_index == (m_videoIndex >= 0 ? m_videoIndex : m_audioIndex))
                 notePosition(packet);
             if (packet->stream_index == m_videoIndex && m_useHardware)
@@ -515,6 +627,8 @@ void Session::run()
                 pumpHardware();
             if (packet->stream_index == m_audioIndex)
                 decodeAudio(packet);
+            else if (packet->stream_index == m_subtitleIndex)
+                subtitlePacket(packet);
             av_packet_unref(packet);
         }
         av_packet_free(&packet);
@@ -567,16 +681,30 @@ bool Session::open()
         m_audioIndex = -1;
     log("playing stream %d (video) and %d (sound)", m_videoIndex, m_audioIndex);
     reportTracks();
+    m_teletextPossible = m_host->makeTeletext() != nullptr;
+    int subtitles = -1;
+    if (!m_options.subtitleLanguage.empty()) {
+        for (const SubtitleTrack &t : subtitleTracks()) {
+            if (t.language == m_options.subtitleLanguage) {
+                subtitles = t.id;
+                break;
+            }
+        }
+    }
+    switchSubtitles(subtitles);
     return m_videoCtx || m_useHardware || m_audioCtx;
 }
 
 void Session::close()
 {
     closeHardware();
+    avcodec_free_context(&m_subtitleCtx);
     avcodec_free_context(&m_videoCtx);
     avcodec_free_context(&m_audioCtx);
     avfilter_graph_free(&m_graph);
     av_frame_free(&m_filtered);
+    av_frame_free(&m_downloaded);
+    av_buffer_unref(&m_device);
     swr_free(&m_swr);
     av_channel_layout_uninit(&m_swrLayout);
     m_sound->close();
@@ -604,16 +732,56 @@ AVCodecContext *Session::openVideo(int index)
     AVCodecContext *ctx = avcodec_alloc_context3(codec);
     avcodec_parameters_to_context(ctx, st->codecpar);
     ctx->pkt_timebase = st->time_base;
-    ctx->thread_count = 0;
-    ctx->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
+    m_hardwareFormat = AV_PIX_FMT_NONE;
+    const AVHWDeviceType type = m_options.hardware;
+    for (int i = 0; type != AV_HWDEVICE_TYPE_NONE; ++i) {
+        const AVCodecHWConfig *config = avcodec_get_hw_config(codec, i);
+        if (!config)
+            break;
+        if ((config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) && config->device_type == type) {
+            m_hardwareFormat = config->pix_fmt;
+            break;
+        }
+    }
+    if (m_hardwareFormat != AV_PIX_FMT_NONE && !m_device
+        && av_hwdevice_ctx_create(&m_device, type, nullptr, nullptr, 0) < 0)
+        m_hardwareFormat = AV_PIX_FMT_NONE;
+    if (m_hardwareFormat != AV_PIX_FMT_NONE) {
+        ctx->hw_device_ctx = av_buffer_ref(m_device);
+        ctx->opaque = this;
+        ctx->get_format = pickFormat;
+    } else {
+        ctx->thread_count = 0;
+        ctx->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
+    }
     const int ret = avcodec_open2(ctx, codec, nullptr);
     char error[AV_ERROR_MAX_STRING_SIZE] = "open";
     if (ret < 0)
         av_strerror(ret, error, sizeof error);
-    log("video decoder %s, %dx%d: %s", codec->name, st->codecpar->width, st->codecpar->height, error);
+    log("video decoder %s%s%s, %dx%d: %s", codec->name, m_hardwareFormat != AV_PIX_FMT_NONE ? " with " : "",
+        m_hardwareFormat != AV_PIX_FMT_NONE ? av_hwdevice_get_type_name(type) : "", st->codecpar->width,
+        st->codecpar->height, error);
     if (ret < 0)
         avcodec_free_context(&ctx);
     return ctx;
+}
+
+// The hardware format where the decoder offers it; else FFmpeg falls back
+// to its software decoding.
+AVPixelFormat Session::pickFormat(AVCodecContext *ctx, const AVPixelFormat *formats)
+{
+    const auto *self = static_cast<const Session *>(ctx->opaque);
+    for (const AVPixelFormat *f = formats; *f != AV_PIX_FMT_NONE; ++f) {
+        if (*f == self->m_hardwareFormat)
+            return *f;
+    }
+    log("no hardware decoding for this stream");
+    for (const AVPixelFormat *f = formats; *f != AV_PIX_FMT_NONE; ++f) {
+        const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(*f);
+        if (desc && !(desc->flags & AV_PIX_FMT_FLAG_HWACCEL))
+            return *f;
+    }
+    return formats[0];
 }
 
 // The system decoder, for progressive video: decoders in phones often
@@ -780,7 +948,7 @@ AVCodecContext *Session::openCodec(int index)
 int Session::pickAudio() const
 {
     const int best = av_find_best_stream(m_format, AVMEDIA_TYPE_AUDIO, -1, m_videoIndex, nullptr, 0);
-    for (const std::string &wanted : m_languages) {
+    for (const std::string &wanted : m_options.languages) {
         int found = -1;
         for (unsigned i = 0; i < m_format->nb_streams; ++i) {
             const AVStream *st = m_format->streams[i];
@@ -830,6 +998,124 @@ void Session::reportTracks()
     m_host->tracks(tracks, m_audioIndex);
 }
 
+std::vector<SubtitleTrack> Session::subtitleTracks() const
+{
+    // DVB uses either of the two codes ISO 639-2 has for some languages.
+    auto normal = [](std::string code) {
+        static const char *const pairs[][2] = {{"ger", "deu"}, {"fre", "fra"}, {"dut", "nld"}, {"cze", "ces"},
+                                               {"gre", "ell"}, {"chi", "zho"}, {"per", "fas"}, {"rum", "ron"},
+                                               {"slo", "slk"}, {"alb", "sqi"}, {"ice", "isl"}, {"mac", "mkd"}};
+        for (char &c : code)
+            c = char(av_tolower(c));
+        for (const auto &pair : pairs) {
+            if (code == pair[0])
+                return std::string(pair[1]);
+        }
+        return code;
+    };
+    std::vector<SubtitleTrack> tracks;
+    for (unsigned i = 0; i < m_format->nb_streams; ++i) {
+        const AVStream *st = m_format->streams[i];
+        const AVCodecParameters *par = st->codecpar;
+        if (par->codec_id == AV_CODEC_ID_DVB_SUBTITLE) {
+            tracks.push_back({trackId(int(i), 0), normal(firstLanguage(st)),
+                              (st->disposition & AV_DISPOSITION_HEARING_IMPAIRED) != 0, 0});
+        } else if (par->codec_id == AV_CODEC_ID_DVB_TELETEXT && m_teletextPossible) {
+            // Two bytes a page, as in the teletext descriptor: type and
+            // magazine, then the page. Types 2 and 5 are subtitles.
+            for (int k = 0; k + 1 < par->extradata_size; k += 2) {
+                const int type = par->extradata[k] >> 3;
+                if (type != 2 && type != 5)
+                    continue;
+                const int magazine = par->extradata[k] & 7;
+                const int page = (magazine ? magazine : 8) << 8 | par->extradata[k + 1];
+                tracks.push_back({trackId(int(i), page), normal(firstLanguage(st, size_t(k / 2))), type == 5, page});
+            }
+        }
+    }
+    return tracks;
+}
+
+void Session::switchSubtitles(int id)
+{
+    avcodec_free_context(&m_subtitleCtx);
+    m_teletext.reset();
+    m_teletextLines.clear();
+    m_subtitleId = -1;
+    m_subtitleIndex = -1;
+    {
+        std::lock_guard lock(m_mutex);
+        m_subtitles.clear();
+        queueSubtitle(-1, {});
+    }
+    const int index = id >> 16;
+    if (id >= 0 && unsigned(index) < m_format->nb_streams) {
+        const AVCodecParameters *par = m_format->streams[index]->codecpar;
+        if (par->codec_id == AV_CODEC_ID_DVB_SUBTITLE) {
+            m_subtitleCtx = openCodec(index);
+            if (m_subtitleCtx) {
+                m_subtitleId = id;
+                m_subtitleIndex = index;
+            }
+        } else if (par->codec_id == AV_CODEC_ID_DVB_TELETEXT) {
+            m_teletext = m_host->makeTeletext();
+            if (m_teletext) {
+                m_teletextPage = id & 0xffff;
+                m_subtitleId = id;
+                m_subtitleIndex = index;
+            }
+        }
+    }
+    m_host->subtitleTracks(subtitleTracks(), m_subtitleId);
+}
+
+void Session::subtitlePacket(const AVPacket *packet)
+{
+    const AVRational tb = m_format->streams[m_subtitleIndex]->time_base;
+    double at = packet->pts != AV_NOPTS_VALUE ? seconds(packet->pts, tb) : NAN;
+    if (m_teletext) {
+        m_teletext->feed(packet->data, packet->size);
+        std::vector<TextLine> lines = m_teletext->lines(m_teletextPage);
+        const bool same = lines.size() == m_teletextLines.size()
+            && std::equal(lines.begin(), lines.end(), m_teletextLines.begin(),
+                          [](const TextLine &a, const TextLine &b) { return a.text == b.text && a.colour == b.colour; });
+        if (same)
+            return;
+        m_teletextLines = lines;
+        Subtitle sub;
+        sub.lines = std::move(lines);
+        std::lock_guard lock(m_mutex);
+        queueSubtitle(std::isnan(at) ? m_last : at, std::move(sub));
+        return;
+    }
+    if (!m_subtitleCtx)
+        return;
+    AVSubtitle sub = {};
+    int got = 0;
+    if (avcodec_decode_subtitle2(m_subtitleCtx, &sub, &got, const_cast<AVPacket *>(packet)) < 0 || !got)
+        return;
+    if (std::isnan(at))
+        at = m_last;
+    const int width = m_subtitleCtx->width > 0 ? m_subtitleCtx->width : 720;
+    const int height = m_subtitleCtx->height > 0 ? m_subtitleCtx->height : 576;
+    Subtitle bitmap = dvbBitmap(sub, width, height);
+    const bool shown = !bitmap.pixels.empty();
+    std::lock_guard lock(m_mutex);
+    queueSubtitle(at + sub.start_display_time / 1000.0, std::move(bitmap));
+    if (shown && sub.end_display_time > sub.start_display_time && sub.end_display_time != UINT32_MAX)
+        queueSubtitle(at + sub.end_display_time / 1000.0, {});
+    avsubtitle_free(&sub);
+}
+
+void Session::queueSubtitle(double at, Subtitle sub)
+{
+    m_subtitles.push_back({at, std::move(sub)});
+    // Subtitles come well ahead of their time, but not this far.
+    while (m_subtitles.size() > 64)
+        m_subtitles.pop_front();
+    m_changed.notify_all();
+}
+
 void Session::decodeVideo(const AVPacket *packet)
 {
     if (avcodec_send_packet(m_videoCtx, packet) < 0)
@@ -859,8 +1145,18 @@ void Session::videoFrame(AVFrame *frame)
     frame->pts = frame->best_effort_timestamp;
     if (frame->pts == AV_NOPTS_VALUE)
         return;
+    if (frame->format == m_hardwareFormat && m_hardwareFormat != AV_PIX_FMT_NONE) {
+        // Into memory, for the deinterlacer and for drawing.
+        av_frame_unref(m_downloaded);
+        if (av_hwframe_transfer_data(m_downloaded, frame, 0) < 0 || av_frame_copy_props(m_downloaded, frame) < 0)
+            return;
+        frame = m_downloaded;
+    }
     const AVRational tb = m_format->streams[m_videoIndex]->time_base;
-    if (!(frame->flags & AV_FRAME_FLAG_INTERLACED) || !setUpDeinterlacer(frame, tb)) {
+    const Deinterlace mode = m_deinterlace;
+    const bool interlaced = mode == Deinterlace::Always
+        || (mode == Deinterlace::Auto && (frame->flags & AV_FRAME_FLAG_INTERLACED));
+    if (!interlaced || !setUpDeinterlacer(frame, tb, mode == Deinterlace::Always)) {
         queuePicture(frame, tb);
         return;
     }
@@ -875,9 +1171,10 @@ void Session::videoFrame(AVFrame *frame)
     }
 }
 
-bool Session::setUpDeinterlacer(const AVFrame *frame, AVRational tb)
+bool Session::setUpDeinterlacer(const AVFrame *frame, AVRational tb, bool all)
 {
-    if (m_graph && m_graphWidth == frame->width && m_graphHeight == frame->height && m_graphFormat == frame->format)
+    if (m_graph && m_graphWidth == frame->width && m_graphHeight == frame->height && m_graphFormat == frame->format
+        && m_graphAll == all)
         return true;
     avfilter_graph_free(&m_graph);
     m_graph = avfilter_graph_alloc();
@@ -887,7 +1184,8 @@ bool Session::setUpDeinterlacer(const AVFrame *frame, AVRational tb)
              std::max(frame->sample_aspect_ratio.den, 1));
     AVFilterContext *bwdif = nullptr;
     const bool ok = avfilter_graph_create_filter(&m_source, avfilter_get_by_name("buffer"), "in", args, nullptr, m_graph) >= 0
-        && avfilter_graph_create_filter(&bwdif, avfilter_get_by_name("bwdif"), "bwdif", "mode=send_field:deint=interlaced",
+        && avfilter_graph_create_filter(&bwdif, avfilter_get_by_name("bwdif"), "bwdif",
+                                        all ? "mode=send_field:deint=all" : "mode=send_field:deint=interlaced",
                                         nullptr, m_graph) >= 0
         && avfilter_graph_create_filter(&m_sink, avfilter_get_by_name("buffersink"), "out", nullptr, nullptr, m_graph) >= 0
         && avfilter_link(m_source, 0, bwdif, 0) >= 0 && avfilter_link(bwdif, 0, m_sink, 0) >= 0
@@ -899,7 +1197,20 @@ bool Session::setUpDeinterlacer(const AVFrame *frame, AVRational tb)
     m_graphWidth = frame->width;
     m_graphHeight = frame->height;
     m_graphFormat = frame->format;
+    m_graphAll = all;
     return true;
+}
+
+// A new output: the clock starts over with it.
+void Session::renewSoundNow()
+{
+    std::lock_guard lock(m_mutex);
+    startOver();
+    m_sound->close();
+    m_sound = m_host->makeSound();
+    m_sound->setVolume(m_volume);
+    // Opens it with the next sound.
+    m_swrRate = 0;
 }
 
 // Waits while enough pictures are queued, then hands this one to the
@@ -1046,6 +1357,9 @@ void Session::startOver()
     for (Picture &p : m_pictures)
         drop(p);
     m_pictures.clear();
+    m_subtitles.clear();
+    if (m_subtitleShown)
+        m_subtitles.push_back({-1, {}});
     m_clockStarted = false;
     m_start = NAN;
     m_heldAt = NAN;
@@ -1072,6 +1386,17 @@ void Session::show()
 {
     std::unique_lock lock(m_mutex);
     while (!m_stop) {
+        // Subtitles whose time has come; a clear (at -1) at once.
+        const double now = m_clockStarted ? clock() : NAN;
+        if (!m_subtitles.empty() && (m_subtitles.front().at < 0 || (!std::isnan(now) && m_subtitles.front().at <= now))) {
+            Subtitle sub = std::move(m_subtitles.front().sub);
+            m_subtitles.pop_front();
+            m_subtitleShown = !sub.pixels.empty() || !sub.lines.empty();
+            lock.unlock();
+            m_host->subtitle(sub);
+            lock.lock();
+            continue;
+        }
         if (m_pictures.empty() || !m_clockStarted) {
             m_changed.wait_for(lock, std::chrono::milliseconds(50));
             continue;
@@ -1133,10 +1458,11 @@ Player::~Player()
     stop();
 }
 
-void Player::play(std::shared_ptr<TsSource> source, std::vector<std::string> languages)
+void Player::play(std::shared_ptr<TsSource> source, Options options)
 {
     stop();
-    m_session = std::make_unique<Session>(m_host, std::move(source), std::move(languages), m_paused, m_volume);
+    m_session = std::make_unique<Session>(m_host, std::move(source), std::move(options), m_paused, m_volume,
+                                          m_deinterlace);
 }
 
 void Player::stop()
@@ -1151,10 +1477,29 @@ void Player::setPaused(bool paused)
         m_session->setPaused(paused);
 }
 
+void Player::selectSubtitles(int id)
+{
+    if (m_session)
+        m_session->selectSubtitles(id);
+}
+
 void Player::selectAudio(int id)
 {
     if (m_session)
         m_session->selectAudio(id);
+}
+
+void Player::setDeinterlace(Deinterlace mode)
+{
+    m_deinterlace = mode;
+    if (m_session)
+        m_session->setDeinterlace(mode);
+}
+
+void Player::renewSound()
+{
+    if (m_session)
+        m_session->renewSound();
 }
 
 void Player::setVolume(float volume)

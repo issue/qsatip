@@ -30,4 +30,5 @@ protected:
 private:
     QPointer<TvPlayer> m_player;
     QImage m_image;
+    qint64 m_subtitleKey = 0;
 };

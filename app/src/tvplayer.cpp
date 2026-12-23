@@ -4,6 +4,7 @@
 
 #include "speaker.h"
 
+#include <satip/teletext.h>
 #include <satip/tsbuffer.h>
 
 #include <QCoreApplication>
@@ -12,6 +13,8 @@
 #include <QHash>
 #include <QLocale>
 #include <QLoggingCategory>
+#include <QPainter>
+#include <QPainterPath>
 #include <QStandardPaths>
 #include <QStorageInfo>
 
@@ -68,6 +71,100 @@ void logFfmpeg(void *object, int level, const char *format, va_list args)
     qCWarning(lcFfmpeg).noquote() << QByteArray(line).trimmed();
 }
 
+class Teletext : public player::TeletextReader
+{
+public:
+    void feed(const uint8_t *data, int size) override
+    {
+        m_decoder.feedPayload(reinterpret_cast<const char *>(data), size);
+    }
+
+    std::vector<player::TextLine> lines(int page) const override
+    {
+        std::vector<player::TextLine> lines;
+        const auto p = m_decoder.page(page);
+        if (!p)
+            return lines;
+        const auto cells = satip::renderTeletext(*p);
+        for (int row = 1; row < 24; ++row) {
+            if (!p->rowReceived[size_t(row)])
+                continue;
+            QString text;
+            int colour = -1;
+            bool doubleHeight = false;
+            for (const satip::TeletextCell &cell : cells[size_t(row)]) {
+                const QChar ch = cell.mosaic || cell.concealed ? QChar(u' ') : cell.ch;
+                if (colour < 0 && !ch.isSpace())
+                    colour = cell.foreground;
+                doubleHeight = doubleHeight || cell.doubleHeight;
+                text += ch;
+            }
+            text = text.simplified();
+            if (!text.isEmpty())
+                lines.push_back({text.toStdString(), colour < 0 ? 7 : colour});
+            // The row below is the lower half of this one.
+            if (doubleHeight)
+                ++row;
+        }
+        return lines;
+    }
+
+private:
+    satip::TeletextDecoder m_decoder;
+};
+
+QColor teletextColour(int colour)
+{
+    switch (colour) {
+    case 1:
+        return QColor(0xff, 0x45, 0x3a);
+    case 2:
+        return QColor(0x30, 0xd1, 0x58);
+    case 3:
+        return QColor(0xff, 0xd6, 0x0a);
+    case 4:
+        return QColor(0x40, 0x9c, 0xff);
+    case 5:
+        return QColor(0xff, 0x37, 0x5f);
+    case 6:
+        return QColor(0x64, 0xd2, 0xff);
+    default:
+        return Qt::white;
+    }
+}
+
+// Teletext subtitles on a canvas of the picture's shape, at the bottom.
+QImage teletextImage(const std::vector<player::TextLine> &lines, QSize picture)
+{
+    const int width = 1280;
+    const double aspect = picture.isEmpty() ? 16.0 / 9 : double(picture.width()) / picture.height();
+    QImage image(width, int(std::lround(width / aspect)), QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    QFont font;
+    font.setPixelSize(image.height() / 15);
+    font.setWeight(QFont::DemiBold);
+    painter.setFont(font);
+    const QFontMetrics metrics(font);
+    const int pad = font.pixelSize() * 3 / 10;
+    int bottom = image.height() * 94 / 100;
+    for (auto it = lines.rbegin(); it != lines.rend(); ++it) {
+        const QString text = QString::fromStdString(it->text);
+        const QRect size = metrics.boundingRect(QRect(0, 0, width * 9 / 10, image.height()),
+                                                Qt::AlignHCenter | Qt::TextWordWrap, text);
+        const QRect box((width - size.width()) / 2 - pad, bottom - size.height() - pad, size.width() + 2 * pad,
+                        size.height() + pad);
+        QPainterPath path;
+        path.addRoundedRect(box, pad, pad);
+        painter.fillPath(path, QColor(0, 0, 0, 190));
+        painter.setPen(teletextColour(it->colour));
+        painter.drawText(box.adjusted(pad, pad / 2, -pad, 0), Qt::AlignHCenter | Qt::TextWordWrap, text);
+        bottom = box.top() - pad / 2;
+    }
+    return image;
+}
+
 // "deu" -> "German"; DVB uses a few codes outside ISO 639 too.
 QString languageName(const QString &code)
 {
@@ -115,13 +212,31 @@ void TvPlayer::begin(std::shared_ptr<TsSource> source, bool live)
         m_player.setPaused(false);
         emit playStateChanged();
     }
-    m_player.play(std::move(source), languages());
+    {
+        QMutexLocker lock(&m_frameMutex);
+        m_subtitle = {};
+    }
+    m_subtitleTracks.clear();
+    emit tracksChanged();
+    player::Options options;
+    options.languages = languages();
+    options.subtitleLanguage = m_subtitleLanguage.toStdString();
+    if (m_hardwareDecoding) {
+#if defined(Q_OS_MACOS)
+        options.hardware = AV_HWDEVICE_TYPE_VIDEOTOOLBOX;
+#elif defined(Q_OS_WIN)
+        options.hardware = AV_HWDEVICE_TYPE_D3D11VA;
+#else
+        options.hardware = AV_HWDEVICE_TYPE_VAAPI;
+#endif
+    }
+    m_player.play(std::move(source), std::move(options));
     m_positionTimer.start();
 }
 
 void TvPlayer::playFile(const QString &path)
 {
-    auto source = std::make_shared<FileSource>(QFile::encodeName(path).toStdString(), false);
+    auto source = std::make_shared<FileSource>(path.toStdString(), false);
     if (!source->isOpen()) {
         emit playbackError(tr("Cannot open %1").arg(path));
         return;
@@ -141,9 +256,12 @@ void TvPlayer::playBuffer(std::shared_ptr<satip::TsBuffer> buffer)
         if (room > 0)
             capacity = qMin(capacity, room);
         const QString path = dir + u"/ring-%1.ts"_s.arg(QCoreApplication::applicationPid());
-        source = std::make_shared<RingSource>(source, QFile::encodeName(path).toStdString(), capacity);
+        source = std::make_shared<RingSource>(source, path.toStdString(), capacity);
+    } else {
+        // A short buffer in memory, to pause and go back a little.
+        source = std::make_shared<RingSource>(source, std::string(), 150 * 1000 * 1000);
     }
-    begin(source, m_timeshiftMinutes > 0);
+    begin(source, true);
 }
 
 void TvPlayer::stop()
@@ -154,6 +272,7 @@ void TvPlayer::stop()
     {
         QMutexLocker lock(&m_frameMutex);
         m_frame = {};
+        m_subtitle = {};
     }
     emit frameReady();
     m_position = m_duration = 0;
@@ -283,6 +402,83 @@ void TvPlayer::tracks(const std::vector<player::AudioTrack> &tracks, int selecte
     });
 }
 
+void TvPlayer::failed(const std::string &message)
+{
+    const QString text = QString::fromStdString(message);
+    QMetaObject::invokeMethod(this, [this, text] { emit playbackError(text); });
+}
+
+std::unique_ptr<player::TeletextReader> TvPlayer::makeTeletext()
+{
+    return std::make_unique<Teletext>();
+}
+
+void TvPlayer::subtitleTracks(const std::vector<player::SubtitleTrack> &tracks, int selected)
+{
+    QVariantList list;
+    for (const player::SubtitleTrack &t : tracks) {
+        QStringList parts;
+        const QString language = languageName(QString::fromStdString(t.language));
+        parts << (language.isEmpty() ? tr("Subtitles %1").arg(list.size() + 1) : language);
+        if (t.hearingImpaired)
+            parts << tr("for the hard of hearing");
+        parts << (t.page ? tr("Teletext %1").arg(t.page, 3, 16) : u"DVB"_s);
+        list << QVariantMap{{u"id"_s, t.id}, {u"label"_s, parts.join(u" \u00b7 "_s)}, {u"selected"_s, t.id == selected}};
+    }
+    QMetaObject::invokeMethod(this, [this, list, selected] {
+        m_subtitleSelected = selected;
+        if (list == m_subtitleTracks)
+            return;
+        m_subtitleTracks = list;
+        emit tracksChanged();
+    });
+}
+
+void TvPlayer::subtitle(const player::Subtitle &sub)
+{
+    QImage image;
+    if (!sub.pixels.empty()) {
+        image = QImage(reinterpret_cast<const uchar *>(sub.pixels.data()), sub.width, sub.height, sub.width * 4,
+                       QImage::Format_ARGB32_Premultiplied)
+                    .copy();
+    } else if (!sub.lines.empty()) {
+        image = teletextImage(sub.lines, displaySize());
+    }
+    {
+        QMutexLocker lock(&m_frameMutex);
+        m_subtitle = std::move(image);
+    }
+    emit frameReady();
+}
+
+QImage TvPlayer::subtitleImage() const
+{
+    QMutexLocker lock(&m_frameMutex);
+    return m_subtitle;
+}
+
+void TvPlayer::selectSubtitle(int id)
+{
+    // 0 from the menu turns them off.
+    m_player.selectSubtitles(id > 0 ? id : -1);
+}
+
+void TvPlayer::cycleSubtitle()
+{
+    if (m_subtitleTracks.isEmpty())
+        return;
+    qsizetype current = -1;
+    for (qsizetype i = 0; i < m_subtitleTracks.size(); ++i) {
+        if (m_subtitleTracks[i].toMap().value(u"id"_s).toInt() == m_subtitleSelected)
+            current = i;
+    }
+    // Off after the last.
+    if (current + 1 >= m_subtitleTracks.size())
+        selectSubtitle(0);
+    else
+        selectSubtitle(m_subtitleTracks[current + 1].toMap().value(u"id"_s).toInt());
+}
+
 void TvPlayer::selectAudio(int id)
 {
     m_player.selectAudio(id);
@@ -364,6 +560,9 @@ void TvPlayer::setDeinterlace(const QString &mode)
     if (value == m_deinterlace)
         return;
     m_deinterlace = value;
+    m_player.setDeinterlace(value == u"yes" ? player::Deinterlace::Always
+                            : value == u"no" ? player::Deinterlace::Never
+                                             : player::Deinterlace::Auto);
     emit pictureChanged();
 }
 
@@ -373,6 +572,7 @@ void TvPlayer::setHardwareDecoding(bool on)
         return;
     m_hardwareDecoding = on;
     emit pictureChanged();
+    // Applies from the next channel or file.
 }
 
 void TvPlayer::setAudioLanguage(const QString &code)
@@ -397,6 +597,7 @@ void TvPlayer::setAudioDevice(const QString &device)
     if (value == m_audioDevice)
         return;
     m_audioDevice = value;
+    m_player.renewSound();
     emit audioDeviceChanged();
 }
 

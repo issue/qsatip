@@ -38,8 +38,8 @@ class TvPlayer : public Player, public player::Host
     Q_PROPERTY(QString subtitleLanguage READ subtitleLanguage WRITE setSubtitleLanguage NOTIFY languagesChanged)
     // A name from audioDevices(), "auto" for the system default.
     Q_PROPERTY(QString audioDevice READ audioDevice WRITE setAudioDevice NOTIFY audioDeviceChanged)
-    // Timeshift: how many minutes of live TV are kept on disk; 0 for none.
-    // Applies from the next channel.
+    // Timeshift: how many minutes of live TV are kept on disk; 0 keeps a
+    // short buffer in memory only. Applies from the next channel.
     Q_PROPERTY(int timeshiftMinutes READ timeshiftMinutes WRITE setTimeshiftMinutes NOTIFY timeshiftChanged)
     Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY playStateChanged)
     // Seconds; the buffered range is what can be sought.
@@ -63,7 +63,7 @@ public:
     bool videoRunning() const override { return m_videoRunning; }
     QString videoInfo() const override { return m_videoInfo; }
     QVariantList audioTracks() const { return m_audioTracks; }
-    QVariantList subtitleTracks() const { return {}; }
+    QVariantList subtitleTracks() const { return m_subtitleTracks; }
     int volume() const { return m_volume; }
     void setVolume(int volume);
     bool muted() const { return m_muted; }
@@ -94,9 +94,9 @@ public:
 
     // id 0 turns subtitles off.
     Q_INVOKABLE void selectAudio(int id);
-    Q_INVOKABLE void selectSubtitle(int) {}
+    Q_INVOKABLE void selectSubtitle(int id);
     Q_INVOKABLE void cycleAudio();
-    Q_INVOKABLE void cycleSubtitle() {}
+    Q_INVOKABLE void cycleSubtitle();
 
     int timeshiftMinutes() const { return m_timeshiftMinutes; }
     void setTimeshiftMinutes(int minutes);
@@ -115,6 +115,8 @@ public:
     // For VideoView: the newest picture, and its size with the pixel aspect.
     QImage takeFrame();
     QSize displaySize() const;
+    // The subtitle over the picture, scaled to it; null when none.
+    QImage subtitleImage() const;
 
     // player::Host, called from the player's threads.
     std::unique_ptr<player::Sound> makeSound() override;
@@ -122,6 +124,10 @@ public:
     void videoSize(int width, int height) override;
     void started(const std::string &info) override;
     void tracks(const std::vector<player::AudioTrack> &tracks, int selected) override;
+    void failed(const std::string &message) override;
+    std::unique_ptr<player::TeletextReader> makeTeletext() override;
+    void subtitleTracks(const std::vector<player::SubtitleTrack> &tracks, int selected) override;
+    void subtitle(const player::Subtitle &sub) override;
 
 signals:
     void tracksChanged();
@@ -147,6 +153,9 @@ private:
     mutable QMutex m_frameMutex;
     QImage m_frame;
     QSize m_displaySize;
+    QImage m_subtitle;
+    QVariantList m_subtitleTracks;
+    int m_subtitleSelected = -1;
 
     bool m_videoRunning = false;
     QString m_videoInfo;

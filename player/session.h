@@ -23,6 +23,7 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavfilter/avfilter.h>
 #include <libavformat/avformat.h>
+#include <libavutil/hwcontext.h>
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 }
@@ -58,6 +59,47 @@ struct AudioTrack
     std::string detail;
 };
 
+struct SubtitleTrack
+{
+    // For selectSubtitles(): the stream, and for teletext the page.
+    int id;
+    // ISO 639-2 as the stream gives it, empty when it doesn't say.
+    std::string language;
+    bool hearingImpaired;
+    // Teletext page, such as 0x777; 0 for DVB subtitles.
+    int page;
+};
+
+// A line of teletext subtitles; colour as teletext numbers them, 1 red to
+// 7 white.
+struct TextLine
+{
+    std::string text;
+    int colour;
+};
+
+// A subtitle to show: a bitmap the size of the picture (DVB), lines of text
+// (teletext), or neither, which clears what is shown.
+struct Subtitle
+{
+    int width = 0;
+    int height = 0;
+    // Premultiplied ARGB, width × height.
+    std::vector<uint32_t> pixels;
+    std::vector<TextLine> lines;
+};
+
+// Teletext decoding, which the apps have in their core.
+class TeletextReader
+{
+public:
+    virtual ~TeletextReader() = default;
+    // One PES payload, from the data_identifier on.
+    virtual void feed(const uint8_t *data, int size) = 0;
+    // What the page shows now, top to bottom.
+    virtual std::vector<TextLine> lines(int page) const = 0;
+};
+
 // What the app gives the player. The calls come from the player's threads.
 class Host
 {
@@ -73,7 +115,15 @@ public:
     // The first picture or sound plays: "1920×1080 H.264", or "radio".
     virtual void started(const std::string &) {}
     virtual void ended() {}
+    // Nothing could be played.
+    virtual void failed(const std::string &) {}
     virtual void tracks(const std::vector<AudioTrack> &, int) {}
+    // Teletext subtitles need this.
+    virtual std::unique_ptr<TeletextReader> makeTeletext() { return nullptr; }
+    // The subtitle tracks, and the one shown (-1 for none).
+    virtual void subtitleTracks(const std::vector<SubtitleTrack> &, int) {}
+    // Shows a subtitle, on the drawing thread at its time.
+    virtual void subtitle(const Subtitle &) {}
 };
 
 // Converts FFmpeg's pictures for drawing, with the colours the stream uses.
@@ -89,6 +139,19 @@ private:
 
 class Session;
 
+enum class Deinterlace { Auto, Always, Never };
+
+struct Options
+{
+    // Sound languages in order of preference, ISO 639-2/T.
+    std::vector<std::string> languages;
+    // A decoder of the system through FFmpeg, for video HardwareVideo
+    // doesn't take; AV_HWDEVICE_TYPE_NONE for software only.
+    AVHWDeviceType hardware = AV_HWDEVICE_TYPE_NONE;
+    // Subtitles shown from the start, ISO 639-2/T; empty for none.
+    std::string subtitleLanguage;
+};
+
 // Plays one source after another; what the apps' UI drives.
 class Player
 {
@@ -96,11 +159,17 @@ public:
     explicit Player(Host *host);
     ~Player();
 
-    void play(std::shared_ptr<TsSource> source, std::vector<std::string> languages);
+    void play(std::shared_ptr<TsSource> source, Options options);
     void stop();
     void setPaused(bool paused);
     void selectAudio(int id);
+    // -1 turns them off.
+    void selectSubtitles(int id);
     void setVolume(float volume);
+    void setDeinterlace(Deinterlace mode);
+    // The next sound comes from a new Sound of the host, as after a change
+    // of the output device.
+    void renewSound();
 
     // Position, length, at the live edge, ended: on a timeline in seconds, a
     // file from its start, timeshift from the oldest second kept.
@@ -114,6 +183,7 @@ private:
     std::unique_ptr<Session> m_session;
     bool m_paused = false;
     float m_volume = 1;
+    Deinterlace m_deinterlace = Deinterlace::Auto;
     mutable double m_duration = 0;
 };
 
