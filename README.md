@@ -32,9 +32,29 @@ Needs CMake 3.21, a C++17 compiler, Qt 6.5 or later (6.8 recommended) and libmpv
 On Windows without pkg-config, point `MPV_DIR` at the libmpv development files. `SATIP_BUILD_APP`,
 `SATIP_BUILD_CLI` and `SATIP_BUILD_TESTS` turn the parts on and off.
 
+### iOS
+
+The iOS app (in `ios/`) is SwiftUI on top of a static build of the app core, which uses Qt for iOS. It
+needs Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and Qt for iOS with its macOS host
+build, both of the same version (6.9.2 for the released app).
+
+    ios/build-core.sh ~/Qt/6.9.2/ios
+    xcodegen --spec ios/project.yml
+    open ios/qsatip.xcodeproj
+
+For a device build, put your team in `ios/Local.xcconfig` as `DEVELOPMENT_TEAM = <team ID>`. FFmpeg and
+mpv come from [MPVKit](https://github.com/mpvkit/MPVKit) (its LGPL build), which Xcode fetches.
+
+Qt is linked statically into the app, under the LGPL-3.0. To run the app with a changed Qt, build that
+Qt for iOS, pass its folder to `ios/build-core.sh` and build the app again as above. The source of Qt
+6.9.2 is at
+[download.qt.io](https://download.qt.io/archive/qt/6.9/6.9.2/single/qt-everywhere-src-6.9.2.tar.xz).
+
 ## License
 
 Copyright 2026 Baris Altuncay. GPL-3.0-or-later, see [LICENSE](LICENSE).
+
+The iOS app lists every library it contains with its licence under Settings → Licenses.
 
 Tuning data comes from [dtv-scan-tables](https://git.linuxtv.org/dtv-scan-tables.git) (GPL-2.0 and
 LGPL-2.1), in `third_party/dtv-scan-tables`. Channel logos are optional and are loaded from

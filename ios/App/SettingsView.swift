@@ -89,6 +89,7 @@ struct SettingsView: View {
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                     LabeledContent("License", value: "GPL-3.0-or-later")
+                    NavigationLink("Licenses") { LicensesView() }
                     Link("github.com/issue/qsatip", destination: URL(string: "https://github.com/issue/qsatip")!)
                     Text("© 2026 Baris Altuncay")
                         .foregroundStyle(.secondary)

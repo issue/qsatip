@@ -17,7 +17,11 @@ targets:
     type: application
     platform: iOS
     sources:
-      - App
+      - path: App
+        excludes: ["Licenses/**"]
+      # Copied as a folder: the texts the Licenses page shows.
+      - path: App/Licenses
+        type: folder
     configFiles:
       Debug: Signing.xcconfig
       Release: Signing.xcconfig
