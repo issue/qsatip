@@ -158,6 +158,8 @@ final class TvCore: ObservableObject {
     static let shared = TvCore()
 
     @Published private(set) var servers: [ServerItem] = []
+    /// The addresses added by hand, as they were given.
+    @Published private(set) var manualServers: [String] = []
     @Published private(set) var channels: [ChannelItem] = []
     /// "All channels", "TV", "Radio", then the favourites lists.
     @Published private(set) var channelViews: [String] = []
@@ -250,6 +252,8 @@ final class TvCore: ObservableObject {
 
     func selectServer(_ server: ServerItem) { qsatip.selectServer(Int32(server.id)) }
     func addServer(_ address: String) { qsatip.addServer(std.string(address)) }
+    /// The server goes from the list, unless discovery still finds it.
+    func removeManualServer(_ address: String) { qsatip.removeManualServer(std.string(address)) }
     /// Merges the server's own channel list into the saved one.
     func importServerList() async {
         qsatip.importServerList()
@@ -455,6 +459,7 @@ final class TvCore: ObservableObject {
                                        tuners: String(s.tuners), manual: s.manual))
             }
             servers = list
+            manualServers = qsatip.manualServers().map { String($0) }
         }
         if changes & Int(qsatip.ChannelsChanged.rawValue) != 0 {
             var list: [ChannelItem] = []

@@ -228,6 +228,10 @@ std::vector<Server> servers();
 void selectServer(int row);
 // An IP address, host:port or the URL of desc.xml.
 void addServer(const std::string &address);
+// The addresses added by hand, as they were given.
+std::vector<std::string> manualServers();
+// The server goes from the list, unless discovery still finds it.
+void removeManualServer(const std::string &address);
 // Merges the server's own channel list into the saved one.
 void importServerList();
 // How RTSP channels are received: 0 RTP over UDP, 1 RTP over TCP, 2 HTTP.

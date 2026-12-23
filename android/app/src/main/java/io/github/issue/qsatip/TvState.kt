@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 class TvState(private val player: TvPlayer) {
     var servers by mutableStateOf(listOf<Server>())
         private set
+    var manualServers by mutableStateOf(listOf<String>())
+        private set
     var channels by mutableStateOf(listOf<Channel>())
         private set
     /** "All channels", "TV", "Radio", then the favourites lists. */
@@ -49,8 +51,10 @@ class TvState(private val player: TvPlayer) {
     fun channel(index: Int) = channels.firstOrNull { it.index == index }
 
     fun refresh(what: Int) {
-        if (what and Core.SERVERS_CHANGED != 0)
+        if (what and Core.SERVERS_CHANGED != 0) {
             servers = Core.servers()
+            manualServers = Core.manualServers()
+        }
         if (what and Core.CHANNELS_CHANGED != 0) {
             channels = Core.channels()
             channelViews = Core.channelViews()

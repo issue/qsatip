@@ -190,6 +190,10 @@ object Core {
     fun selectServer(row: Int) = call("selectServer", row)
     /** An IP address, host:port or the URL of desc.xml. */
     fun addServer(address: String) = call("addServer", address)
+    /** The addresses added by hand, as they were given. */
+    fun manualServers() = strings(call("manualServers"))
+    /** The server goes from the list, unless discovery still finds it. */
+    fun removeManualServer(address: String) = call("removeManualServer", address)
     /** Merges the server's own channel list into the saved one. */
     fun importServerList() = call("importServerList")
     /** 0 RTP over UDP, 1 RTP over TCP, 2 HTTP. */

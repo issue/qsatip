@@ -295,6 +295,8 @@ const QHash<QString, Call> &calls()
         {"servers", [](const Args &) { return array(servers()); }},
         {"selectServer", none([](const Args &a) { selectServer(i(a, 0)); })},
         {"addServer", none([](const Args &a) { addServer(str(a, 0)); })},
+        {"manualServers", [](const Args &) { return QJsonValue(strings(manualServers())); }},
+        {"removeManualServer", none([](const Args &a) { removeManualServer(str(a, 0)); })},
         {"importServerList", none([](const Args &) { importServerList(); })},
         {"transport", [](const Args &) { return QJsonValue(transport()); }},
         {"setTransport", none([](const Args &a) { setTransport(i(a, 0)); })},

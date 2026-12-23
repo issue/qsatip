@@ -43,6 +43,18 @@ struct SettingsView: View {
                 } footer: {
                     Text("Servers on the network are found by themselves. Others can be added by address.")
                 }
+                if !core.manualServers.isEmpty {
+                    Section("Added by Hand") {
+                        ForEach(core.manualServers, id: \.self) { address in
+                            Text(address)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        .onDelete { rows in
+                            rows.map { core.manualServers[$0] }.forEach(core.removeManualServer)
+                        }
+                    }
+                }
 
                 if let server = core.currentServer {
                     Section {

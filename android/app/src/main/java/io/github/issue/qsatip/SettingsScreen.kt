@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,18 +66,16 @@ fun SettingsScreen(tv: TvState) {
 @Composable
 private fun SettingsHome(tv: TvState, openLog: () -> Unit) {
     val context = LocalContext.current
-    var address by remember { mutableStateOf("") }
-    val add = {
-        val text = address.trim()
-        if (text.isNotEmpty()) {
-            Core.addServer(text)
-            address = ""
-        }
-    }
+    var adding by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text("Settings") })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            SectionHeader("Servers")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionHeader("Servers", Modifier.weight(1f))
+                IconButton({ adding = true }, Modifier.padding(top = 8.dp, end = 4.dp)) {
+                    Icon(Icons.Filled.Add, "Add a server", tint = MaterialTheme.colorScheme.primary)
+                }
+            }
             tv.servers.forEachIndexed { row, server ->
                 ListItem(
                     headlineContent = { Text(server.name) },
@@ -85,18 +86,18 @@ private fun SettingsHome(tv: TvState, openLog: () -> Unit) {
                     modifier = Modifier.clickable { Core.selectServer(row) },
                 )
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    address, { address = it },
-                    label = { Text("IP address or URL of desc.xml") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { add() }),
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(add, enabled = address.isNotBlank()) { Text("Add") }
+            Footnote("Servers on the network are found by themselves. Others can be added with +.")
+            if (tv.manualServers.isNotEmpty()) {
+                SectionHeader("Added by hand")
+                tv.manualServers.forEach { address ->
+                    ListItem(
+                        headlineContent = { Text(address) },
+                        trailingContent = {
+                            IconButton({ Core.removeManualServer(address) }) { Icon(Icons.Filled.Delete, "Remove") }
+                        },
+                    )
+                }
             }
-            Footnote("Servers on the network are found by themselves. Others can be added by address.")
 
             SectionHeader("Streaming")
             Choice(
@@ -158,6 +159,39 @@ private fun SettingsHome(tv: TvState, openLog: () -> Unit) {
             Footnote("© 2026 Baris Altuncay", Modifier.padding(bottom = 24.dp))
         }
     }
+    if (adding)
+        AddServer { adding = false }
+}
+
+/** Asks for a server's address. */
+@Composable
+private fun AddServer(onDismiss: () -> Unit) {
+    var address by remember { mutableStateOf("") }
+    val add = {
+        val text = address.trim()
+        if (text.isNotEmpty())
+            Core.addServer(text)
+        onDismiss()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add a server") },
+        text = {
+            Column {
+                Text("For a server that isn't found on the network by itself.", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    address, { address = it },
+                    label = { Text("IP address or URL of desc.xml") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { add() }),
+                )
+            }
+        },
+        confirmButton = { TextButton(add, enabled = address.isNotBlank()) { Text("Add") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** A setting with a few values, chosen from a menu. */

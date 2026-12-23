@@ -245,6 +245,7 @@ void start(ChangeHandler handler, void *context)
     auto servers = [] { core().changed(ServersChanged | StatusChanged); };
     TvController *tv = c.tv;
     QObject::connect(tv, &TvController::currentServerChanged, servers);
+    QObject::connect(tv, &TvController::manualServersChanged, servers);
     QObject::connect(tv, &TvController::currentChannelChanged, status);
     QObject::connect(tv, &TvController::loadingChannelsChanged, channels);
     QObject::connect(tv, &TvController::messageChanged, status);
@@ -320,6 +321,22 @@ void addServer(const std::string &address)
 {
     if (core().tv)
         core().tv->addServer(QString::fromStdString(address));
+}
+
+std::vector<std::string> manualServers()
+{
+    std::vector<std::string> list;
+    if (core().tv) {
+        for (const QString &address : core().tv->manualServers())
+            list.push_back(address.toStdString());
+    }
+    return list;
+}
+
+void removeManualServer(const std::string &address)
+{
+    if (core().tv)
+        core().tv->removeManualServer(QString::fromStdString(address));
 }
 
 void importServerList()
