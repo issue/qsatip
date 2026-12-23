@@ -49,7 +49,7 @@ private slots:
 
     // Like the first start on macOS, where sends fail until the user allows
     // local network access: the search is tried again every two seconds,
-    // with fresh sockets each time.
+    // with fresh sockets each time, and after 30 s every 30 s.
     void failedSearchIsRetried()
     {
 #ifdef Q_OS_WIN

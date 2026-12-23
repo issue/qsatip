@@ -72,6 +72,7 @@ void RtspClient::sendNext()
 
 void RtspClient::writeCurrent()
 {
+    qCDebug(lcRtsp) << m_current->request.method << "to" << m_host << m_port << (m_socket ? "" : "(connecting)");
     m_currentGotData = false;
     m_timer.start(m_timeoutMs);
 

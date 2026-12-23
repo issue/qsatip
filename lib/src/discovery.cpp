@@ -88,6 +88,7 @@ struct Discovery::Private
     int retryDelayMs = 0;
     bool sendFailed = false;
     bool wasFailing = false;
+    int failedSearches = 0;
     // Searches still to send after the first answer.
     int followUps = 0;
     QString interfaceSignature;
@@ -119,15 +120,18 @@ void Discovery::Private::planRetry()
 {
     if (sendFailed) {
         if (!wasFailing)
-            qCInfo(lcSsdp) << "search could not be sent, trying again every 2 s";
+            qCInfo(lcSsdp) << "search could not be sent, trying again every 2 s, after 30 s every 30 s";
         wasFailing = true;
         retryDelayMs = 0;
-        retryTimer.start(2000);
+        // On iOS without the multicast entitlement it never works; there
+        // servers come from NOTIFY alone.
+        retryTimer.start(++failedSearches < 15 ? 2000 : 30000);
         return;
     }
     if (wasFailing)
         qCInfo(lcSsdp) << "search sent again";
     wasFailing = false;
+    failedSearches = 0;
     if (foundAny()) {
         retryDelayMs = 0;
         // Answers get lost, and where NOTIFY can't be received (iOS without
@@ -194,8 +198,10 @@ void Discovery::Private::rebuildSockets()
 {
     closeSockets();
     interfaces = suitableInterfaces();
-    interfaceSignature = signatureOf(interfaces);
-    qCDebug(lcSsdp) << "interfaces:" << interfaceSignature;
+    const QString signature = signatureOf(interfaces);
+    if (signature != interfaceSignature)
+        qCDebug(lcSsdp) << "interfaces:" << signature;
+    interfaceSignature = signature;
 
     for (int n = 0; n < interfaces.size(); ++n) {
         Interface &i = interfaces[n];
@@ -391,6 +397,7 @@ void Discovery::stop()
     d->retryTimer.stop();
     d->retryDelayMs = 0;
     d->wasFailing = false;
+    d->failedSearches = 0;
     d->followUps = 0;
     d->closeSockets();
 }
@@ -407,7 +414,8 @@ void Discovery::searchNow()
                 d->sendFailed = false;
             for (const auto &i : std::as_const(d->interfaces)) {
                 if (i.search && i.search->writeDatagram(request, d->options.searchAddress, d->options.searchPort) < 0) {
-                    qCDebug(lcSsdp) << "search on" << i.name << "failed:" << i.search->errorString();
+                    if (!d->wasFailing)
+                        qCDebug(lcSsdp) << "search on" << i.name << "failed:" << i.search->errorString();
                     d->sendFailed = true;
                 }
             }
