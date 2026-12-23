@@ -49,6 +49,9 @@ targets:
         SWIFT_VERSION: "5.0"
         SWIFT_OBJC_INTEROP_MODE: objcxx
         CLANG_CXX_LANGUAGE_STANDARD: c++17
+        SWIFT_OBJC_BRIDGING_HEADER: App/Player/BridgingHeader.h
+        # FFmpeg's headers; the libraries come with MPVKit.
+        HEADER_SEARCH_PATHS: $(SRCROOT)/../build-ios-core/ffmpeg/include
         TARGETED_DEVICE_FAMILY: "1,2"
         # Qt for iOS has no arm64 simulator build.
         EXCLUDED_ARCHS[sdk=iphonesimulator*]: arm64

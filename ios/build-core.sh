@@ -24,6 +24,27 @@ if [ ! -f "$out/mpv/include/mpv/client.h" ]; then
     rm -rf "$out/mpv/libmpv.zip" "$out/mpv/Libmpv.xcframework"
 fi
 
+# FFmpeg's headers for the app's own player, from the same release.
+ffmpeg_base=https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+ffmpeg_libs="
+avcodec e597b100ea857e45dacad62672009a6370b0964ce1c39d0af79863708934b985
+avformat 1cfb7753d4b22a6e16ad25e575a3ad1d6c8198bd853d5b91e41e356bd35551f9
+avutil 116a9a04bd6b5ff806bf81bfbf9522d9574a22fe734f79b9091afc1ae3c41e36
+swresample 5bce241b231e006c31abb3023082b7b7474f8201bb126dfa93fc929ddf3aaef4
+swscale d81d4604a1020d4748e348d5316b4ab94efa04dced90a20fdd82a31ec99cd197
+"
+echo "$ffmpeg_libs" | while read -r lib sum; do
+    [ -n "$lib" ] || continue
+    [ -f "$out/ffmpeg/include/lib$lib/version.h" ] && continue
+    name=Lib$lib
+    mkdir -p "$out/ffmpeg/include"
+    curl -fsSL -o "$out/ffmpeg/$name.zip" "$ffmpeg_base/$name.xcframework.zip"
+    echo "$sum  $out/ffmpeg/$name.zip" | shasum -a 256 -c - >/dev/null
+    unzip -q -o "$out/ffmpeg/$name.zip" -d "$out/ffmpeg"
+    cp -R "$out/ffmpeg/$name.xcframework/ios-arm64/$name.framework/Headers" "$out/ffmpeg/include/lib$lib"
+    rm -rf "$out/ffmpeg/$name.zip" "$out/ffmpeg/$name.xcframework"
+done
+
 # Qt's iOS kit has arm64 for devices and x86_64 for the simulator.
 for target in device:iphoneos:arm64 simulator:iphonesimulator:x86_64; do
     name=${target%%:*}

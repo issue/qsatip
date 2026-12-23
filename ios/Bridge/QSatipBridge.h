@@ -5,6 +5,7 @@
 // The app core for Swift. Only standard C++ types, so Swift's C++ interop can
 // use it directly. Everything runs on the main thread.
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -85,7 +86,28 @@ void stop();
 void setPaused(bool paused);
 Status status();
 
-// The CAMetalLayer the picture is drawn into. Set it before the first play().
-void setVideoLayer(void *metalLayer);
+// The stream that plays, for the app's own player. Copies share one buffer.
+class Stream
+{
+public:
+    bool valid() const { return bool(m_buffer); }
+    // Waits up to timeoutMs for data. Returns the bytes read, 0 when none came.
+    int read(char *data, int size, int timeoutMs) const;
+    // Makes a waiting read() return.
+    void wake() const;
+
+private:
+    friend Stream currentStream();
+    std::shared_ptr<void> m_buffer;
+};
+
+// Called on the main thread whenever a stream starts, after a zap or a
+// reconnect too. The player then starts over with currentStream().
+using StreamHandler = void (*)(void *context);
+void setStreamHandler(StreamHandler handler, void *context);
+Stream currentStream();
+
+// From the player: the picture shows. info is like "720×576 MPEG-2".
+void videoStarted(const std::string &info);
 
 }

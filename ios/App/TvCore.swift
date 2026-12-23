@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Baris Altuncay
 // SPDX-License-Identifier: GPL-3.0-or-later
+import AVFoundation
 import QSatipCore
 import SwiftUI
 
@@ -57,8 +58,9 @@ final class TvCore: ObservableObject {
     @Published private(set) var channels: [ChannelItem] = []
     @Published private(set) var status = StatusItem()
 
-    /// mpv draws into this; it lives as long as the app.
+    /// The picture; it lives as long as the app.
     let videoView = VideoLayerView()
+    private lazy var player = TsPlayer(layer: videoView.displayLayer)
 
     private var started = false
 
@@ -72,7 +74,10 @@ final class TvCore: ObservableObject {
             let core = Unmanaged<TvCore>.fromOpaque(context!).takeUnretainedValue()
             MainActor.assumeIsolated { core.refresh(Int(changes)) }
         }, context)
-        qsatip.setVideoLayer(Unmanaged.passUnretained(videoView.metalLayer).toOpaque())
+        qsatip.setStreamHandler({ context in
+            let core = Unmanaged<TvCore>.fromOpaque(context!).takeUnretainedValue()
+            MainActor.assumeIsolated { core.player.restart() }
+        }, context)
     }
 
     var currentServer: ServerItem? {
@@ -83,8 +88,15 @@ final class TvCore: ObservableObject {
     func addServer(_ address: String) { qsatip.addServer(std.string(address)) }
     func setFilter(_ text: String) { qsatip.setChannelFilter(std.string(text)) }
     func play(_ channel: ChannelItem) { qsatip.play(Int32(channel.id)) }
-    func stop() { qsatip.stop() }
-    func setPaused(_ paused: Bool) { qsatip.setPaused(paused) }
+    func stop() {
+        player.stop()
+        qsatip.stop()
+    }
+
+    func setPaused(_ paused: Bool) {
+        player.paused = paused
+        qsatip.setPaused(paused)
+    }
 
     private func refresh(_ changes: Int) {
         if changes & Int(qsatip.ServersChanged.rawValue) != 0 {
@@ -123,26 +135,18 @@ final class TvCore: ObservableObject {
     }
 }
 
-/// A view backed by a CAMetalLayer that mpv draws into.
+/// A view backed by the layer the player shows the picture in.
 final class VideoLayerView: UIView {
-    override class var layerClass: AnyClass { CAMetalLayer.self }
-    var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+    override class var layerClass: AnyClass { AVSampleBufferDisplayLayer.self }
+    var displayLayer: AVSampleBufferDisplayLayer { layer as! AVSampleBufferDisplayLayer }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .black
-        metalLayer.pixelFormat = .bgra8Unorm
-        metalLayer.framebufferOnly = true
+        displayLayer.videoGravity = .resizeAspect
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let scale = window?.screen.scale ?? UIScreen.main.scale
-        metalLayer.contentsScale = scale
-        metalLayer.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
-    }
 }
 
 /// Shows the one video view wherever the player is.

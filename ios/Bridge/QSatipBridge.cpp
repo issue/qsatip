@@ -3,7 +3,7 @@
 #include "QSatipBridge.h"
 
 #include "channelmodel.h"
-#include "mpvplayer.h"
+#include "mpvplayer.h" // for TvController's QPointer
 #include "servermodel.h"
 #include "tvcontroller.h"
 
@@ -11,6 +11,8 @@
 #include <QPointer>
 #include <QTimer>
 #include <QtPlugin>
+
+#include <satip/tsbuffer.h>
 
 #include <utility>
 
@@ -27,7 +29,10 @@ struct Core
     void *context = nullptr;
     QCoreApplication *app = nullptr;
     TvController *tv = nullptr;
-    MpvPlayer *player = nullptr;
+    StreamHandler streamHandler = nullptr;
+    void *streamContext = nullptr;
+    bool videoRunning = false;
+    bool paused = false;
     QTimer notifyTimer;
     int pending = 0;
 
@@ -80,10 +85,16 @@ void start(ChangeHandler handler, void *context)
             c.handler(c.context, what);
     });
 
-    c.player = new MpvPlayer(c.app);
     c.tv = new TvController(c.app);
     c.tv->setResumeLastChannel(false);
-    c.tv->setPlayer(c.player);
+    QObject::connect(c.tv, &TvController::streamReady, [] {
+        Core &c = core();
+        c.videoRunning = false;
+        c.paused = false;
+        c.changed(StatusChanged);
+        if (c.streamHandler)
+            c.streamHandler(c.streamContext);
+    });
 
     auto status = [] { core().changed(StatusChanged); };
     auto channels = [] { core().changed(ChannelsChanged | StatusChanged); };
@@ -95,8 +106,6 @@ void start(ChangeHandler handler, void *context)
     QObject::connect(tv, &TvController::messageChanged, status);
     QObject::connect(tv, &TvController::statsChanged, status);
     QObject::connect(tv, &TvController::nowNextChanged, status);
-    QObject::connect(c.player, &MpvPlayer::videoRunningChanged, status);
-    QObject::connect(c.player, &MpvPlayer::playStateChanged, status);
     ServerModel *sm = tv->servers();
     QObject::connect(sm, &QAbstractItemModel::modelReset, servers);
     QObject::connect(sm, &QAbstractItemModel::rowsInserted, servers);
@@ -187,14 +196,59 @@ void play(int channelIndex)
 
 void stop()
 {
-    if (core().tv)
-        core().tv->stop();
+    Core &c = core();
+    c.videoRunning = false;
+    c.paused = false;
+    if (c.tv)
+        c.tv->stop();
+    c.changed(StatusChanged);
 }
 
 void setPaused(bool paused)
 {
-    if (core().player)
-        core().player->setPaused(paused);
+    core().paused = paused;
+    core().changed(StatusChanged);
+}
+
+int Stream::read(char *data, int size, int timeoutMs) const
+{
+    auto *buffer = static_cast<satip::TsBuffer *>(m_buffer.get());
+    if (!buffer)
+        return 0;
+    if (buffer->bytesAvailable() == 0 && !buffer->waitForData(timeoutMs))
+        return 0;
+    return int(buffer->read(data, size));
+}
+
+void Stream::wake() const
+{
+    if (m_buffer)
+        static_cast<satip::TsBuffer *>(m_buffer.get())->wakeReaders();
+}
+
+void setStreamHandler(StreamHandler handler, void *context)
+{
+    core().streamHandler = handler;
+    core().streamContext = context;
+}
+
+Stream currentStream()
+{
+    Stream s;
+    if (core().tv)
+        s.m_buffer = core().tv->streamBuffer();
+    return s;
+}
+
+void videoStarted(const std::string &info)
+{
+    Core &c = core();
+    if (!c.tv || c.videoRunning)
+        return;
+    c.videoRunning = true;
+    qInfo("video %s", info.c_str());
+    c.tv->videoStarted();
+    c.changed(StatusChanged);
 }
 
 Status status()
@@ -211,8 +265,8 @@ Status status()
     s.loadingChannels = tv->loadingChannels();
     s.message = str(tv->message());
     s.streaming = tv->streaming();
-    s.videoRunning = c.player->videoRunning();
-    s.paused = c.player->paused();
+    s.videoRunning = c.videoRunning;
+    s.paused = c.paused;
     s.hasSignal = tv->hasSignal();
     s.locked = tv->locked();
     s.signalLevel = tv->signalLevel();
@@ -224,19 +278,6 @@ Status status()
     s.nextTitle = str(tv->nextTitle());
     s.nextTime = str(tv->nextTime());
     return s;
-}
-
-void setVideoLayer(void *metalLayer)
-{
-    MpvPlayer *player = core().player;
-    if (!player)
-        return;
-    // mpv draws with Vulkan on MoltenVK into the layer, as in MPVKit.
-    player->setOption("vo", "gpu-next");
-    player->setOption("gpu-api", "vulkan");
-    player->setOption("gpu-context", "moltenvk");
-    player->setOption("hwdec", "videotoolbox");
-    player->setOption("wid", QByteArray::number(qint64(reinterpret_cast<quintptr>(metalLayer))).constData());
 }
 
 }
