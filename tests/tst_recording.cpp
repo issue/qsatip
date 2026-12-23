@@ -4,8 +4,10 @@
 #include "recorder.h"
 #include "streambroker.h"
 
+#include <QDir>
 #include <QFile>
 #include <QSet>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -90,6 +92,8 @@ class TestRecording : public QObject
 private slots:
     void initTestCase()
     {
+        // Settings of its own, apart from the app's.
+        QCoreApplication::setOrganizationName(QStringLiteral("qsatip-tests"));
         qRegisterMetaType<satip::Error>();
         qRegisterMetaType<satip::SignalStatus>();
         qRegisterMetaType<satip::Stream::State>();
@@ -261,6 +265,33 @@ private slots:
         recorder.remove(id, true);
         QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("Weather.ts"))));
         QVERIFY(!QFile::exists(dir.filePath(QStringLiteral("Weather.ts.json"))));
+    }
+
+    // A recording whose folder moved is found by its name in the recording
+    // folder; on iOS the app's container changes with updates.
+    void movedFolder()
+    {
+        QTemporaryDir dir;
+        QVERIFY(QDir().mkpath(dir.filePath(QStringLiteral("now"))));
+        {
+            QFile f(dir.filePath(QStringLiteral("now/Show.ts")));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("x");
+        }
+        const QString store = dir.filePath(QStringLiteral("recordings.json"));
+        {
+            QFile f(store);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(R"([{"id": "a", "channel": "C", "title": "Show", "start": "2026-01-01T10:00:00Z",
+                         "end": "2026-01-01T11:00:00Z", "state": "done", "file": "/gone/before/Show.ts", "bytes": 1}])");
+        }
+        QSettings settings;
+        settings.setValue(QStringLiteral("recording/folder"), dir.filePath(QStringLiteral("now")));
+        StreamBroker broker;
+        Recorder recorder(&broker, [](const QString &) { return std::optional<RecordingSource>(); }, store);
+        settings.remove(QStringLiteral("recording"));
+        QCOMPARE(recorder.list().size(), 1);
+        QCOMPARE(recorder.list().first().file, dir.filePath(QStringLiteral("now/Show.ts")));
     }
 
     // With the only tuner on another transponder, the recording reports who holds it.

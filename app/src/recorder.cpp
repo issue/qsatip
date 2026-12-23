@@ -508,6 +508,12 @@ void Recorder::load()
         r.padAfter = o.value(u"padAfter").toInt();
         r.state = stateFromName(o.value(u"state").toString());
         r.file = o.value(u"file").toString();
+        // The folder can move: on iOS the app's container changes with updates.
+        if (!r.file.isEmpty() && !QFile::exists(r.file)) {
+            const QString moved = QDir(m_folder).filePath(QFileInfo(r.file).fileName());
+            if (QFile::exists(moved))
+                r.file = moved;
+        }
         r.error = o.value(u"error").toString();
         r.bytes = qint64(o.value(u"bytes").toDouble());
         if (!r.id.isEmpty() && r.start.isValid() && r.end.isValid())
