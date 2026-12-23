@@ -103,110 +103,126 @@ struct PlayerView: View {
                     .padding(.bottom, 8)
             }
 
-            HStack(spacing: 24) {
-                if hasTimeline {
-                    Button {
-                        core.skip(-10)
-                        scheduleHide()
-                    } label: {
-                        Image(systemName: "gobackward.10")
-                            .font(.title2)
-                            .frame(width: 56, height: 56)
-                    }
-                    .glassButton()
+            // One row where it fits, else two: wider than the screen, the
+            // controls would stretch the whole player past its edges.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 20) {
+                    transportButtons
+                    extraButtons
                 }
-
-                Button {
-                    if core.ended {
-                        core.seek(to: 0)
-                        core.setPaused(false)
-                    } else {
-                        core.setPaused(!core.status.paused)
-                    }
-                    scheduleHide()
-                } label: {
-                    Image(systemName: core.ended ? "arrow.counterclockwise" : core.status.paused ? "play.fill" : "pause.fill")
-                        .font(.title2)
-                        .frame(width: 56, height: 56)
-                }
-                .glassButton()
-
-                if hasTimeline {
-                    Button {
-                        core.skip(30)
-                        scheduleHide()
-                    } label: {
-                        Image(systemName: "goforward.30")
-                            .font(.title2)
-                            .frame(width: 56, height: 56)
-                    }
-                    .glassButton()
-                    .disabled(core.playerMode == .timeshift && core.atLiveEdge)
-                }
-
-                if core.pipPossible {
-                    Button {
-                        core.pictureInPicture.start()
-                    } label: {
-                        Image(systemName: "pip.enter")
-                            .font(.title2)
-                            .frame(width: 56, height: 56)
-                    }
-                    .glassButton()
-                }
-
-                if core.audioTracks.count > 1 {
-                    Menu {
-                        Picker("Sound", selection: Binding(
-                            get: { core.selectedAudio },
-                            set: { index in
-                                if let track = core.audioTracks.first(where: { $0.streamIndex == index }) {
-                                    core.selectAudio(track)
-                                }
-                            })) {
-                            ForEach(core.audioTracks, id: \.streamIndex) { track in
-                                Text(track.title).tag(track.streamIndex)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: "waveform")
-                            .font(.title2)
-                            .frame(width: 56, height: 56)
-                    }
-                    .glassButton()
-                }
-
-                if !core.subtitleTracks.isEmpty {
-                    Menu {
-                        Picker("Subtitles", selection: Binding(
-                            get: { core.selectedSubtitles },
-                            set: { id in
-                                core.selectSubtitles(core.subtitleTracks.first { $0.trackId == id })
-                            })) {
-                            Text("Off").tag(-1)
-                            ForEach(core.subtitleTracks, id: \.trackId) { track in
-                                Text(track.title).tag(track.trackId)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: core.selectedSubtitles >= 0 ? "captions.bubble.fill" : "captions.bubble")
-                            .font(.title2)
-                            .frame(width: 56, height: 56)
-                    }
-                    .glassButton()
-                }
-
-                if core.status.hasSignal && recording == nil {
-                    Label("\(core.status.signalLevel) %", systemImage: "antenna.radiowaves.left.and.right")
-                        .font(.footnote.monospacedDigit())
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .glassBackground(in: .capsule)
+                VStack(spacing: 12) {
+                    HStack(spacing: 20) { transportButtons }
+                    HStack(spacing: 20) { extraButtons }
                 }
             }
+            .padding(.horizontal)
             .padding(.bottom)
         }
         .foregroundStyle(.white)
+    }
+
+    @ViewBuilder private var transportButtons: some View {
+        if hasTimeline {
+            Button {
+                core.skip(-10)
+                scheduleHide()
+            } label: {
+                Image(systemName: "gobackward.10")
+                    .font(.title2)
+                    .frame(width: 56, height: 56)
+            }
+            .glassButton()
+        }
+
+        Button {
+            if core.ended {
+                core.seek(to: 0)
+                core.setPaused(false)
+            } else {
+                core.setPaused(!core.status.paused)
+            }
+            scheduleHide()
+        } label: {
+            Image(systemName: core.ended ? "arrow.counterclockwise" : core.status.paused ? "play.fill" : "pause.fill")
+                .font(.title2)
+                .frame(width: 56, height: 56)
+        }
+        .glassButton()
+
+        if hasTimeline {
+            Button {
+                core.skip(30)
+                scheduleHide()
+            } label: {
+                Image(systemName: "goforward.30")
+                    .font(.title2)
+                    .frame(width: 56, height: 56)
+            }
+            .glassButton()
+            .disabled(core.playerMode == .timeshift && core.atLiveEdge)
+        }
+    }
+
+    @ViewBuilder private var extraButtons: some View {
+        if core.pipPossible {
+            Button {
+                core.pictureInPicture.start()
+            } label: {
+                Image(systemName: "pip.enter")
+                    .font(.title2)
+                    .frame(width: 56, height: 56)
+            }
+            .glassButton()
+        }
+
+        if core.audioTracks.count > 1 {
+            Menu {
+                Picker("Sound", selection: Binding(
+                    get: { core.selectedAudio },
+                    set: { index in
+                        if let track = core.audioTracks.first(where: { $0.streamIndex == index }) {
+                            core.selectAudio(track)
+                        }
+                    })) {
+                    ForEach(core.audioTracks, id: \.streamIndex) { track in
+                        Text(track.title).tag(track.streamIndex)
+                    }
+                }
+            } label: {
+                Image(systemName: "waveform")
+                    .font(.title2)
+                    .frame(width: 56, height: 56)
+            }
+            .glassButton()
+        }
+
+        if !core.subtitleTracks.isEmpty {
+            Menu {
+                Picker("Subtitles", selection: Binding(
+                    get: { core.selectedSubtitles },
+                    set: { id in
+                        core.selectSubtitles(core.subtitleTracks.first { $0.trackId == id })
+                    })) {
+                    Text("Off").tag(-1)
+                    ForEach(core.subtitleTracks, id: \.trackId) { track in
+                        Text(track.title).tag(track.trackId)
+                    }
+                }
+            } label: {
+                Image(systemName: core.selectedSubtitles >= 0 ? "captions.bubble.fill" : "captions.bubble")
+                    .font(.title2)
+                    .frame(width: 56, height: 56)
+            }
+            .glassButton()
+        }
+
+        if core.status.hasSignal && recording == nil {
+            Label("\(core.status.signalLevel) %", systemImage: "antenna.radiowaves.left.and.right")
+                .font(.footnote.monospacedDigit())
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .glassBackground(in: .capsule)
+        }
     }
 
     private var title: String {
