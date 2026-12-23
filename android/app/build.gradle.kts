@@ -35,6 +35,8 @@ android {
     buildFeatures {
         compose = true
     }
+    // The licence texts, shared with the other apps.
+    sourceSets.getByName("main").assets.srcDir("../../licenses")
     packaging {
         // Qt finds its plugins as files in the library folder.
         jniLibs.useLegacyPackaging = true

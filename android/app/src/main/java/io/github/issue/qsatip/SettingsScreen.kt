@@ -57,14 +57,19 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 fun SettingsScreen(tv: TvState) {
-    var showLog by remember { mutableStateOf(false) }
-    BackHandler(enabled = showLog) { showLog = false }
-    if (showLog) LogPage { showLog = false } else SettingsHome(tv) { showLog = true }
+    // A page over the settings: "log" or "licenses".
+    var page by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = page != null) { page = null }
+    when (page) {
+        "log" -> LogPage { page = null }
+        "licenses" -> LicensesPage { page = null }
+        else -> SettingsHome(tv, open = { page = it })
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsHome(tv: TvState, openLog: () -> Unit) {
+private fun SettingsHome(tv: TvState, open: (String) -> Unit) {
     val context = LocalContext.current
     var adding by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
@@ -149,7 +154,7 @@ private fun SettingsHome(tv: TvState, openLog: () -> Unit) {
             ListItem(
                 headlineContent = { Text("Log") },
                 supportingContent = { Text("What the app did, to send along when something goes wrong.") },
-                modifier = Modifier.clickable(onClick = openLog),
+                modifier = Modifier.clickable { open("log") },
             )
 
             SectionHeader("About")
@@ -157,7 +162,11 @@ private fun SettingsHome(tv: TvState, openLog: () -> Unit) {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
             }
             ListItem(headlineContent = { Text("Version") }, trailingContent = { Text(version) })
-            ListItem(headlineContent = { Text("License") }, trailingContent = { Text("GPL-3.0-or-later") })
+            ListItem(
+                headlineContent = { Text("Licenses") },
+                supportingContent = { Text("GPL-3.0-or-later, and the parts from elsewhere") },
+                modifier = Modifier.clickable { open("licenses") },
+            )
             ListItem(
                 headlineContent = { Text("github.com/issue/qsatip") },
                 modifier = Modifier.clickable {
