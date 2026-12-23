@@ -22,10 +22,35 @@ struct ChannelItem: Identifiable, Hashable {
     let scrambled: Bool
     let favourite: Bool
     let playable: Bool
+    let hasGuide: Bool
     let nowTitle: String
     let nowProgress: Double
     let nextTitle: String
     let logo: URL?
+}
+
+struct GuideEventItem: Identifiable, Hashable {
+    var id: String { "\(channelIndex)-\(Int64(startMs))" }
+    let channelIndex: Int
+    let channelName: String
+    let title: String
+    let shortText: String
+    let longText: String
+    let day: String
+    let timeText: String
+    let minutes: Int
+    let genre: String
+    let age: Int
+    let running: Bool
+    let progress: Double
+    let startMs: Double
+    let endMs: Double
+}
+
+struct GuideUpdateItem {
+    var running = false
+    var progress = 0.0
+    var status = ""
 }
 
 struct StatusItem {
@@ -57,6 +82,9 @@ final class TvCore: ObservableObject {
     @Published private(set) var servers: [ServerItem] = []
     @Published private(set) var channels: [ChannelItem] = []
     @Published private(set) var status = StatusItem()
+    @Published private(set) var guideUpdate = GuideUpdateItem()
+    /// Goes up whenever the guide has new data, for views to fetch again.
+    @Published private(set) var guideVersion = 0
     @Published private(set) var audioTracks: [TsAudioTrack] = []
     @Published private(set) var selectedAudio = -1
     @Published private(set) var subtitleTracks: [TsSubtitleTrack] = []
@@ -128,6 +156,28 @@ final class TvCore: ObservableObject {
         }
     }
 
+    func guideEvents(_ channel: ChannelItem) -> [GuideEventItem] {
+        qsatip.guideEvents(Int32(channel.id)).map(Self.event)
+    }
+    func searchGuide(_ text: String) -> [GuideEventItem] {
+        qsatip.searchGuide(std.string(text)).map(Self.event)
+    }
+    func updateGuide() {
+        stop()
+        qsatip.updateGuide()
+    }
+    func cancelGuideUpdate() { qsatip.cancelGuideUpdate() }
+    func channel(_ index: Int) -> ChannelItem? { channels.first { $0.id == index } }
+
+    private static func event(_ e: qsatip.GuideEvent) -> GuideEventItem {
+        GuideEventItem(
+            channelIndex: Int(e.channelIndex), channelName: String(e.channelName),
+            title: String(e.title), shortText: String(e.shortText), longText: String(e.longText),
+            day: String(e.day), timeText: String(e.timeText), minutes: Int(e.minutes),
+            genre: String(e.genre), age: Int(e.age), running: e.running, progress: e.progress,
+            startMs: e.startMs, endMs: e.endMs)
+    }
+
     func setFilter(_ text: String) { qsatip.setChannelFilter(std.string(text)) }
     func play(_ channel: ChannelItem) {
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -177,11 +227,16 @@ final class TvCore: ObservableObject {
                 list.append(ChannelItem(
                     id: Int(c.index), number: Int(c.number), name: String(c.name),
                     initials: String(c.initials), radio: c.radio, hd: c.hd, scrambled: c.scrambled,
-                    favourite: c.favourite, playable: c.playable, nowTitle: String(c.nowTitle),
+                    favourite: c.favourite, playable: c.playable, hasGuide: c.hasGuide, nowTitle: String(c.nowTitle),
                     nowProgress: c.nowProgress, nextTitle: String(c.nextTitle),
                     logo: logo.isEmpty ? nil : URL(string: logo)))
             }
             channels = list
+        }
+        if changes & Int(qsatip.GuideChanged.rawValue) != 0 {
+            let u = qsatip.guideUpdate()
+            guideUpdate = GuideUpdateItem(running: u.running, progress: u.progress, status: String(u.status))
+            guideVersion += 1
         }
         if changes & Int(qsatip.StatusChanged.rawValue) != 0 {
             let s = qsatip.status()

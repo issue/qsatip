@@ -32,6 +32,8 @@ struct Channel
     bool scrambled = false;
     bool favourite = false;
     bool playable = true;
+    // The channel has a service reference, so it can have a guide.
+    bool hasGuide = false;
     std::string nowTitle;
     double nowProgress = 0;
     std::string nextTitle;
@@ -63,7 +65,35 @@ struct Status
     std::string nextTime;
 };
 
-enum Change : int { ServersChanged = 1, ChannelsChanged = 2, StatusChanged = 4 };
+struct GuideEvent
+{
+    int channelIndex = -1;
+    std::string channelName;
+    std::string title;
+    std::string shortText;
+    std::string longText;
+    // "Today", "Tomorrow" or the date.
+    std::string day;
+    // "20:15–21:45"
+    std::string timeText;
+    int minutes = 0;
+    std::string genre;
+    int age = 0;
+    bool running = false;
+    // 0..1 while it runs, else -1.
+    double progress = -1;
+    double startMs = 0;
+    double endMs = 0;
+};
+
+struct GuideUpdate
+{
+    bool running = false;
+    double progress = 0;
+    std::string status;
+};
+
+enum Change : int { ServersChanged = 1, ChannelsChanged = 2, StatusChanged = 4, GuideChanged = 8 };
 
 // Called on the main thread with the Change flags that are new since the
 // last call.
@@ -86,6 +116,15 @@ void setTransport(int transport);
 // The channels of the current server, without hidden ones.
 std::vector<Channel> channels();
 void setChannelFilter(const std::string &text);
+
+// From now on, for two weeks.
+std::vector<GuideEvent> guideEvents(int channelIndex);
+// Title or text containing the words, on any channel of the list.
+std::vector<GuideEvent> searchGuide(const std::string &text);
+// Visits every transponder and collects the guide. Stops playback.
+void updateGuide();
+void cancelGuideUpdate();
+GuideUpdate guideUpdate();
 
 void play(int channelIndex);
 void stop();

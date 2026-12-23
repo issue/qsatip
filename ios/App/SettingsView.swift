@@ -75,18 +75,7 @@ struct SettingsView: View {
     }
 }
 
-// Not built yet: the programme guide and recordings need more of the core in
-// the bridge.
-struct GuideView: View {
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView("Programme guide", systemImage: "calendar",
-                                   description: Text("Not in the iOS app yet."))
-                .navigationTitle("Guide")
-        }
-    }
-}
-
+// Not built yet: recordings need more of the core in the bridge.
 struct RecordingsView: View {
     var body: some View {
         NavigationStack {

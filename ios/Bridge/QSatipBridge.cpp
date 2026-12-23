@@ -3,6 +3,7 @@
 #include "QSatipBridge.h"
 
 #include "channelmodel.h"
+#include "epgupdater.h"
 #include "mpvplayer.h" // for TvController's QPointer
 #include "servermodel.h"
 #include "tvcontroller.h"
@@ -118,7 +119,12 @@ void start(ChangeHandler handler, void *context)
     QObject::connect(cm, &QAbstractItemModel::rowsRemoved, channels);
     QObject::connect(cm, &QAbstractItemModel::dataChanged, channels);
     QObject::connect(cm, &QAbstractItemModel::layoutChanged, channels);
-    c.changed(ServersChanged | ChannelsChanged | StatusChanged);
+    auto guide = [] { core().changed(GuideChanged); };
+    QObject::connect(tv, &TvController::guideChanged, guide);
+    EpgUpdater *up = tv->guideUpdate();
+    QObject::connect(up, &EpgUpdater::runningChanged, guide);
+    QObject::connect(up, &EpgUpdater::progressChanged, guide);
+    c.changed(ServersChanged | ChannelsChanged | StatusChanged | GuideChanged);
 }
 
 std::vector<Server> servers()
@@ -191,6 +197,7 @@ std::vector<Channel> channels()
         ch.scrambled = i.data(ChannelModel::ScrambledRole).toBool();
         ch.favourite = i.data(ChannelModel::FavouriteRole).toBool();
         ch.playable = i.data(ChannelModel::PlayableRole).toBool();
+        ch.hasGuide = c.tv->hasGuide(ch.index);
         ch.nowTitle = str(i.data(ChannelModel::NowTitleRole).toString());
         ch.nowProgress = i.data(ChannelModel::NowProgressRole).toDouble();
         ch.nextTitle = str(i.data(ChannelModel::NextTitleRole).toString());
@@ -204,6 +211,79 @@ void setChannelFilter(const std::string &text)
 {
     if (core().tv)
         core().tv->channels()->setFilter(QString::fromStdString(text));
+}
+
+namespace {
+
+GuideEvent guideEvent(const QVariantMap &m)
+{
+    GuideEvent e;
+    e.channelIndex = m.value(QStringLiteral("channelIndex"), -1).toInt();
+    e.channelName = str(m.value(QStringLiteral("channelName")).toString());
+    e.title = str(m.value(QStringLiteral("title")).toString());
+    e.shortText = str(m.value(QStringLiteral("shortText")).toString());
+    e.longText = str(m.value(QStringLiteral("longText")).toString());
+    e.day = str(m.value(QStringLiteral("day")).toString());
+    e.timeText = str(m.value(QStringLiteral("timeText")).toString());
+    e.minutes = m.value(QStringLiteral("minutes")).toInt();
+    e.genre = str(m.value(QStringLiteral("genre")).toString());
+    e.age = m.value(QStringLiteral("age")).toInt();
+    e.running = m.value(QStringLiteral("running")).toBool();
+    e.progress = m.value(QStringLiteral("progress")).toDouble();
+    e.startMs = m.value(QStringLiteral("startMs")).toDouble();
+    e.endMs = m.value(QStringLiteral("endMs")).toDouble();
+    return e;
+}
+
+}
+
+std::vector<GuideEvent> guideEvents(int channelIndex)
+{
+    std::vector<GuideEvent> list;
+    if (!core().tv)
+        return list;
+    const QString name = core().tv->nameOf(channelIndex);
+    for (const QVariant &v : core().tv->guideEvents(channelIndex)) {
+        GuideEvent e = guideEvent(v.toMap());
+        e.channelIndex = channelIndex;
+        e.channelName = str(name);
+        list.push_back(std::move(e));
+    }
+    return list;
+}
+
+std::vector<GuideEvent> searchGuide(const std::string &text)
+{
+    std::vector<GuideEvent> list;
+    if (!core().tv)
+        return list;
+    for (const QVariant &v : core().tv->searchGuide(QString::fromStdString(text)))
+        list.push_back(guideEvent(v.toMap()));
+    return list;
+}
+
+void updateGuide()
+{
+    if (core().tv)
+        core().tv->updateGuide();
+}
+
+void cancelGuideUpdate()
+{
+    if (core().tv)
+        core().tv->guideUpdate()->cancel();
+}
+
+GuideUpdate guideUpdate()
+{
+    GuideUpdate u;
+    if (!core().tv)
+        return u;
+    const EpgUpdater *up = core().tv->guideUpdate();
+    u.running = up->running();
+    u.progress = up->progress();
+    u.status = str(up->status());
+    return u;
 }
 
 void play(int channelIndex)
