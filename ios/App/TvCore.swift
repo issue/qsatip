@@ -92,6 +92,15 @@ struct LogoStateItem {
     var ready = false
     var count = 0
     var status = ""
+    var country = ""
+    var automaticCountry = ""
+    var automaticCountryName = ""
+}
+
+struct LogoCountryItem: Identifiable, Hashable {
+    let code: String
+    let name: String
+    var id: String { code }
 }
 
 struct LogoChoiceItem: Identifiable {
@@ -345,6 +354,10 @@ final class TvCore: ObservableObject {
 
     func setLogosEnabled(_ on: Bool) { qsatip.setLogosEnabled(on) }
     func reloadLogos() { qsatip.reloadLogos() }
+    func logoCountries() -> [LogoCountryItem] {
+        qsatip.logoCountries().map { LogoCountryItem(code: String($0.code), name: String($0.name)) }
+    }
+    func setLogoCountry(_ code: String) { qsatip.setLogoCountry(std.string(code)) }
     func logoCandidates(_ channel: ChannelItem) -> [LogoChoiceItem] {
         qsatip.logoCandidates(Int32(channel.id)).map(Self.logoChoice)
     }
@@ -478,7 +491,9 @@ final class TvCore: ObservableObject {
         }
         if changes & Int(qsatip.LogosChanged.rawValue) != 0 {
             let l = qsatip.logoState()
-            logos = LogoStateItem(enabled: l.enabled, ready: l.ready, count: Int(l.count), status: String(l.status))
+            logos = LogoStateItem(enabled: l.enabled, ready: l.ready, count: Int(l.count), status: String(l.status),
+                                  country: String(l.country), automaticCountry: String(l.automaticCountry),
+                                  automaticCountryName: String(l.automaticCountryName))
         }
         if changes & Int(qsatip.RecordingsChanged.rawValue) != 0 {
             recordings = qsatip.recordings().map { r in

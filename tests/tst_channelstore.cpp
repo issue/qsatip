@@ -404,6 +404,13 @@ private slots:
         QCOMPARE(LogoIndex::compact(u"n-tv"_s), u"ntv"_s);
         QCOMPARE(LogoIndex::countryOfNetwork(8468), u"de"_s);
         QCOMPARE(LogoIndex::countryOfNetwork(1), QString());
+        const QMap<QString, QString> countries = index.countries();
+        QCOMPARE(countries.value(u"de"_s), u"germany"_s);
+        QCOMPARE(countries.value(u"hr"_s), u"croatia"_s);
+        QVERIFY(!countries.contains(u"za"_s)); // only an obsolete logo
+        QVERIFY(!countries.contains(u"int"_s));
+        QCOMPARE(LogoProvider::countryName(u"de"_s), u"Germany"_s);
+        QCOMPARE(LogoProvider::countryName(u"uk"_s), u"United Kingdom"_s);
         QCOMPARE(LogoIndex::countryOfIso3(u"DEU"_s), u"de"_s);
         QCOMPARE(LogoIndex::countryOfIso3(u"gbr"_s), u"uk"_s);
         QCOMPARE(LogoIndex::countryOfIso3(u"XYZ"_s), QString());

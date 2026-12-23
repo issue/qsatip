@@ -124,6 +124,17 @@ struct LogoState
     int count = 0;
     // What it does or what went wrong, empty when all is well.
     std::string status;
+    // Chosen by hand, "de"; empty for automatic.
+    std::string country;
+    // What automatic stands for now, with its name.
+    std::string automaticCountry;
+    std::string automaticCountryName;
+};
+
+struct LogoCountry
+{
+    std::string code;
+    std::string name;
 };
 
 struct LogoChoice
@@ -298,6 +309,9 @@ void setRecordingPadding(int before, int after);
 
 LogoState logoState();
 void setLogosEnabled(bool enabled);
+// The countries with logos, by name; "" for automatic.
+std::vector<LogoCountry> logoCountries();
+void setLogoCountry(const std::string &code);
 // Drops the downloaded logos and loads the file list again.
 void reloadLogos();
 // Good matches for the channel first; searchLogos() looks through all.

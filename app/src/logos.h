@@ -4,6 +4,7 @@
 
 #include <QDateTime>
 #include <QHash>
+#include <QMap>
 #include <QObject>
 #include <QSet>
 #include <QStringList>
@@ -53,6 +54,9 @@ public:
     QString dominantCountry(const QStringList &names) const;
     // Files whose name contains the text.
     QStringList search(const QString &text, int limit = 60) const;
+    // The countries with logos, by code ("de"), with the folder they are in
+    // ("germany"). Regions left out.
+    QMap<QString, QString> countries() const;
 
     // Lower case, no accents, no "HD", no separators: "ProSieben HD" -> "prosieben".
     static QString compact(const QString &name);
@@ -89,6 +93,10 @@ class LogoProvider : public QObject
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
     Q_PROPERTY(int logoCount READ logoCount NOTIFY readyChanged)
     Q_PROPERTY(QString status READ status NOTIFY readyChanged)
+    // Chosen by hand, "de"; empty for automatic.
+    Q_PROPERTY(QString country READ country WRITE setCountry NOTIFY countryChanged)
+    // What automatic stands for now.
+    Q_PROPERTY(QString automaticCountry READ automaticCountry NOTIFY countryChanged)
 
 public:
     explicit LogoProvider(QObject *parent = nullptr);
@@ -107,6 +115,12 @@ public:
     Q_INVOKABLE QVariantList search(const QString &text) const;
     // The original names of all channels, for the country of the list.
     void setChannelNames(const QStringList &names);
+    QString country() const { return m_country; }
+    void setCountry(const QString &country);
+    QString automaticCountry() const;
+    // {code, name} for each country with logos, by name.
+    Q_INVOKABLE QVariantList countries() const;
+    static QString countryName(const QString &code);
     // The server whose channels are shown.
     void setServer(const QString &uuid);
     // The country the time offset table of a tuned transponder names: it
@@ -125,6 +139,7 @@ signals:
     void enabledChanged();
     void readyChanged();
     void logosChanged();
+    void countryChanged();
 
 private:
     QString cacheDir() const;
@@ -143,6 +158,7 @@ private:
     QStringList m_channelNames;
     QString m_listCountry;
     QString m_server;
+    QString m_country;
     QHash<QString, QString> m_broadcastCountries; // "server/source" -> collection code
     QString m_status;
     QNetworkAccessManager *m_nam = nullptr;

@@ -344,12 +344,28 @@ QStringList LogoIndex::search(const QString &text, int limit) const
     return result;
 }
 
+QMap<QString, QString> LogoIndex::countries() const
+{
+    QMap<QString, QString> result;
+    for (const QList<Entry> &entries : m_byKey) {
+        for (const Entry &e : entries) {
+            if (RegionCodes.contains(e.country) || result.contains(e.country))
+                continue;
+            const QStringList parts = e.path.split(u'/');
+            if (parts.size() >= 3 && parts[0] == u"countries")
+                result.insert(e.country, parts[1]);
+        }
+    }
+    return result;
+}
+
 // --- LogoProvider ---
 
 LogoProvider::LogoProvider(QObject *parent) : QObject(parent)
 {
     m_enabled = QSettings().value(u"logos/enabled"_s, false).toBool();
     m_localCountry = QLocale::territoryToCode(QLocale::system().territory());
+    m_country = QSettings().value(u"logos/country"_s).toString();
     const QVariantMap saved = QSettings().value(u"logos/broadcastCountries"_s).toMap();
     for (auto it = saved.cbegin(); it != saved.cend(); ++it)
         m_broadcastCountries.insert(it.key(), it.value().toString());
@@ -531,6 +547,61 @@ void LogoProvider::setServer(const QString &uuid)
         return;
     m_server = uuid;
     m_resolved.clear();
+    emit countryChanged();
+}
+
+void LogoProvider::setCountry(const QString &country)
+{
+    if (country == m_country)
+        return;
+    m_country = country;
+    QSettings().setValue(u"logos/country"_s, country);
+    qCInfo(lcLogos) << "logo country:" << (country.isEmpty() ? u"automatic"_s : country);
+    m_resolved.clear();
+    emit countryChanged();
+    if (!m_changedTimer.isActive())
+        m_changedTimer.start();
+}
+
+QString LogoProvider::automaticCountry() const
+{
+    // The time table of any satellite of the server, the first found.
+    const QString prefix = m_server + u'/';
+    for (auto it = m_broadcastCountries.cbegin(); !m_server.isEmpty() && it != m_broadcastCountries.cend(); ++it) {
+        if (it.key().startsWith(prefix))
+            return it.value();
+    }
+    if (!m_listCountry.isEmpty())
+        return m_listCountry;
+    return m_localCountry.toLower() == u"gb" ? u"uk"_s : m_localCountry.toLower();
+}
+
+QString LogoProvider::countryName(const QString &code)
+{
+    const QLocale::Territory t = QLocale::codeToTerritory(code == u"uk" ? u"GB"_s : code.toUpper());
+    return t == QLocale::AnyTerritory ? code : QLocale::territoryToString(t);
+}
+
+QVariantList LogoProvider::countries() const
+{
+    QList<std::pair<QString, QString>> list;
+    const QMap<QString, QString> found = m_index.countries();
+    for (auto it = found.cbegin(); it != found.cend(); ++it) {
+        QString name = countryName(it.key());
+        if (name == it.key()) {
+            // Not a code QLocale knows: the folder, "south-africa" -> "South Africa".
+            QStringList words = it.value().split(u'-');
+            for (QString &w : words)
+                w[0] = w[0].toUpper();
+            name = words.join(u' ');
+        }
+        list.push_back({name, it.key()});
+    }
+    std::sort(list.begin(), list.end());
+    QVariantList result;
+    for (const auto &[name, code] : list)
+        result << QVariantMap{{u"code"_s, code}, {u"name"_s, name}};
+    return result;
 }
 
 int LogoProvider::sourceOf(const satip::TuneRequest &tune)
@@ -555,6 +626,7 @@ void LogoProvider::setBroadcastCountry(const QString &server, const satip::TuneR
         saved.insert(it.key(), it.value());
     QSettings().setValue(u"logos/broadcastCountries"_s, saved);
     m_resolved.clear();
+    emit countryChanged();
     if (!m_changedTimer.isActive())
         m_changedTimer.start();
 }
@@ -562,6 +634,8 @@ void LogoProvider::setBroadcastCountry(const QString &server, const satip::TuneR
 // Where the channel is watched: the network's time table, else the list.
 QString LogoProvider::areaCountry(const Channel &channel) const
 {
+    if (!m_country.isEmpty())
+        return m_country;
     if (!m_server.isEmpty() && !m_broadcastCountries.isEmpty()) {
         std::optional<satip::TuneRequest> tune;
         if (channel.service)
@@ -585,6 +659,7 @@ void LogoProvider::updateListCountry()
     m_listCountry = country;
     qCInfo(lcLogos) << "channel list country:" << (country.isEmpty() ? u"unclear"_s : country);
     m_resolved.clear();
+    emit countryChanged();
     if (!m_changedTimer.isActive())
         m_changedTimer.start();
 }

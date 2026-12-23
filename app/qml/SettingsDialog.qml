@@ -415,6 +415,31 @@ ToolWindow {
                     }
                     Button { text: qsTr("Reload"); onClicked: Tv.logos.clearCache() }
                 }
+                RowLayout {
+                    visible: Tv.logos.enabled && Tv.logos.ready
+                    Label { text: qsTr("Logos of") }
+                    ComboBox {
+                        id: logoCountryBox
+                        implicitContentWidthPolicy: ComboBox.WidestText
+                        textRole: "name"
+                        valueRole: "code"
+                        model: {
+                            if (!Tv.logos.ready)
+                                return []
+                            const auto = Tv.logos.automaticCountry
+                            const name = Tv.logos.countries().find(c => c.code === auto)?.name ?? auto
+                            return [{ code: "", name: auto !== "" ? qsTr("Automatic (%1)").arg(name) : qsTr("Automatic") }]
+                                .concat(Tv.logos.countries())
+                        }
+                        currentIndex: Math.max(0, indexOfValue(Tv.logos.country))
+                        onActivated: Tv.logos.country = currentValue
+                    }
+                }
+                Note {
+                    visible: Tv.logos.enabled && Tv.logos.ready
+                    text: qsTr("Automatic takes the country from the network's time table, else from the channel names, "
+                               + "else from the system settings.")
+                }
                 Item { Layout.fillHeight: true }
             }
 

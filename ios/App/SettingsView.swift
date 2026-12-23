@@ -97,9 +97,18 @@ struct SettingsView: View {
                             Spacer()
                             Button("Reload") { core.reloadLogos() }
                         }
+                        if core.logos.ready {
+                            Picker("Logos of", selection: Binding(get: { core.logos.country },
+                                                                  set: { core.setLogoCountry($0) })) {
+                                Text(automaticLabel).tag("")
+                                ForEach(core.logoCountries()) { Text($0.name).tag($0.code) }
+                            }
+                            .pickerStyle(.navigationLink)
+                        }
                     }
                 } footer: {
-                    Text("Logos come from [github.com/tv-logo/tv-logos](https://github.com/tv-logo/tv-logos) and are kept on this device. They are not part of this app: the collection is free for personal use, and the logos are trademarks of their owners. Only GitHub sees which logos are loaded. A channel's logo can be chosen in its menu in the channel list.")
+                    Text("Automatic takes the country from the network's time table, else from the channel names, else from the region of this device. ")
+                    + Text("Logos come from [github.com/tv-logo/tv-logos](https://github.com/tv-logo/tv-logos) and are kept on this device. They are not part of this app: the collection is free for personal use, and the logos are trademarks of their owners. Only GitHub sees which logos are loaded. A channel's logo can be chosen in its menu in the channel list.")
                 }
 
                 Section {
@@ -120,6 +129,11 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .sheet(isPresented: $scanning) { ScanView() }
         }
+    }
+
+    private var automaticLabel: String {
+        let name = core.logos.automaticCountryName
+        return name.isEmpty ? String(localized: "Automatic") : String(localized: "Automatic (\(name))")
     }
 
     private var logoStatus: String {

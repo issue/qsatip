@@ -109,7 +109,28 @@ LogoState logoState()
     s.ready = l->ready();
     s.count = l->logoCount();
     s.status = str(l->status());
+    s.country = str(l->country());
+    s.automaticCountry = str(l->automaticCountry());
+    s.automaticCountryName = str(LogoProvider::countryName(l->automaticCountry()));
     return s;
+}
+
+std::vector<LogoCountry> logoCountries()
+{
+    std::vector<LogoCountry> list;
+    if (!core().tv)
+        return list;
+    for (const QVariant &v : core().tv->logos()->countries()) {
+        const QVariantMap m = v.toMap();
+        list.push_back({str(m.value(QStringLiteral("code")).toString()), str(m.value(QStringLiteral("name")).toString())});
+    }
+    return list;
+}
+
+void setLogoCountry(const std::string &code)
+{
+    if (core().tv)
+        core().tv->logos()->setCountry(QString::fromStdString(code));
 }
 
 void setLogosEnabled(bool enabled)
@@ -247,6 +268,7 @@ void start(ChangeHandler handler, void *context)
     auto logos = [] { core().changed(LogosChanged); };
     QObject::connect(tv->logos(), &LogoProvider::enabledChanged, logos);
     QObject::connect(tv->logos(), &LogoProvider::readyChanged, logos);
+    QObject::connect(tv->logos(), &LogoProvider::countryChanged, logos);
     auto guide = [] { core().changed(GuideChanged); };
     QObject::connect(tv, &TvController::guideChanged, guide);
     EpgUpdater *up = tv->guideUpdate();
