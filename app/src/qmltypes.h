@@ -8,7 +8,6 @@
 #include "channelmodel.h"
 #include "epgupdater.h"
 #include "logos.h"
-#include "mpvplayer.h"
 #include "player.h"
 #include "scancontroller.h"
 #include "servermodel.h"
@@ -35,13 +34,6 @@ struct PlayerForeign
     Q_GADGET
     QML_FOREIGN(Player)
     QML_ANONYMOUS
-};
-
-struct MpvPlayerForeign
-{
-    Q_GADGET
-    QML_FOREIGN(MpvPlayer)
-    QML_NAMED_ELEMENT(MpvPlayer)
 };
 
 struct ChannelModelForeign

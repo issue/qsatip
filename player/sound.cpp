@@ -84,7 +84,7 @@ void Sound::fill(float *out, int frames)
     if (done < frames)
         memset(out + done * 2, 0, size_t(frames - done) * 2 * sizeof(float));
     const float volume = m_volume;
-    if (volume < 1) {
+    if (volume != 1) {
         for (int i = 0; i < done * 2; ++i)
             out[i] *= volume;
     }

@@ -9,8 +9,9 @@
 
 #include <memory>
 
-// The player TvController drives: mpv on the desktop. The iOS and Android
-// apps play streams themselves (TvController::streamReady) and set none.
+// The player TvController drives: TvPlayer on the desktop. The iOS and
+// Android apps play streams themselves (TvController::streamReady) and set
+// none.
 class Player : public QObject
 {
     Q_OBJECT

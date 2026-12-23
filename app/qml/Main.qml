@@ -296,11 +296,11 @@ ApplicationWindow {
                 event.accepted = true
             }
 
-            MpvPlayer {
+            TvPlayer {
                 id: player
                 Component.onCompleted: Tv.player = player
             }
-            MpvView {
+            VideoView {
                 anchors.fill: parent
                 player: player
             }

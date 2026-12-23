@@ -1193,7 +1193,7 @@ void TvController::loadIntoPlayer()
     m_pendingLoad = false;
     if (!m_lease)
         return;
-    // mpv does not follow a PID change inside one stream, so it starts over.
+    // A player does not follow a PID change inside one stream: it starts over.
     m_lease->buffer()->clear();
     emit streamReady();
     if (m_player)

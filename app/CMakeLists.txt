@@ -4,40 +4,20 @@ if(IOS OR ANDROID)
     # Only the core: the iOS and Android apps have their own UI and player.
     find_package(Qt6 6.5 REQUIRED COMPONENTS Core Network Sql)
 else()
-    find_package(Qt6 6.5 REQUIRED COMPONENTS Gui Qml Quick QuickControls2 OpenGL Sql LinguistTools)
-    find_package(PkgConfig)
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Gui Qml Quick QuickControls2 Sql LinguistTools)
+    find_package(PkgConfig REQUIRED)
 
-    # Homebrew keeps libarchive, which mpv's pkg-config file needs, out of the
-    # default search path.
-    if(APPLE)
-        execute_process(COMMAND brew --prefix libarchive OUTPUT_VARIABLE _libarchive
-                        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-        if(_libarchive)
-            set(ENV{PKG_CONFIG_PATH} "${_libarchive}/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}")
-        endif()
+    # FFmpeg, LGPL: from packaging/build-ffmpeg.sh in QSATIP_FFMPEG_DIR, else
+    # the system's, through pkg-config.
+    set(QSATIP_FFMPEG_DIR "$ENV{QSATIP_FFMPEG_DIR}" CACHE PATH "Where packaging/build-ffmpeg.sh installed FFmpeg")
+    if(QSATIP_FFMPEG_DIR)
+        set(ENV{PKG_CONFIG_PATH} "${QSATIP_FFMPEG_DIR}/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}")
     endif()
-    # libmpv: pkg-config where there is one, else an mpv dev package in MPV_DIR
-    # (include/mpv/client.h and mpv.lib or libmpv.dll.a), as on Windows.
-    if(NOT MPV_DIR AND DEFINED ENV{MPV_DIR})
-        set(MPV_DIR $ENV{MPV_DIR})
-    endif()
-    if(PkgConfig_FOUND)
-        pkg_check_modules(MPV IMPORTED_TARGET mpv)
-    endif()
-    if(TARGET PkgConfig::MPV)
-        add_library(qsatip_mpv ALIAS PkgConfig::MPV)
-    else()
-        find_path(MPV_INCLUDE_DIR mpv/client.h HINTS ${MPV_DIR} ${MPV_DIR}/include)
-        find_library(MPV_LIBRARY NAMES mpv libmpv.dll.a HINTS ${MPV_DIR} ${MPV_DIR}/lib)
-        if(NOT MPV_INCLUDE_DIR OR NOT MPV_LIBRARY)
-            message(FATAL_ERROR "libmpv not found: install its pkg-config file, or set MPV_DIR")
-        endif()
-        add_library(qsatip_mpv UNKNOWN IMPORTED)
-        set_target_properties(qsatip_mpv PROPERTIES
-            IMPORTED_LOCATION ${MPV_LIBRARY}
-            INTERFACE_INCLUDE_DIRECTORIES ${MPV_INCLUDE_DIR})
-        get_filename_component(MPV_LIBRARY_DIRS ${MPV_LIBRARY} DIRECTORY)
-    endif()
+    pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
+        libavformat libavcodec libavfilter libswscale libswresample libavutil)
+    add_library(qsatip_ffmpeg INTERFACE)
+    target_link_libraries(qsatip_ffmpeg INTERFACE PkgConfig::FFMPEG)
+    add_subdirectory(${PROJECT_SOURCE_DIR}/player player)
 endif()
 
 # The tray icon needs Qt Widgets on Linux.
@@ -86,10 +66,17 @@ qt_add_executable(qsatip
     src/qmltypes.h
     src/teletextview.cpp src/teletextview.h
     src/theme.cpp src/theme.h
-    src/mpvview.cpp src/mpvview.h
-    src/mpvplayer.cpp src/mpvplayer.h
-    src/mpvsource.cpp src/mpvsource.h
+    src/speaker.cpp src/speaker.h
+    src/tvplayer.cpp src/tvplayer.h
+    src/videoview.cpp src/videoview.h
 )
+target_include_directories(qsatip PRIVATE ${PROJECT_SOURCE_DIR}/third_party/miniaudio)
+if(APPLE)
+    target_compile_definitions(qsatip PRIVATE MA_NO_RUNTIME_LINKING)
+    target_link_libraries(qsatip PRIVATE "-framework CoreAudio" "-framework AudioToolbox" "-framework CoreFoundation")
+elseif(UNIX)
+    target_link_libraries(qsatip PRIVATE ${CMAKE_DL_LIBS} m)
+endif()
 
 if(QT_KNOWN_POLICY_QTP0004)
     qt_policy(SET QTP0004 NEW)
@@ -129,21 +116,16 @@ qt_add_resources(qsatip icons
 
 target_link_libraries(qsatip PRIVATE
     qsatip_core
-    qsatip_mpv
+    qsatip_player
     Qt6::Gui
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2
-    Qt6::OpenGL
     Qt6::Sql
 )
 if(UNIX AND NOT APPLE)
     target_link_libraries(qsatip PRIVATE Qt6::Widgets)
     target_compile_definitions(qsatip PRIVATE QSATIP_WIDGETS)
-endif()
-if(WIN32)
-    # For the OpenGL check in main.cpp.
-    target_link_libraries(qsatip PRIVATE opengl32 gdi32)
 endif()
 
 set_target_properties(qsatip PROPERTIES
@@ -179,7 +161,7 @@ if(APPLE OR WIN32)
 else()
     set(deploy_default OFF)
 endif()
-option(QSATIP_DEPLOY "Copy Qt and libmpv next to the app when installing" ${deploy_default})
+option(QSATIP_DEPLOY "Copy Qt and FFmpeg next to the app when installing" ${deploy_default})
 if(QSATIP_DEPLOY)
     qt_generate_deploy_qml_app_script(
         TARGET qsatip
@@ -196,7 +178,7 @@ if(QSATIP_DEPLOY)
         set(QSATIP_CODESIGN_IDENTITY "-" CACHE STRING "Identity for codesign after deploying")
         execute_process(COMMAND brew --prefix OUTPUT_VARIABLE brew_prefix
                         OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-        set(lib_dirs ${MPV_LIBRARY_DIRS})
+        set(lib_dirs ${FFMPEG_LIBRARY_DIRS})
         if(brew_prefix)
             list(APPEND lib_dirs ${brew_prefix}/lib)
         endif()

@@ -102,7 +102,7 @@ public:
     // iOS, where the picture only has a place once the player is open.
     void setResumeLastChannel(bool on) { m_resumeLastChannel = on; }
 
-    // For a player other than MpvPlayer: streamReady() says a stream starts,
+    // For the apps without a Player: streamReady() says a stream starts,
     // read from streamBuffer(), and videoStarted() reports the picture.
     std::shared_ptr<satip::TsBuffer> streamBuffer() const;
     void videoStarted();
