@@ -24,6 +24,8 @@ struct Channel
 {
     // Stable index into the channel list, for play().
     int index = -1;
+    // Position in channels(), for moveChannel().
+    int row = -1;
     int number = 0;
     std::string name;
     std::string initials;
@@ -31,6 +33,13 @@ struct Channel
     bool hd = false;
     bool scrambled = false;
     bool favourite = false;
+    // The favourites lists that hold it, from 0.
+    std::vector<int> favouriteLists;
+    // Only listed while editing.
+    bool hidden = false;
+    // Renamed by the user; originalName is the server's name.
+    bool renamed = false;
+    std::string originalName;
     bool playable = true;
     // The channel has a service reference, so it can have a guide.
     bool hasGuide = false;
@@ -172,9 +181,33 @@ void importServerList();
 int transport();
 void setTransport(int transport);
 
-// The channels of the current server, without hidden ones.
+// The channels of the current server in the current view; hidden ones
+// only while editing.
 std::vector<Channel> channels();
 void setChannelFilter(const std::string &text);
+
+// "All channels", "TV", "Radio", then the favourites lists.
+std::vector<std::string> channelViews();
+int channelView();
+void setChannelView(int view);
+// The first view that is a favourites list.
+constexpr int FirstFavouriteView = 3;
+// Editing lists hidden channels too and allows moving them.
+void setEditing(bool editing);
+// Moving works in "All channels" and in favourites lists, without a search.
+bool canReorder();
+// to is the row the channel ends up in.
+void moveChannel(int fromRow, int toRow);
+void renameChannel(int channelIndex, const std::string &name);
+void setChannelHidden(int channelIndex, bool hidden);
+void removeChannel(int channelIndex);
+void sortChannelsByName();
+void sortChannelsByNumber();
+void setFavourite(int channelIndex, int list, bool favourite);
+// Returns the view of the new list.
+int addFavouriteList(const std::string &name);
+void renameFavouriteList(int list, const std::string &name);
+void removeFavouriteList(int list);
 
 // From now on, for two weeks.
 std::vector<GuideEvent> guideEvents(int channelIndex);

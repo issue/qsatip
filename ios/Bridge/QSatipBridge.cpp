@@ -128,6 +128,11 @@ void start(ChangeHandler handler, void *context)
     QObject::connect(cm, &QAbstractItemModel::rowsRemoved, channels);
     QObject::connect(cm, &QAbstractItemModel::dataChanged, channels);
     QObject::connect(cm, &QAbstractItemModel::layoutChanged, channels);
+    QObject::connect(cm, &QAbstractItemModel::rowsMoved, channels);
+    QObject::connect(cm, &ChannelModel::viewChanged, channels);
+    QObject::connect(cm, &ChannelModel::viewNamesChanged, channels);
+    QObject::connect(cm, &ChannelModel::reorderChanged, channels);
+    QObject::connect(cm, &ChannelModel::changed, channels);
     auto guide = [] { core().changed(GuideChanged); };
     QObject::connect(tv, &TvController::guideChanged, guide);
     EpgUpdater *up = tv->guideUpdate();
@@ -202,13 +207,20 @@ std::vector<Channel> channels()
     if (!c.tv)
         return list;
     ChannelModel *m = c.tv->channels();
+    const int favouriteCount = int(m->favouriteNames().size());
     list.reserve(m->rowCount());
     for (int row = 0; row < m->rowCount(); ++row) {
         const QModelIndex i = m->index(row);
-        if (i.data(ChannelModel::HiddenRole).toBool())
-            continue;
         Channel ch;
         ch.index = i.data(ChannelModel::ChannelIndexRole).toInt();
+        ch.row = row;
+        ch.hidden = i.data(ChannelModel::HiddenRole).toBool();
+        ch.renamed = i.data(ChannelModel::RenamedRole).toBool();
+        ch.originalName = str(i.data(ChannelModel::OriginalNameRole).toString());
+        for (int list = 0; list < favouriteCount; ++list) {
+            if (m->isFavourite(ch.index, list))
+                ch.favouriteLists.push_back(list);
+        }
         ch.number = i.data(ChannelModel::NumberRole).toInt();
         ch.name = str(i.data(ChannelModel::NameRole).toString());
         ch.initials = str(i.data(ChannelModel::InitialsRole).toString());
@@ -231,6 +243,109 @@ void setChannelFilter(const std::string &text)
 {
     if (core().tv)
         core().tv->channels()->setFilter(QString::fromStdString(text));
+}
+
+namespace {
+
+ChannelModel *model()
+{
+    return core().tv ? core().tv->channels() : nullptr;
+}
+
+}
+
+std::vector<std::string> channelViews()
+{
+    std::vector<std::string> names;
+    if (ChannelModel *m = model()) {
+        for (const QString &name : m->viewNames())
+            names.push_back(str(name));
+    }
+    return names;
+}
+
+int channelView()
+{
+    ChannelModel *m = model();
+    return m ? m->view() : 0;
+}
+
+void setChannelView(int view)
+{
+    if (ChannelModel *m = model())
+        m->setView(view);
+}
+
+void setEditing(bool editing)
+{
+    if (ChannelModel *m = model())
+        m->setEditing(editing);
+}
+
+bool canReorder()
+{
+    ChannelModel *m = model();
+    return m && m->canReorder();
+}
+
+void moveChannel(int fromRow, int toRow)
+{
+    if (ChannelModel *m = model())
+        m->moveRow(fromRow, toRow);
+}
+
+void renameChannel(int channelIndex, const std::string &name)
+{
+    if (ChannelModel *m = model())
+        m->rename(channelIndex, QString::fromStdString(name));
+}
+
+void setChannelHidden(int channelIndex, bool hidden)
+{
+    if (ChannelModel *m = model())
+        m->setHidden(channelIndex, hidden);
+}
+
+void removeChannel(int channelIndex)
+{
+    if (ChannelModel *m = model())
+        m->removeChannel(channelIndex);
+}
+
+void sortChannelsByName()
+{
+    if (ChannelModel *m = model())
+        m->sortByName();
+}
+
+void sortChannelsByNumber()
+{
+    if (ChannelModel *m = model())
+        m->sortByNumber();
+}
+
+void setFavourite(int channelIndex, int list, bool favourite)
+{
+    if (ChannelModel *m = model())
+        m->setFavourite(channelIndex, list, favourite);
+}
+
+int addFavouriteList(const std::string &name)
+{
+    ChannelModel *m = model();
+    return m ? m->addFavouriteList(QString::fromStdString(name)) : -1;
+}
+
+void renameFavouriteList(int list, const std::string &name)
+{
+    if (ChannelModel *m = model())
+        m->renameFavouriteList(list, QString::fromStdString(name));
+}
+
+void removeFavouriteList(int list)
+{
+    if (ChannelModel *m = model())
+        m->removeFavouriteList(list);
 }
 
 namespace {

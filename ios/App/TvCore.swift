@@ -14,6 +14,8 @@ struct ServerItem: Identifiable, Hashable {
 
 struct ChannelItem: Identifiable, Hashable {
     let id: Int
+    /// Position in the current view, for moving.
+    let row: Int
     let number: Int
     let name: String
     let initials: String
@@ -21,6 +23,11 @@ struct ChannelItem: Identifiable, Hashable {
     let hd: Bool
     let scrambled: Bool
     let favourite: Bool
+    /// The favourites lists that hold it, from 0.
+    let favouriteLists: [Int]
+    let hidden: Bool
+    let renamed: Bool
+    let originalName: String
     let playable: Bool
     let hasGuide: Bool
     let nowTitle: String
@@ -108,6 +115,10 @@ final class TvCore: ObservableObject {
 
     @Published private(set) var servers: [ServerItem] = []
     @Published private(set) var channels: [ChannelItem] = []
+    /// "All channels", "TV", "Radio", then the favourites lists.
+    @Published private(set) var channelViews: [String] = []
+    @Published private(set) var channelView = 0
+    @Published private(set) var canReorder = false
     @Published private(set) var status = StatusItem()
     @Published private(set) var guideUpdate = GuideUpdateItem()
     @Published private(set) var scan = ScanStateItem()
@@ -243,6 +254,33 @@ final class TvCore: ObservableObject {
         _ = qsatip.detectSatellites()
     }
 
+    static let firstFavouriteView = Int(qsatip.FirstFavouriteView)
+    var favouriteLists: [String] { Array(channelViews.dropFirst(Self.firstFavouriteView)) }
+
+    func setChannelView(_ view: Int) { qsatip.setChannelView(Int32(view)) }
+    func setEditing(_ editing: Bool) { qsatip.setEditing(editing) }
+    /// SwiftUI's destination counts before the move; the core wants the final row.
+    func moveChannels(from source: IndexSet, to destination: Int) {
+        guard let from = source.first else { return }
+        qsatip.moveChannel(Int32(from), Int32(destination > from ? destination - 1 : destination))
+    }
+    func rename(_ channel: ChannelItem, to name: String) { qsatip.renameChannel(Int32(channel.id), std.string(name)) }
+    func setHidden(_ channel: ChannelItem, _ hidden: Bool) { qsatip.setChannelHidden(Int32(channel.id), hidden) }
+    func remove(_ channel: ChannelItem) { qsatip.removeChannel(Int32(channel.id)) }
+    func sortByName() { qsatip.sortChannelsByName() }
+    func sortByNumber() { qsatip.sortChannelsByNumber() }
+    func setFavourite(_ channel: ChannelItem, list: Int, _ on: Bool) {
+        qsatip.setFavourite(Int32(channel.id), Int32(list), on)
+    }
+    /// Shows the new list and returns its index among the favourites lists.
+    @discardableResult
+    func addFavouriteList(_ name: String) -> Int {
+        let view = Int(qsatip.addFavouriteList(std.string(name)))
+        return view - Self.firstFavouriteView
+    }
+    func renameFavouriteList(_ list: Int, to name: String) { qsatip.renameFavouriteList(Int32(list), std.string(name)) }
+    func removeFavouriteList(_ list: Int) { qsatip.removeFavouriteList(Int32(list)) }
+
     func setFilter(_ text: String) { qsatip.setChannelFilter(std.string(text)) }
     func play(_ channel: ChannelItem) {
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -290,13 +328,18 @@ final class TvCore: ObservableObject {
             for c in qsatip.channels() {
                 let logo = String(c.logo)
                 list.append(ChannelItem(
-                    id: Int(c.index), number: Int(c.number), name: String(c.name),
+                    id: Int(c.index), row: Int(c.row), number: Int(c.number), name: String(c.name),
                     initials: String(c.initials), radio: c.radio, hd: c.hd, scrambled: c.scrambled,
-                    favourite: c.favourite, playable: c.playable, hasGuide: c.hasGuide, nowTitle: String(c.nowTitle),
+                    favourite: c.favourite, favouriteLists: c.favouriteLists.map { Int($0) },
+                    hidden: c.hidden, renamed: c.renamed, originalName: String(c.originalName),
+                    playable: c.playable, hasGuide: c.hasGuide, nowTitle: String(c.nowTitle),
                     nowProgress: c.nowProgress, nextTitle: String(c.nextTitle),
                     logo: logo.isEmpty ? nil : URL(string: logo)))
             }
             channels = list
+            channelViews = qsatip.channelViews().map { String($0) }
+            channelView = Int(qsatip.channelView())
+            canReorder = qsatip.canReorder()
         }
         if changes & Int(qsatip.GuideChanged.rawValue) != 0 {
             let u = qsatip.guideUpdate()
