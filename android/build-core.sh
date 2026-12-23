@@ -20,6 +20,7 @@ case $host in
 esac
 libcxx_dir=$(ls -d "$ANDROID_NDK_ROOT"/toolchains/llvm/prebuilt/*/sysroot/usr/lib | head -1)
 jars=$here/app/libs
+"$here/build-deps.sh" "$out"
 rm -rf "$jars"
 mkdir -p "$jars"
 
@@ -33,7 +34,8 @@ for abi in android_arm64_v8a:arm64-v8a:aarch64-linux-android; do
         -DCMAKE_BUILD_TYPE=Release \
         -DQT_HOST_PATH="$qt_host" \
         -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
-        -DSATIP_BUILD_CLI=OFF -DSATIP_BUILD_TESTS=OFF >/dev/null
+        -DSATIP_BUILD_CLI=OFF -DSATIP_BUILD_TESTS=OFF \
+        -DQSATIP_ANDROID_DEPS="$out/deps/$name" >/dev/null
     cmake --build "$out/$name" -j "$(getconf _NPROCESSORS_ONLN)" --target qsatip_jni
 
     libs=$here/app/src/main/jniLibs/$name
@@ -44,6 +46,10 @@ for abi in android_arm64_v8a:arm64-v8a:aarch64-linux-android; do
         cp "$kit/lib/libQt6${module}_$name.so" "$libs/"
     done
     cp "$kit/plugins/sqldrivers/libplugins_sqldrivers_qsqlite_$name.so" "$libs/"
+    cp "$kit/plugins/tls/libplugins_tls_qopensslbackend_$name.so" "$libs/"
+    for lib in ssl_3 crypto_3 avformat avcodec avfilter swscale swresample avutil; do
+        cp "$out/deps/$name/lib/lib$lib.so" "$libs/"
+    done
     cp "$libcxx_dir/$triple/libc++_shared.so" "$libs/"
     # Qt's Java side is the same for every ABI.
     cp "$kit/jar/Qt6Android.jar" "$kit/jar/Qt6AndroidNetwork.jar" "$jars/"

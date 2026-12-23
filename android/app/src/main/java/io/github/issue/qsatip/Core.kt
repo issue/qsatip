@@ -8,7 +8,6 @@ import android.os.Handler
 import android.os.Looper
 import org.json.JSONArray
 import org.json.JSONObject
-import java.nio.ByteBuffer
 
 // What the core reports, as in bridge/QSatipBridge.h.
 
@@ -327,26 +326,6 @@ object Core {
     /** From the player: the picture shows. info is like "720×576 MPEG-2". */
     fun videoStarted(info: String) = call("videoStarted", info)
 
-    /** The stream that plays, for the player. Read it from any thread; close it when done. */
-    class Stream internal constructor(private var handle: Long) {
-        /** Waits up to timeoutMs for data. Returns the bytes read, 0 when none came. */
-        fun read(buffer: ByteBuffer, size: Int, timeoutMs: Int): Int =
-            if (handle == 0L) 0 else nativeReadStream(handle, buffer, size, timeoutMs)
-
-        /** Makes a waiting read() return. */
-        fun wake() {
-            if (handle != 0L) nativeWakeStream(handle)
-        }
-
-        fun close() {
-            if (handle != 0L) nativeCloseStream(handle)
-            handle = 0
-        }
-    }
-
-    /** The stream that plays now, null when none. */
-    fun openStream(): Stream? = nativeOpenStream().takeIf { it != 0L }?.let { Stream(it) }
-
     // From Qt's thread.
     @JvmStatic
     fun onChanged(what: Int) {
@@ -409,8 +388,4 @@ object Core {
 
     @JvmStatic private external fun nativeStart(pluginDir: String)
     @JvmStatic private external fun nativeCall(name: String, args: String): String
-    @JvmStatic private external fun nativeOpenStream(): Long
-    @JvmStatic private external fun nativeReadStream(handle: Long, buffer: ByteBuffer, size: Int, timeoutMs: Int): Int
-    @JvmStatic private external fun nativeWakeStream(handle: Long)
-    @JvmStatic private external fun nativeCloseStream(handle: Long)
 }

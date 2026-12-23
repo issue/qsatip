@@ -377,6 +377,14 @@ const QHash<QString, Call> &calls()
 
 }
 
+// For the player: the stream that plays now.
+qsatip::Stream openCurrentStream()
+{
+    qsatip::Stream stream;
+    QMetaObject::invokeMethod(qApp, [&] { stream = qsatip::currentStream(); }, Qt::BlockingQueuedConnection);
+    return stream;
+}
+
 extern "C" {
 
 JNIEXPORT void JNICALL Java_io_github_issue_qsatip_Core_nativeStart(JNIEnv *env, jclass cls, jstring pluginDir)
@@ -422,36 +430,6 @@ JNIEXPORT jstring JNICALL Java_io_github_issue_qsatip_Core_nativeCall(JNIEnv *en
         reply["result"] = result;
     }
     return env->NewStringUTF(QJsonDocument(reply).toJson(QJsonDocument::Compact).constData());
-}
-
-// The stream that plays now, 0 when none. Free it with nativeCloseStream.
-JNIEXPORT jlong JNICALL Java_io_github_issue_qsatip_Core_nativeOpenStream(JNIEnv *, jclass)
-{
-    Stream stream;
-    QMetaObject::invokeMethod(qApp, [&] { stream = currentStream(); }, Qt::BlockingQueuedConnection);
-    return stream.valid() ? reinterpret_cast<jlong>(new Stream(stream)) : 0;
-}
-
-// Reads into a direct buffer, waiting up to timeoutMs. Returns the bytes read.
-JNIEXPORT jint JNICALL Java_io_github_issue_qsatip_Core_nativeReadStream(JNIEnv *env, jclass, jlong handle, jobject buffer,
-                                                                          jint size, jint timeoutMs)
-{
-    auto *stream = reinterpret_cast<Stream *>(handle);
-    auto *data = static_cast<char *>(env->GetDirectBufferAddress(buffer));
-    if (!stream || !data)
-        return 0;
-    return stream->read(data, size, timeoutMs);
-}
-
-JNIEXPORT void JNICALL Java_io_github_issue_qsatip_Core_nativeWakeStream(JNIEnv *, jclass, jlong handle)
-{
-    if (auto *stream = reinterpret_cast<Stream *>(handle))
-        stream->wake();
-}
-
-JNIEXPORT void JNICALL Java_io_github_issue_qsatip_Core_nativeCloseStream(JNIEnv *, jclass, jlong handle)
-{
-    delete reinterpret_cast<Stream *>(handle);
 }
 
 }
