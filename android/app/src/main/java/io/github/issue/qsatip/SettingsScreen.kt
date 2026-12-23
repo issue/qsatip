@@ -107,6 +107,14 @@ private fun SettingsHome(tv: TvState, openLog: () -> Unit) {
             ) { tv.changeTransport(it) }
             Footnote("TCP and HTTP get through networks that drop UDP, but react later to a weak signal. " +
                 "Applies from the next channel.")
+            val minutes = listOf(0, 15, 30, 60)
+            Choice(
+                "Timeshift",
+                minutes.map { if (it == 0) "Off" else "$it min" },
+                minutes.indexOf(tv.timeshiftMinutes).coerceAtLeast(0),
+            ) { tv.changeTimeshift(minutes[it]) }
+            Footnote("Keeps the last minutes of live TV on the phone, so you can pause and go back. Takes up to " +
+                "about 120 MB a minute, never more than a quarter of the free space. Applies from the next channel.")
 
             SectionHeader("Recording")
             Stepper("Start ${tv.padBefore} min early", tv.padBefore, 0..30) { tv.setPadding(it, tv.padAfter) }

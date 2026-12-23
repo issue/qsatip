@@ -25,6 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Forward30
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Pause
@@ -37,7 +40,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -136,15 +142,40 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget) {
                     RoundButton(Icons.Filled.Close, "Close") { tv.closePlayer() }
                 }
                 Spacer(Modifier.weight(1f))
+                val timeline = (player.mode == PlayerMode.TIMESHIFT || player.mode == PlayerMode.FILE) &&
+                    player.duration > 0
+                if (timeline) {
+                    Timeline(player, touch)
+                    Spacer(Modifier.height(8.dp))
+                }
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RoundButton(if (player.paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                        if (player.paused) "Play" else "Pause", size = 56) {
-                        tv.pause(!player.paused); touch()
+                    if (timeline)
+                        RoundButton(Icons.Filled.Replay10, "Back 10 seconds", size = 56) { player.skip(-10.0); touch() }
+                    RoundButton(
+                        when {
+                            player.ended -> Icons.Filled.Replay
+                            player.paused -> Icons.Filled.PlayArrow
+                            else -> Icons.Filled.Pause
+                        },
+                        if (player.paused || player.ended) "Play" else "Pause", size = 56,
+                    ) {
+                        if (player.ended) {
+                            player.seek(0.0)
+                            tv.pause(false)
+                        } else {
+                            tv.pause(!player.paused)
+                        }
+                        touch()
                     }
+                    if (timeline)
+                        RoundButton(Icons.Filled.Forward30, "Ahead 30 seconds", size = 56,
+                            enabled = !(player.mode == PlayerMode.TIMESHIFT && player.atLiveEdge)) {
+                            player.skip(30.0); touch()
+                        }
                     if (player.audioTracks.size > 1)
                         AudioMenu(player, touch)
                     if (live && tv.status.hasSignal) {
@@ -168,11 +199,53 @@ private fun RoundButton(
     label: String,
     size: Int = 44,
     tint: Color = Color.White,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick, Modifier.size(size.dp).background(Glass, CircleShape)) {
-        Icon(icon, label, tint = tint)
+    IconButton(onClick, Modifier.size(size.dp).background(Glass, CircleShape), enabled = enabled) {
+        Icon(icon, label, tint = if (enabled) tint else tint.copy(alpha = 0.4f))
     }
+}
+
+/** For timeshift the right end is live; for a recording its end. */
+@Composable
+private fun Timeline(player: TvPlayer, touch: () -> Unit) {
+    // While the slider is dragged: where it is.
+    var scrubbing by remember { mutableStateOf<Float?>(null) }
+    val at = scrubbing?.toDouble() ?: player.position
+    Column(Modifier.fillMaxWidth().background(Glass, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Slider(
+            value = at.toFloat(),
+            onValueChange = { scrubbing = it; touch() },
+            onValueChangeFinished = {
+                scrubbing?.let { player.seek(it.toDouble()) }
+                scrubbing = null
+            },
+            valueRange = 0f..maxOf(player.duration.toFloat(), 1f),
+            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val style = MaterialTheme.typography.labelMedium
+            if (player.mode == PlayerMode.TIMESHIFT) {
+                Text("−" + time(player.duration - at), color = Color.White, style = style)
+                Spacer(Modifier.weight(1f))
+                TextButton({ player.goLive(); touch() }, enabled = !player.atLiveEdge) {
+                    Icon(Icons.Filled.FiberManualRecord, null, Modifier.size(10.dp),
+                        tint = if (player.atLiveEdge) Color(0xFFFF5252) else Color.White)
+                    Text(" Live", color = if (player.atLiveEdge) Color(0xFFFF5252) else Color.White, style = style)
+                }
+            } else {
+                Text(time(at), color = Color.White, style = style)
+                Spacer(Modifier.weight(1f))
+                Text(time(player.duration), color = Color.White, style = style)
+            }
+        }
+    }
+}
+
+private fun time(seconds: Double): String {
+    val s = maxOf(0L, Math.round(seconds))
+    return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
 private fun title(tv: TvState, target: PlayerTarget) = when (target) {

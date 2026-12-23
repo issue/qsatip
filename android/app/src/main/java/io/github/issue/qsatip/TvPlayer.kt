@@ -2,16 +2,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.issue.qsatip
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.os.LocaleListCompat
+import java.io.File
 import java.util.Locale
+
+enum class PlayerMode { NONE, LIVE, TIMESHIFT, FILE }
 
 /** One sound track of what plays. */
 data class AudioTrack(val index: Int, val title: String)
@@ -20,11 +25,25 @@ data class AudioTrack(val index: Int, val title: String)
  * The app's player, in native code: FFmpeg reads and decodes, with MediaCodec where the
  * phone can, and AAudio plays the sound. Pictures go to the surface given with [setSurface].
  */
-class TvPlayer {
+class TvPlayer(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
     private var handle = nativeCreate()
     // A recording plays; streams of live TV are not for it.
     private var file = false
+
+    /** Minutes of live TV kept to go back in; 0 turns timeshift off. Applies from the next channel. */
+    var timeshiftMinutes = 30
+
+    var mode by mutableStateOf(PlayerMode.NONE)
+        private set
+    /** On a timeline in seconds: a file from its start; timeshift from the oldest second kept. */
+    var position by mutableDoubleStateOf(0.0)
+        private set
+    var duration by mutableDoubleStateOf(0.0)
+        private set
+    /** Timeshift is at most a few seconds behind live. */
+    var atLiveEdge by mutableStateOf(true)
+        private set
 
     /** True once the picture or, for radio, the sound has started. */
     var showing by mutableStateOf(false)
@@ -52,20 +71,67 @@ class TvPlayer {
     fun restart() {
         reset()
         file = false
-        nativePlayLive(handle, languages())
+        val capacity = ringCapacity()
+        val ring = File(context.cacheDir, "timeshift.ts").path
+        if (nativePlayLive(handle, languages(), ring, capacity))
+            begin(if (capacity > 0) PlayerMode.TIMESHIFT else PlayerMode.LIVE)
     }
 
     /** A recording, from the start; growing while it still records. */
     fun playFile(path: String, growing: Boolean) {
         reset()
         file = true
-        nativePlayFile(handle, path, growing, languages())
+        if (nativePlayFile(handle, path, growing, languages()))
+            begin(PlayerMode.FILE)
     }
 
     fun stop() {
         file = false
         nativeStop(handle)
         reset()
+    }
+
+    fun seek(to: Double) {
+        nativeSeek(handle, to)
+        position = to
+        ended = false
+    }
+
+    fun skip(seconds: Double) = seek((position + seconds).coerceIn(0.0, maxOf(0.0, duration)))
+
+    fun goLive() {
+        nativeGoLive(handle)
+        position = duration
+        atLiveEdge = true
+    }
+
+    private fun begin(mode: PlayerMode) {
+        this.mode = mode
+        atLiveEdge = mode == PlayerMode.TIMESHIFT
+        if (mode != PlayerMode.LIVE)
+            main.post(progress)
+    }
+
+    private val progress = object : Runnable {
+        override fun run() {
+            if (mode == PlayerMode.NONE || mode == PlayerMode.LIVE || handle == 0L)
+                return
+            val p = nativeProgress(handle)
+            position = p[0]
+            duration = p[1]
+            atLiveEdge = p[2] != 0.0
+            ended = p[3] != 0.0
+            main.postDelayed(this, 500)
+        }
+    }
+
+    // About 16 Mbit/s, at most a quarter of the free space.
+    private fun ringCapacity(): Long {
+        if (timeshiftMinutes <= 0)
+            return 0
+        val wanted = timeshiftMinutes * 60L * 2 * 1024 * 1024
+        val capacity = minOf(wanted, context.cacheDir.usableSpace / 4)
+        return if (capacity >= 64L * 1024 * 1024) capacity else 0
     }
 
     fun pause(paused: Boolean) {
@@ -82,6 +148,11 @@ class TvPlayer {
     }
 
     private fun reset() {
+        main.removeCallbacks(progress)
+        mode = PlayerMode.NONE
+        position = 0.0
+        duration = 0.0
+        atLiveEdge = true
         showing = false
         ended = false
         aspect = 0f
@@ -136,9 +207,12 @@ class TvPlayer {
     private external fun nativeCreate(): Long
     private external fun nativeRelease(handle: Long)
     private external fun nativeSetSurface(handle: Long, surface: Surface?)
-    private external fun nativePlayLive(handle: Long, languages: String): Boolean
+    private external fun nativePlayLive(handle: Long, languages: String, ring: String, capacity: Long): Boolean
     private external fun nativePlayFile(handle: Long, path: String, growing: Boolean, languages: String): Boolean
     private external fun nativeStop(handle: Long)
     private external fun nativeSetPaused(handle: Long, paused: Boolean)
     private external fun nativeSelectAudio(handle: Long, index: Int)
+    private external fun nativeProgress(handle: Long): DoubleArray
+    private external fun nativeSeek(handle: Long, position: Double)
+    private external fun nativeGoLive(handle: Long)
 }

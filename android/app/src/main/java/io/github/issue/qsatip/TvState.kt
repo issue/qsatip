@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.issue.qsatip
 
+import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /** What the core reports, as Compose state. Read and changed on the main thread. */
-class TvState(private val player: TvPlayer) {
+class TvState(private val player: TvPlayer, private val settings: SharedPreferences) {
     var servers by mutableStateOf(listOf<Server>())
         private set
     var manualServers by mutableStateOf(listOf<String>())
@@ -39,6 +40,13 @@ class TvState(private val player: TvPlayer) {
         private set
     var padAfter by mutableIntStateOf(0)
         private set
+    /** Minutes of live TV kept on the phone to pause and go back in; 0 is off. */
+    var timeshiftMinutes by mutableIntStateOf(settings.getInt("timeshiftMinutes", 30))
+        private set
+
+    init {
+        player.timeshiftMinutes = timeshiftMinutes
+    }
 
     /** What the full-screen player shows; null while it is closed. */
     var playing by mutableStateOf<PlayerTarget?>(null)
@@ -110,6 +118,12 @@ class TvState(private val player: TvPlayer) {
     fun changeTransport(value: Int) {
         Core.setTransport(value)
         settingsChanged()
+    }
+
+    fun changeTimeshift(minutes: Int) {
+        timeshiftMinutes = minutes
+        player.timeshiftMinutes = minutes
+        settings.edit().putInt("timeshiftMinutes", minutes).apply()
     }
 
     fun setPadding(before: Int, after: Int) {

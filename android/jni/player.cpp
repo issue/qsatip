@@ -27,6 +27,7 @@ extern "C" {
 #include <libswscale/swscale.h>
 }
 
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <deque>
@@ -356,6 +357,28 @@ public:
     void setPaused(bool paused);
     void selectAudio(int index) { m_wantAudio = index; }
 
+    TsSource &source() const { return *m_input; }
+    // Done on the session's thread, before the next packet.
+    void seekTo(int64_t offset)
+    {
+        m_seekOffset = offset;
+        m_input->wake();
+        m_changed.notify_all();
+    }
+    // The end of a file was reached.
+    bool ended() const { return m_ended; }
+    // From the stream: the first timestamp and the length, in seconds; NAN
+    // when unknown.
+    double startTime() const { return m_startTime; }
+    double duration() const { return m_duration; }
+    // What plays now: its timestamp, and the byte offset it came from.
+    double playingTime() const
+    {
+        std::lock_guard lock(m_mutex);
+        return clock();
+    }
+    int64_t playingOffset() const;
+
 private:
     void run();
     bool open();
@@ -381,7 +404,10 @@ private:
     void draw(const AVFrame *frame);
 
     static int readPacket(void *opaque, uint8_t *data, int size);
+    static int64_t seekPacket(void *opaque, int64_t offset, int whence);
     static int interrupted(void *opaque);
+    void seekBytes(int64_t offset);
+    void notePosition(const AVPacket *packet);
 
     Player *m_player;
     std::shared_ptr<TsSource> m_input;
@@ -389,6 +415,17 @@ private:
     std::atomic<bool> m_stop{false};
     std::atomic<bool> m_paused;
     std::atomic<int> m_wantAudio{-1};
+    std::atomic<int64_t> m_seekOffset{-1};
+    std::atomic<bool> m_ended{false};
+    std::atomic<double> m_startTime{NAN};
+    std::atomic<double> m_duration{NAN};
+    struct Position
+    {
+        double time;
+        int64_t offset;
+    };
+    mutable std::mutex m_positionMutex;
+    std::deque<Position> m_positions;
 
     AVFormatContext *m_format = nullptr;
     AVCodecContext *m_videoCtx = nullptr;
@@ -469,6 +506,68 @@ public:
     }
 
     void stop() { m_session.reset(); }
+
+    // Position, length, at the live edge, ended: on a timeline in seconds, a
+    // file from its start, timeshift from the oldest second kept.
+    std::array<double, 4> progress() const
+    {
+        const Session *s = m_session.get();
+        if (!s)
+            return {0, 0, 0, 0};
+        double position = 0;
+        double duration = 0;
+        bool live = false;
+        const bool ended = s->ended();
+        if (auto *ring = dynamic_cast<RingSource *>(&s->source())) {
+            const double oldest = ring->oldestTime();
+            const double newest = ring->newestTime();
+            const int64_t offset = s->playingOffset();
+            const double at = offset >= 0 ? ring->timeOf(offset) : newest;
+            duration = std::max(0.0, newest - oldest);
+            position = std::clamp(at - oldest, 0.0, duration);
+            live = newest - at < 4;
+        } else if (s->source().canSeek()) {
+            const double start = s->startTime();
+            const double clock = s->playingTime();
+            position = !std::isnan(clock) && !std::isnan(start) ? std::max(0.0, clock - start) : 0;
+            duration = std::isnan(s->duration()) ? 0 : s->duration();
+            // A recording that runs grows past the length found at the start.
+            const int64_t offset = s->playingOffset();
+            const int64_t size = s->source().size();
+            if (s->source().growing() && offset > 0 && size > 0 && position > 10)
+                duration = std::max(duration, position * double(size) / double(offset));
+            if (ended)
+                position = duration;
+        }
+        m_duration = duration;
+        return {position, duration, live ? 1.0 : 0.0, ended ? 1.0 : 0.0};
+    }
+
+    void seek(double position)
+    {
+        Session *s = m_session.get();
+        if (!s || !s->source().canSeek())
+            return;
+        int64_t offset;
+        if (auto *ring = dynamic_cast<RingSource *>(&s->source())) {
+            offset = ring->offsetAt(ring->oldestTime() + std::max(0.0, position));
+        } else {
+            const int64_t size = s->source().size();
+            if (m_duration <= 0 || size <= 0)
+                return;
+            offset = int64_t(std::clamp(position / m_duration, 0.0, 1.0) * double(size));
+            offset -= offset % 188;
+        }
+        s->seekTo(offset);
+    }
+
+    // Timeshift: back to the live edge.
+    void goLive()
+    {
+        Session *s = m_session.get();
+        if (s && dynamic_cast<RingSource *>(&s->source()))
+            s->seekTo(s->source().size());
+    }
 
     void setPaused(bool paused)
     {
@@ -555,6 +654,7 @@ private:
     jmethodID m_onTracks;
     std::unique_ptr<Session> m_session;
     bool m_paused = false;
+    mutable double m_duration = 0;
     std::mutex m_windowMutex;
     ANativeWindow *m_window = nullptr;
     int m_windowWidth = 0;
@@ -612,7 +712,8 @@ void Session::setPaused(bool paused)
 int Session::readPacket(void *opaque, uint8_t *data, int size)
 {
     auto *s = static_cast<Session *>(opaque);
-    while (!s->m_stop) {
+    // A seek waits for no data: it is done before the next packet.
+    while (!s->m_stop && s->m_seekOffset < 0) {
         const int n = s->m_input->read(data, size, 100);
         if (n > 0)
             return n;
@@ -620,6 +721,82 @@ int Session::readPacket(void *opaque, uint8_t *data, int size)
             break;
     }
     return AVERROR_EOF;
+}
+
+int64_t Session::seekPacket(void *opaque, int64_t offset, int whence)
+{
+    TsSource &source = *static_cast<Session *>(opaque)->m_input;
+    const int64_t size = source.size();
+    switch (whence & ~AVSEEK_FORCE) {
+    case AVSEEK_SIZE:
+        return size;
+    case SEEK_SET:
+        break;
+    case SEEK_CUR:
+        offset += source.position();
+        break;
+    case SEEK_END:
+        if (size < 0)
+            return -1;
+        offset += size;
+        break;
+    default:
+        return -1;
+    }
+    return source.seek(offset) ? source.position() : -1;
+}
+
+void Session::seekBytes(int64_t offset)
+{
+    // The I/O stopped at the request; it can go on now.
+    if (avformat_seek_file(m_format, -1, INT64_MIN, offset, INT64_MAX, AVSEEK_FLAG_BYTE) < 0) {
+        avio_seek(m_format->pb, offset, SEEK_SET);
+        avformat_flush(m_format);
+    }
+    m_format->pb->eof_reached = 0;
+    m_format->pb->error = 0;
+    m_ended = false;
+    if (m_videoCtx)
+        avcodec_flush_buffers(m_videoCtx);
+    if (m_audioCtx)
+        avcodec_flush_buffers(m_audioCtx);
+    avfilter_graph_free(&m_graph);
+    {
+        std::lock_guard lock(m_mutex);
+        startOver();
+    }
+    std::lock_guard lock(m_positionMutex);
+    m_positions.clear();
+}
+
+void Session::notePosition(const AVPacket *packet)
+{
+    if (packet->pts == AV_NOPTS_VALUE || packet->pos < 0)
+        return;
+    const double time = seconds(packet->pts, m_format->streams[packet->stream_index]->time_base);
+    std::lock_guard lock(m_positionMutex);
+    if (!m_positions.empty() && time - m_positions.back().time < 0.2 && time >= m_positions.back().time)
+        return;
+    m_positions.push_back({time, packet->pos});
+    while (m_positions.size() > 600)
+        m_positions.pop_front();
+}
+
+int64_t Session::playingOffset() const
+{
+    const double now = playingTime();
+    std::lock_guard lock(m_positionMutex);
+    if (m_positions.empty())
+        return -1;
+    if (std::isnan(now))
+        return m_positions.front().offset;
+    int64_t offset = m_positions.front().offset;
+    for (const Position &p : m_positions) {
+        if (p.time > now)
+            break;
+        offset = p.offset;
+    }
+    return offset;
 }
 
 int Session::interrupted(void *opaque)
@@ -632,10 +809,31 @@ void Session::run()
     JavaThread java;
     if (open()) {
         AVPacket *packet = av_packet_alloc();
-        while (!m_stop && av_read_frame(m_format, packet) >= 0) {
+        for (;;) {
+            const int64_t seekTo = m_seekOffset.exchange(-1);
+            if (seekTo >= 0)
+                seekBytes(seekTo);
+            if (m_stop)
+                break;
+            if (av_read_frame(m_format, packet) < 0) {
+                if (m_seekOffset >= 0)
+                    continue;
+                if (m_stop)
+                    break;
+                m_ended = true;
+                m_player->ended(java.env());
+                if (!m_input->canSeek())
+                    break;
+                // At the end of a file: it can still go back.
+                while (!m_stop && m_seekOffset < 0)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                continue;
+            }
             const int want = m_wantAudio.exchange(-1);
             if (want >= 0 && want != m_audioIndex)
                 switchAudio(want);
+            if (packet->stream_index == (m_videoIndex >= 0 ? m_videoIndex : m_audioIndex))
+                notePosition(packet);
             if (packet->stream_index == m_videoIndex)
                 decodeVideo(packet);
             else if (packet->stream_index == m_audioIndex)
@@ -643,8 +841,6 @@ void Session::run()
             av_packet_unref(packet);
         }
         av_packet_free(&packet);
-        if (!m_stop)
-            m_player->ended(java.env());
     }
     close();
 }
@@ -653,7 +849,8 @@ bool Session::open()
 {
     constexpr int ioSize = 64 * 1024;
     auto *ioBuffer = static_cast<unsigned char *>(av_malloc(ioSize));
-    AVIOContext *io = avio_alloc_context(ioBuffer, ioSize, 0, this, readPacket, nullptr, nullptr);
+    AVIOContext *io = avio_alloc_context(ioBuffer, ioSize, 0, this, readPacket, nullptr,
+                                         m_input->canSeek() ? seekPacket : nullptr);
     m_format = avformat_alloc_context();
     m_format->pb = io;
     m_format->flags |= AVFMT_FLAG_CUSTOM_IO;
@@ -661,6 +858,9 @@ bool Session::open()
 
     AVDictionary *options = nullptr;
     av_dict_set(&options, "analyzeduration", "1500000", 0);
+    // The timeshift ring has no end to find a length at.
+    if (dynamic_cast<RingSource *>(m_input.get()))
+        av_dict_set(&options, "skip_estimate_duration_from_pts", "1", 0);
     if (avformat_open_input(&m_format, nullptr, av_find_input_format("mpegts"), &options) < 0) {
         av_dict_free(&options);
         // avformat_open_input frees the context on failure, not the I/O.
@@ -671,6 +871,10 @@ bool Session::open()
     av_dict_free(&options);
     if (avformat_find_stream_info(m_format, nullptr) < 0)
         return false;
+    if (m_format->start_time != AV_NOPTS_VALUE)
+        m_startTime = double(m_format->start_time) / AV_TIME_BASE;
+    if (m_format->duration > 0)
+        m_duration = double(m_format->duration) / AV_TIME_BASE;
 
     m_videoIndex = av_find_best_stream(m_format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     m_audioIndex = pickAudio();
@@ -955,7 +1159,7 @@ void Session::queuePicture(const AVFrame *frame, AVRational tb)
         return m_audioIndex < 0 || m_sound.queued() > LowSound
             || m_pictures.back().at - m_pictures.front().at >= MaxPictureSpan;
     };
-    while (!m_stop && full()) {
+    while (!m_stop && m_seekOffset < 0 && full()) {
         // A stopped clock lets only so much in: that is the preroll then.
         if (!m_clockStarted) {
             if (std::isnan(m_start))
@@ -964,7 +1168,7 @@ void Session::queuePicture(const AVFrame *frame, AVRational tb)
         }
         m_changed.wait_for(lock, std::chrono::milliseconds(20));
     }
-    if (m_stop)
+    if (m_stop || m_seekOffset >= 0)
         return;
     queued(at);
     AVFrame *copy = av_frame_clone(frame);
@@ -1015,7 +1219,7 @@ void Session::playAudio(const AVFrame *frame)
     const double at = seconds(ts, m_format->streams[m_audioIndex]->time_base);
 
     std::unique_lock lock(m_mutex);
-    while (!m_stop && m_sound.queued() > MaxSound) {
+    while (!m_stop && m_seekOffset < 0 && m_sound.queued() > MaxSound) {
         if (!m_clockStarted) {
             if (std::isnan(m_start))
                 m_start = m_firstAudio;
@@ -1024,7 +1228,7 @@ void Session::playAudio(const AVFrame *frame)
         }
         m_changed.wait_for(lock, std::chrono::milliseconds(20));
     }
-    if (m_stop)
+    if (m_stop || m_seekOffset >= 0)
         return;
     // With a picture, the video sets the clock.
     if (m_videoIndex < 0)
@@ -1197,14 +1401,40 @@ JNIEXPORT void JNICALL Java_io_github_issue_qsatip_TvPlayer_nativeSetSurface(JNI
     reinterpret_cast<Player *>(handle)->setWindow(surface ? ANativeWindow_fromSurface(env, surface) : nullptr);
 }
 
+// With a ring path and capacity, live TV goes through the timeshift ring.
 JNIEXPORT jboolean JNICALL Java_io_github_issue_qsatip_TvPlayer_nativePlayLive(JNIEnv *env, jobject, jlong handle,
-                                                                               jstring languages)
+                                                                               jstring languages, jstring ring,
+                                                                               jlong capacity)
 {
     qsatip::Stream stream = openCurrentStream();
     if (!stream.valid())
         return false;
-    reinterpret_cast<Player *>(handle)->play(std::make_shared<LiveSource>(stream), split(env, languages));
+    std::shared_ptr<TsSource> source = std::make_shared<LiveSource>(stream);
+    if (capacity > 0) {
+        const char *path = env->GetStringUTFChars(ring, nullptr);
+        source = std::make_shared<RingSource>(source, path, capacity);
+        env->ReleaseStringUTFChars(ring, path);
+    }
+    reinterpret_cast<Player *>(handle)->play(source, split(env, languages));
     return true;
+}
+
+JNIEXPORT jdoubleArray JNICALL Java_io_github_issue_qsatip_TvPlayer_nativeProgress(JNIEnv *env, jobject, jlong handle)
+{
+    const std::array<double, 4> p = reinterpret_cast<Player *>(handle)->progress();
+    jdoubleArray result = env->NewDoubleArray(jsize(p.size()));
+    env->SetDoubleArrayRegion(result, 0, jsize(p.size()), p.data());
+    return result;
+}
+
+JNIEXPORT void JNICALL Java_io_github_issue_qsatip_TvPlayer_nativeSeek(JNIEnv *, jobject, jlong handle, jdouble position)
+{
+    reinterpret_cast<Player *>(handle)->seek(position);
+}
+
+JNIEXPORT void JNICALL Java_io_github_issue_qsatip_TvPlayer_nativeGoLive(JNIEnv *, jobject, jlong handle)
+{
+    reinterpret_cast<Player *>(handle)->goLive();
 }
 
 JNIEXPORT jboolean JNICALL Java_io_github_issue_qsatip_TvPlayer_nativePlayFile(JNIEnv *env, jobject, jlong handle,

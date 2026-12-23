@@ -57,8 +57,8 @@ class MainActivity : ComponentActivity() {
         }
         // Loads the native libraries, the player's too.
         Core.start(this) { what -> tv.refresh(what) }
-        player = TvPlayer()
-        tv = TvState(player)
+        player = TvPlayer(this)
+        tv = TvState(player, getSharedPreferences("qsatip", MODE_PRIVATE))
         // For testing where discovery can't reach the servers, as in the emulator.
         intent.getStringExtra("server")?.let { Core.addServer(it) }
         tv.refresh(Core.ALL_CHANGED)
