@@ -35,6 +35,8 @@ class ScanController : public QObject
     // Where the tuning tables come from, and an update in progress.
     Q_PROPERTY(QString tablesInfo READ tablesInfo NOTIFY tablesChanged)
     Q_PROPERTY(bool updatingTables READ updatingTables NOTIFY tablesChanged)
+    // Updating runs curl and tar, which iOS doesn't allow.
+    Q_PROPERTY(bool canUpdateTables READ canUpdateTables CONSTANT)
 
 public:
     explicit ScanController(QObject *parent = nullptr);
@@ -72,6 +74,7 @@ public:
 
     QString tablesInfo() const;
     bool updatingTables() const { return m_updatingTables; }
+    bool canUpdateTables() const { return QT_CONFIG(process); }
     // Downloads the latest dtv-scan-tables into the app data folder.
     Q_INVOKABLE void updateTables();
 

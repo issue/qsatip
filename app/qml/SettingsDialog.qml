@@ -331,6 +331,7 @@ ToolWindow {
                 RowLayout {
                     Label { text: Tv.scan.tablesInfo; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideRight }
                     Button {
+                        visible: Tv.scan.canUpdateTables
                         text: qsTr("Update")
                         enabled: !Tv.scan.updatingTables
                         onClicked: Tv.scan.updateTables()

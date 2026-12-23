@@ -7,7 +7,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLocale>
+#if QT_CONFIG(process)
 #include <QProcess>
+#endif
 #include <QTemporaryDir>
 
 #include <functional>
@@ -51,6 +53,7 @@ QString ScanController::tablesInfo() const
 
 void ScanController::updateTables()
 {
+#if QT_CONFIG(process)
     if (m_updatingTables)
         return;
     m_updatingTables = true;
@@ -113,6 +116,7 @@ void ScanController::updateTables()
                 emit tablesChanged();
             });
         });
+#endif
 }
 
 QVariantList ScanController::antenna() const
