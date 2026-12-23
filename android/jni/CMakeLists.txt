@@ -9,11 +9,14 @@ if(NOT QSATIP_ANDROID_DEPS)
 endif()
 
 # The library the Android app loads: the bridge, its JNI side and the player.
-qt_add_library(qsatip_jni SHARED jni.cpp player.cpp)
-target_include_directories(qsatip_jni PRIVATE ${QSATIP_ANDROID_DEPS}/include)
+add_library(qsatip_ffmpeg INTERFACE)
+target_include_directories(qsatip_ffmpeg INTERFACE ${QSATIP_ANDROID_DEPS}/include)
 foreach(lib avformat avcodec avfilter swscale swresample avutil)
-    target_link_libraries(qsatip_jni PRIVATE ${QSATIP_ANDROID_DEPS}/lib/lib${lib}.so)
+    target_link_libraries(qsatip_ffmpeg INTERFACE ${QSATIP_ANDROID_DEPS}/lib/lib${lib}.so)
 endforeach()
-target_link_libraries(qsatip_jni PRIVATE qsatip_bridge Qt6::Core aaudio android mediandk)
+add_subdirectory(${PROJECT_SOURCE_DIR}/player player)
+
+qt_add_library(qsatip_jni SHARED jni.cpp player.cpp)
+target_link_libraries(qsatip_jni PRIVATE qsatip_bridge qsatip_player Qt6::Core aaudio android mediandk)
 # Android 15 and later can run with 16 KB memory pages.
 target_link_options(qsatip_jni PRIVATE -Wl,-z,max-page-size=16384)

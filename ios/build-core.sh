@@ -78,7 +78,7 @@ done
 headers="$out/headers"
 rm -rf "$headers" "$out/QSatipCore.xcframework"
 mkdir -p "$headers"
-cp "$src/bridge/QSatipBridge.h" "$src/bridge/TsSource.h" "$headers/"
+cp "$src/bridge/QSatipBridge.h" "$src/bridge/TsSource.h" "$src/player/source.h" "$headers/"
 cat > "$headers/module.modulemap" <<'MAP'
 module QSatipCore {
     header "QSatipBridge.h"
