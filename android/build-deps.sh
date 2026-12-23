@@ -56,7 +56,9 @@ for abi in arm64-v8a:android-arm64:aarch64:aarch64-linux-android; do
             cd "$out/build/$name/$openssl"
             PATH=$toolchain/bin:$PATH
             export PATH ANDROID_NDK_ROOT
-            ./Configure "$target" -D__ANDROID_API__=$api shared no-tests no-docs \
+            # OpenSSL picks the compiler for the API level from this define;
+            # that compiler defines it too, which only warns.
+            ./Configure "$target" -D__ANDROID_API__=$api -Wno-macro-redefined shared no-tests no-docs \
                 --prefix="$prefix" --libdir=lib \
                 -Wl,-z,max-page-size=16384 >/dev/null
             sed -i.orig -e 's/libcrypto\.so/libcrypto_3.so/g' -e 's/libssl\.so/libssl_3.so/g' \
