@@ -8,20 +8,36 @@
 #define AVMediaType FFMediaType
 extern "C" {
 #include <libavcodec/avcodec.h>
+#include <libavfilter/avfilter.h>
+#include <libavfilter/buffersink.h>
+#include <libavfilter/buffersrc.h>
 #include <libavformat/avformat.h>
 #include <libavutil/hwcontext.h>
 #include <libavutil/imgutils.h>
+#include <libavutil/pixdesc.h>
 #include <libswresample/swresample.h>
 #include <libswscale/swscale.h>
 }
 #undef AVMediaType
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <string>
 #include <thread>
 
+@interface TsAudioTrack ()
+@property (nonatomic, readwrite) NSInteger streamIndex;
+@property (nonatomic, readwrite) NSString *title;
+@property (nonatomic, readwrite) NSString *language;
+@end
+
+@implementation TsAudioTrack
+@end
+
 namespace {
+
+using TracksHandler = void (^)(NSArray<TsAudioTrack *> *tracks, NSInteger selected);
 
 // How much is queued before the clock starts, against network jitter.
 constexpr double Preroll = 0.5;
@@ -66,13 +82,119 @@ AVPixelFormat pickFormat(AVCodecContext *ctx, const AVPixelFormat *formats)
     return avcodec_default_get_format(ctx, formats);
 }
 
+// The colour description, so HD, UHD and HDR (PQ or HLG) look right.
+void setColours(CVPixelBufferRef pixels, const AVFrame *frame)
+{
+    const bool hd = frame->height > 576;
+    CFStringRef matrix = hd ? kCVImageBufferYCbCrMatrix_ITU_R_709_2 : kCVImageBufferYCbCrMatrix_ITU_R_601_4;
+    switch (frame->colorspace) {
+    case AVCOL_SPC_BT709:
+        matrix = kCVImageBufferYCbCrMatrix_ITU_R_709_2;
+        break;
+    case AVCOL_SPC_BT2020_NCL:
+    case AVCOL_SPC_BT2020_CL:
+        matrix = kCVImageBufferYCbCrMatrix_ITU_R_2020;
+        break;
+    case AVCOL_SPC_BT470BG:
+    case AVCOL_SPC_SMPTE170M:
+        matrix = kCVImageBufferYCbCrMatrix_ITU_R_601_4;
+        break;
+    default:
+        break;
+    }
+    CFStringRef primaries = hd ? kCVImageBufferColorPrimaries_ITU_R_709_2 : kCVImageBufferColorPrimaries_EBU_3213;
+    switch (frame->color_primaries) {
+    case AVCOL_PRI_BT709:
+        primaries = kCVImageBufferColorPrimaries_ITU_R_709_2;
+        break;
+    case AVCOL_PRI_BT2020:
+        primaries = kCVImageBufferColorPrimaries_ITU_R_2020;
+        break;
+    case AVCOL_PRI_BT470BG:
+        primaries = kCVImageBufferColorPrimaries_EBU_3213;
+        break;
+    case AVCOL_PRI_SMPTE170M:
+        primaries = kCVImageBufferColorPrimaries_SMPTE_C;
+        break;
+    default:
+        break;
+    }
+    CFStringRef transfer = kCVImageBufferTransferFunction_ITU_R_709_2;
+    if (frame->color_trc == AVCOL_TRC_SMPTE2084)
+        transfer = kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ;
+    else if (frame->color_trc == AVCOL_TRC_ARIB_STD_B67)
+        transfer = kCVImageBufferTransferFunction_ITU_R_2100_HLG;
+    CVBufferSetAttachment(pixels, kCVImageBufferYCbCrMatrixKey, matrix, kCVAttachmentMode_ShouldPropagate);
+    CVBufferSetAttachment(pixels, kCVImageBufferColorPrimariesKey, primaries, kCVAttachmentMode_ShouldPropagate);
+    CVBufferSetAttachment(pixels, kCVImageBufferTransferFunctionKey, transfer, kCVAttachmentMode_ShouldPropagate);
+}
+
+// "deu", "ger" and the like as "de"; empty when unknown.
+NSString *languageOf(const AVStream *st)
+{
+    const AVDictionaryEntry *tag = av_dict_get(st->metadata, "language", nullptr, 0);
+    // "nar" marks narration, not a language.
+    if (!tag || !*tag->value || strcasecmp(tag->value, "nar") == 0)
+        return @"";
+    NSString *code = [NSLocale canonicalLanguageIdentifierFromString:@(tag->value)];
+    return code.length ? code : @"";
+}
+
+// An audio description for the blind, rather than the programme's sound.
+bool describes(const AVStream *st)
+{
+    if (st->disposition & AV_DISPOSITION_VISUAL_IMPAIRED)
+        return true;
+    const AVDictionaryEntry *tag = av_dict_get(st->metadata, "language", nullptr, 0);
+    return tag && strcasecmp(tag->value, "nar") == 0;
+}
+
+NSString *trackTitle(const AVStream *st, NSUInteger number)
+{
+    NSString *language = languageOf(st);
+    NSString *name = language.length ? [NSLocale.currentLocale localizedStringForLanguageCode:language] : nil;
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    if (name.length)
+        [parts addObject:name.capitalizedString];
+    else if (!describes(st))
+        [parts addObject:[NSString stringWithFormat:@"Track %lu", (unsigned long)number]];
+    NSString *codec = nil;
+    switch (st->codecpar->codec_id) {
+    case AV_CODEC_ID_AC3:
+        codec = @"Dolby Digital";
+        break;
+    case AV_CODEC_ID_EAC3:
+        codec = @"Dolby Digital Plus";
+        break;
+    case AV_CODEC_ID_AAC:
+    case AV_CODEC_ID_AAC_LATM:
+        codec = @"AAC";
+        break;
+    case AV_CODEC_ID_MP2:
+    case AV_CODEC_ID_MP3:
+        codec = @"MPEG";
+        break;
+    default:
+        break;
+    }
+    if (codec && st->codecpar->ch_layout.nb_channels >= 6)
+        codec = [codec stringByAppendingString:@" 5.1"];
+    if (describes(st))
+        [parts addObject:@"Audio description"];
+    if (codec)
+        [parts addObject:codec];
+    return [parts componentsJoinedByString:@" \u00b7 "];
+}
+
 // One stream from start to stop, read and decoded on a thread of its own.
 class Session
 {
 public:
     Session(qsatip::Stream stream, AVSampleBufferVideoRenderer *video, AVSampleBufferAudioRenderer *audio,
-            AVSampleBufferRenderSynchronizer *sync, bool paused)
-        : m_stream(std::move(stream)), m_video(video), m_audio(audio), m_sync(sync), m_paused(paused)
+            AVSampleBufferRenderSynchronizer *sync, bool paused, NSArray<NSString *> *languages,
+            TracksHandler tracksChanged)
+        : m_stream(std::move(stream)), m_video(video), m_audio(audio), m_sync(sync), m_paused(paused),
+          m_languages(languages), m_tracksChanged(tracksChanged)
     {
         m_thread = std::thread([this] { run(); });
     }
@@ -83,6 +205,8 @@ public:
         m_stream.wake();
         m_thread.join();
     }
+
+    void selectAudio(int streamIndex) { m_wantAudio = streamIndex; }
 
     void setPaused(bool paused)
     {
@@ -95,8 +219,15 @@ private:
     void run();
     bool open();
     void close();
+    AVCodecContext *openCodec(int index, bool video);
+    int pickAudio() const;
+    void switchAudio(int index);
+    void reportTracks();
     void decode(AVCodecContext *ctx, const AVPacket *packet);
     void showVideo(AVFrame *frame);
+    bool setUpDeinterlacer(const AVFrame *frame, AVRational tb);
+    CVPixelBufferRef toPixelBuffer(const AVFrame *frame);
+    void present(const AVFrame *frame, AVRational tb);
     void playAudio(AVFrame *frame);
     bool waitFor(id<AVQueuedSampleBufferRendering> renderer);
     void queued(double at);
@@ -111,6 +242,9 @@ private:
     AVSampleBufferAudioRenderer *m_audio;
     AVSampleBufferRenderSynchronizer *m_sync;
     std::atomic<bool> m_paused;
+    NSArray<NSString *> *m_languages;
+    TracksHandler m_tracksChanged;
+    std::atomic<int> m_wantAudio{-1};
     std::atomic<bool> m_stop{false};
     std::thread m_thread;
 
@@ -124,6 +258,16 @@ private:
     CVPixelBufferPoolRef m_pool = nullptr;
     int m_poolWidth = 0;
     int m_poolHeight = 0;
+    AVPixelFormat m_poolFormat = AV_PIX_FMT_NONE;
+
+    AVFilterGraph *m_graph = nullptr;
+    AVFilterContext *m_source = nullptr;
+    AVFilterContext *m_sink = nullptr;
+    int m_graphWidth = 0;
+    int m_graphHeight = 0;
+    int m_graphFormat = -1;
+    AVFrame *m_download = av_frame_alloc();
+    AVFrame *m_filtered = av_frame_alloc();
 
     SwrContext *m_swr = nullptr;
     AVChannelLayout m_swrLayout{};
@@ -159,6 +303,9 @@ void Session::run()
     if (open()) {
         AVPacket *packet = av_packet_alloc();
         while (!m_stop && av_read_frame(m_format, packet) >= 0) {
+            const int want = m_wantAudio.exchange(-1);
+            if (want >= 0 && want != m_audioIndex)
+                switchAudio(want);
             if (packet->stream_index == m_videoIndex)
                 decode(m_videoCtx, packet);
             else if (packet->stream_index == m_audioIndex)
@@ -194,36 +341,98 @@ bool Session::open()
         return false;
 
     m_videoIndex = av_find_best_stream(m_format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
-    m_audioIndex = av_find_best_stream(m_format, AVMEDIA_TYPE_AUDIO, -1, m_videoIndex, nullptr, 0);
+    m_audioIndex = pickAudio();
 
-    auto openCodec = [this](int index, bool video) -> AVCodecContext * {
-        if (index < 0)
-            return nullptr;
-        const AVStream *st = m_format->streams[index];
-        const AVCodec *codec = avcodec_find_decoder(st->codecpar->codec_id);
-        if (!codec)
-            return nullptr;
-        AVCodecContext *ctx = avcodec_alloc_context3(codec);
-        avcodec_parameters_to_context(ctx, st->codecpar);
-        ctx->pkt_timebase = st->time_base;
-        if (video) {
-            AVBufferRef *device = nullptr;
-            if (av_hwdevice_ctx_create(&device, AV_HWDEVICE_TYPE_VIDEOTOOLBOX, nullptr, nullptr, 0) == 0) {
-                ctx->hw_device_ctx = device;
-                ctx->get_format = pickFormat;
-            }
-        }
-        if (avcodec_open2(ctx, codec, nullptr) < 0)
-            avcodec_free_context(&ctx);
-        return ctx;
-    };
     m_videoCtx = openCodec(m_videoIndex, true);
     m_audioCtx = openCodec(m_audioIndex, false);
     if (!m_videoCtx)
         m_videoIndex = -1;
     if (!m_audioCtx)
         m_audioIndex = -1;
+    reportTracks();
     return m_videoCtx || m_audioCtx;
+}
+
+AVCodecContext *Session::openCodec(int index, bool video)
+{
+    if (index < 0)
+        return nullptr;
+    const AVStream *st = m_format->streams[index];
+    const AVCodec *codec = avcodec_find_decoder(st->codecpar->codec_id);
+    if (!codec)
+        return nullptr;
+    AVCodecContext *ctx = avcodec_alloc_context3(codec);
+    avcodec_parameters_to_context(ctx, st->codecpar);
+    ctx->pkt_timebase = st->time_base;
+    if (video) {
+        AVBufferRef *device = nullptr;
+        if (av_hwdevice_ctx_create(&device, AV_HWDEVICE_TYPE_VIDEOTOOLBOX, nullptr, nullptr, 0) == 0) {
+            ctx->hw_device_ctx = device;
+            ctx->get_format = pickFormat;
+        }
+    }
+    if (avcodec_open2(ctx, codec, nullptr) < 0)
+        avcodec_free_context(&ctx);
+    return ctx;
+}
+
+// The first track in a wanted language, audio description last.
+int Session::pickAudio() const
+{
+    const int best = av_find_best_stream(m_format, AVMEDIA_TYPE_AUDIO, -1, m_videoIndex, nullptr, 0);
+    for (NSString *wanted in m_languages) {
+        int found = -1;
+        for (unsigned i = 0; i < m_format->nb_streams; ++i) {
+            const AVStream *st = m_format->streams[i];
+            if (st->codecpar->codec_type != AVMEDIA_TYPE_AUDIO || !avcodec_find_decoder(st->codecpar->codec_id))
+                continue;
+            if (![languageOf(st) isEqualToString:wanted])
+                continue;
+            if (!describes(st))
+                return int(i);
+            if (found < 0)
+                found = int(i);
+        }
+        if (found >= 0)
+            return found;
+    }
+    return best;
+}
+
+void Session::switchAudio(int index)
+{
+    if (index < 0 || unsigned(index) >= m_format->nb_streams
+        || m_format->streams[index]->codecpar->codec_type != AVMEDIA_TYPE_AUDIO)
+        return;
+    AVCodecContext *ctx = openCodec(index, false);
+    if (!ctx)
+        return;
+    avcodec_free_context(&m_audioCtx);
+    m_audioCtx = ctx;
+    m_audioIndex = index;
+    [m_audio flush];
+    reportTracks();
+}
+
+void Session::reportTracks()
+{
+    NSMutableArray<TsAudioTrack *> *tracks = [NSMutableArray array];
+    for (unsigned i = 0; i < m_format->nb_streams; ++i) {
+        const AVStream *st = m_format->streams[i];
+        if (st->codecpar->codec_type != AVMEDIA_TYPE_AUDIO || !avcodec_find_decoder(st->codecpar->codec_id))
+            continue;
+        TsAudioTrack *track = [[TsAudioTrack alloc] init];
+        track.streamIndex = i;
+        track.language = languageOf(st);
+        track.title = trackTitle(st, tracks.count + 1);
+        [tracks addObject:track];
+    }
+    const NSInteger selected = m_audioIndex;
+    TracksHandler handler = m_tracksChanged;
+    if (handler)
+        dispatch_async(dispatch_get_main_queue(), ^{
+            handler(tracks, selected);
+        });
 }
 
 void Session::close()
@@ -239,6 +448,9 @@ void Session::close()
         }
     }
     sws_freeContext(m_sws);
+    avfilter_graph_free(&m_graph);
+    av_frame_free(&m_download);
+    av_frame_free(&m_filtered);
     if (m_pool)
         CVPixelBufferPoolRelease(m_pool);
     swr_free(&m_swr);
@@ -305,44 +517,118 @@ void Session::startClock()
 
 void Session::showVideo(AVFrame *frame)
 {
-    const int64_t ts = frame->best_effort_timestamp;
-    if (ts == AV_NOPTS_VALUE)
+    frame->pts = frame->best_effort_timestamp;
+    if (frame->pts == AV_NOPTS_VALUE)
         return;
-
-    CVPixelBufferRef pixels = nullptr;
-    if (frame->format == AV_PIX_FMT_VIDEOTOOLBOX) {
-        pixels = CVPixelBufferRetain(reinterpret_cast<CVPixelBufferRef>(frame->data[3]));
-    } else {
-        if (!m_pool || m_poolWidth != frame->width || m_poolHeight != frame->height) {
-            if (m_pool)
-                CVPixelBufferPoolRelease(m_pool);
-            m_pool = nullptr;
-            NSDictionary *attributes = @{
-                (id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange),
-                (id)kCVPixelBufferWidthKey: @(frame->width),
-                (id)kCVPixelBufferHeightKey: @(frame->height),
-                (id)kCVPixelBufferIOSurfacePropertiesKey: @{},
-            };
-            CVPixelBufferPoolCreate(nullptr, nullptr, (__bridge CFDictionaryRef)attributes, &m_pool);
-            m_poolWidth = frame->width;
-            m_poolHeight = frame->height;
-        }
-        m_sws = sws_getCachedContext(m_sws, frame->width, frame->height, AVPixelFormat(frame->format),
-                                     frame->width, frame->height, AV_PIX_FMT_NV12, SWS_BILINEAR, nullptr,
-                                     nullptr, nullptr);
-        if (!m_pool || !m_sws || CVPixelBufferPoolCreatePixelBuffer(nullptr, m_pool, &pixels) != kCVReturnSuccess)
-            return;
-        CVPixelBufferLockBaseAddress(pixels, 0);
-        uint8_t *planes[2] = {static_cast<uint8_t *>(CVPixelBufferGetBaseAddressOfPlane(pixels, 0)),
-                              static_cast<uint8_t *>(CVPixelBufferGetBaseAddressOfPlane(pixels, 1))};
-        int strides[2] = {int(CVPixelBufferGetBytesPerRowOfPlane(pixels, 0)),
-                          int(CVPixelBufferGetBytesPerRowOfPlane(pixels, 1))};
-        sws_scale(m_sws, frame->data, frame->linesize, 0, frame->height, planes, strides);
-        CVPixelBufferUnlockBaseAddress(pixels, 0);
+    const AVRational tb = m_format->streams[m_videoIndex]->time_base;
+    if (!(frame->flags & AV_FRAME_FLAG_INTERLACED)) {
+        present(frame, tb);
+        return;
     }
 
+    // Interlaced (most SD, and 1080i): bwdif on the CPU, one picture per
+    // field. VideoToolbox frames come down to memory for it first.
+    AVFrame *input = frame;
+    if (frame->format == AV_PIX_FMT_VIDEOTOOLBOX) {
+        if (av_hwframe_transfer_data(m_download, frame, 0) < 0) {
+            present(frame, tb);
+            return;
+        }
+        av_frame_copy_props(m_download, frame);
+        input = m_download;
+    }
+    if (!setUpDeinterlacer(input, tb)) {
+        av_frame_unref(m_download);
+        present(frame, tb);
+        return;
+    }
+    if (av_buffersrc_add_frame_flags(m_source, input, AV_BUFFERSRC_FLAG_KEEP_REF) >= 0) {
+        const AVRational outTb = av_buffersink_get_time_base(m_sink);
+        while (!m_stop && av_buffersink_get_frame(m_sink, m_filtered) >= 0) {
+            if (m_filtered->pts != AV_NOPTS_VALUE)
+                present(m_filtered, outTb);
+            av_frame_unref(m_filtered);
+        }
+    }
+    av_frame_unref(m_download);
+}
+
+bool Session::setUpDeinterlacer(const AVFrame *frame, AVRational tb)
+{
+    if (m_graph && m_graphWidth == frame->width && m_graphHeight == frame->height
+        && m_graphFormat == frame->format)
+        return true;
+    avfilter_graph_free(&m_graph);
+    m_graph = avfilter_graph_alloc();
+    char args[256];
+    snprintf(args, sizeof args, "video_size=%dx%d:pix_fmt=%d:time_base=%d/%d:pixel_aspect=%d/%d", frame->width,
+             frame->height, frame->format, tb.num, tb.den, std::max(frame->sample_aspect_ratio.num, 1),
+             std::max(frame->sample_aspect_ratio.den, 1));
+    AVFilterContext *bwdif = nullptr;
+    const bool ok = avfilter_graph_create_filter(&m_source, avfilter_get_by_name("buffer"), "in", args, nullptr, m_graph) >= 0
+        && avfilter_graph_create_filter(&bwdif, avfilter_get_by_name("bwdif"), "bwdif", "mode=send_field:deint=interlaced",
+                                        nullptr, m_graph) >= 0
+        && avfilter_graph_create_filter(&m_sink, avfilter_get_by_name("buffersink"), "out", nullptr, nullptr, m_graph) >= 0
+        && avfilter_link(m_source, 0, bwdif, 0) >= 0 && avfilter_link(bwdif, 0, m_sink, 0) >= 0
+        && avfilter_graph_config(m_graph, nullptr) >= 0;
+    if (!ok) {
+        avfilter_graph_free(&m_graph);
+        return false;
+    }
+    m_graphWidth = frame->width;
+    m_graphHeight = frame->height;
+    m_graphFormat = frame->format;
+    return true;
+}
+
+// Copies a decoded picture into a pixel buffer the layer can show: NV12, or
+// P010 for 10 bit.
+CVPixelBufferRef Session::toPixelBuffer(const AVFrame *frame)
+{
+    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(AVPixelFormat(frame->format));
+    const bool deep = desc && desc->comp[0].depth > 8;
+    const AVPixelFormat target = deep ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12;
+    if (!m_pool || m_poolWidth != frame->width || m_poolHeight != frame->height || m_poolFormat != target) {
+        if (m_pool)
+            CVPixelBufferPoolRelease(m_pool);
+        m_pool = nullptr;
+        NSDictionary *attributes = @{
+            (id)kCVPixelBufferPixelFormatTypeKey: @(deep ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+                                                         : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange),
+            (id)kCVPixelBufferWidthKey: @(frame->width),
+            (id)kCVPixelBufferHeightKey: @(frame->height),
+            (id)kCVPixelBufferIOSurfacePropertiesKey: @{},
+        };
+        CVPixelBufferPoolCreate(nullptr, nullptr, (__bridge CFDictionaryRef)attributes, &m_pool);
+        m_poolWidth = frame->width;
+        m_poolHeight = frame->height;
+        m_poolFormat = target;
+    }
+    m_sws = sws_getCachedContext(m_sws, frame->width, frame->height, AVPixelFormat(frame->format), frame->width,
+                                 frame->height, target, SWS_BILINEAR, nullptr, nullptr, nullptr);
+    CVPixelBufferRef pixels = nullptr;
+    if (!m_pool || !m_sws || CVPixelBufferPoolCreatePixelBuffer(nullptr, m_pool, &pixels) != kCVReturnSuccess)
+        return nullptr;
+    CVPixelBufferLockBaseAddress(pixels, 0);
+    uint8_t *planes[2] = {static_cast<uint8_t *>(CVPixelBufferGetBaseAddressOfPlane(pixels, 0)),
+                          static_cast<uint8_t *>(CVPixelBufferGetBaseAddressOfPlane(pixels, 1))};
+    int strides[2] = {int(CVPixelBufferGetBytesPerRowOfPlane(pixels, 0)),
+                      int(CVPixelBufferGetBytesPerRowOfPlane(pixels, 1))};
+    sws_scale(m_sws, frame->data, frame->linesize, 0, frame->height, planes, strides);
+    CVPixelBufferUnlockBaseAddress(pixels, 0);
+    return pixels;
+}
+
+void Session::present(const AVFrame *frame, AVRational tb)
+{
+    CVPixelBufferRef pixels = frame->format == AV_PIX_FMT_VIDEOTOOLBOX
+        ? CVPixelBufferRetain(reinterpret_cast<CVPixelBufferRef>(frame->data[3]))
+        : toPixelBuffer(frame);
+    if (!pixels)
+        return;
+
     // SD is 4:3 or 16:9 from 720 wide pixels; the layer needs to know.
-    const AVRational sar = av_guess_sample_aspect_ratio(m_format, m_format->streams[m_videoIndex], frame);
+    const AVRational sar = frame->sample_aspect_ratio;
     if (sar.num > 0 && sar.den > 0) {
         NSDictionary *aspect = @{
             (id)kCVImageBufferPixelAspectRatioHorizontalSpacingKey: @(sar.num),
@@ -351,15 +637,11 @@ void Session::showVideo(AVFrame *frame)
         CVBufferSetAttachment(pixels, kCVImageBufferPixelAspectRatioKey, (__bridge CFDictionaryRef)aspect,
                               kCVAttachmentMode_ShouldPropagate);
     }
-    const bool hd = frame->colorspace == AVCOL_SPC_BT709 || frame->height > 576;
-    CVBufferSetAttachment(pixels, kCVImageBufferYCbCrMatrixKey,
-                          hd ? kCVImageBufferYCbCrMatrix_ITU_R_709_2 : kCVImageBufferYCbCrMatrix_ITU_R_601_4,
-                          kCVAttachmentMode_ShouldPropagate);
+    setColours(pixels, frame);
 
     CMVideoFormatDescriptionRef format = nullptr;
     CMSampleBufferRef sample = nullptr;
-    const AVRational tb = m_format->streams[m_videoIndex]->time_base;
-    CMSampleTimingInfo timing = {kCMTimeInvalid, cmTime(ts, tb), kCMTimeInvalid};
+    CMSampleTimingInfo timing = {kCMTimeInvalid, cmTime(frame->pts, tb), kCMTimeInvalid};
     if (CMVideoFormatDescriptionCreateForImageBuffer(nullptr, pixels, &format) == noErr)
         CMSampleBufferCreateReadyWithImageBuffer(nullptr, pixels, format, &timing, &sample);
     CVPixelBufferRelease(pixels);
@@ -371,14 +653,18 @@ void Session::showVideo(AVFrame *frame)
     if (m_video.status == AVQueuedSampleBufferRenderingStatusFailed || m_video.requiresFlushToResumeDecoding)
         [m_video flush];
     if (waitFor(m_video)) {
-        queued(seconds(ts, tb));
+        queued(seconds(frame->pts, tb));
         [m_video enqueueSampleBuffer:sample];
     }
     CFRelease(sample);
 
     if (!m_reported && m_clockStarted) {
         m_reported = true;
-        const std::string info = videoInfo(m_videoCtx);
+        std::string info = videoInfo(m_videoCtx);
+        if (frame->color_trc == AVCOL_TRC_SMPTE2084)
+            info += " HDR10";
+        else if (frame->color_trc == AVCOL_TRC_ARIB_STD_B67)
+            info += " HLG";
         dispatch_async(dispatch_get_main_queue(), ^{
             qsatip::videoStarted(info);
         });
@@ -472,6 +758,8 @@ void Session::playAudio(AVFrame *frame)
     // Sessions start and stop here, so the main thread never waits on one.
     dispatch_queue_t _queue;
     Session *_session;
+    // The session that reports, so an old one's late report is dropped.
+    NSInteger _generation;
 }
 
 - (instancetype)initWithLayer:(AVSampleBufferDisplayLayer *)layer
@@ -500,15 +788,44 @@ void Session::playAudio(AVFrame *frame)
 {
     qsatip::Stream stream = qsatip::currentStream();
     const bool paused = _paused;
+    NSMutableArray<NSString *> *languages = [NSMutableArray array];
+    if (_preferredAudioLanguage.length)
+        [languages addObject:_preferredAudioLanguage];
+    for (NSString *language in NSLocale.preferredLanguages) {
+        NSString *code = [NSLocale localeWithLocaleIdentifier:language].languageCode;
+        if (code.length && ![languages containsObject:code])
+            [languages addObject:code];
+    }
+    const NSInteger generation = ++_generation;
+    __weak TsPlayer *weakSelf = self;
+    TracksHandler tracksChanged = ^(NSArray<TsAudioTrack *> *tracks, NSInteger selected) {
+        TsPlayer *player = weakSelf;
+        if (player && player->_generation == generation && player.tracksChanged)
+            player.tracksChanged(tracks, selected);
+    };
+    if (_tracksChanged)
+        _tracksChanged(@[], -1);
     dispatch_async(_queue, ^{
         [self endSession];
         if (stream.valid())
-            self->_session = new Session(stream, self->_layer.sampleBufferRenderer, self->_audio, self->_sync, paused);
+            self->_session = new Session(stream, self->_layer.sampleBufferRenderer, self->_audio, self->_sync, paused,
+                                         languages, tracksChanged);
+    });
+}
+
+- (void)selectAudioTrack:(NSInteger)streamIndex
+{
+    dispatch_async(_queue, ^{
+        if (self->_session)
+            self->_session->selectAudio(int(streamIndex));
     });
 }
 
 - (void)stop
 {
+    ++_generation;
+    if (_tracksChanged)
+        _tracksChanged(@[], -1);
     dispatch_async(_queue, ^{
         [self endSession];
     });

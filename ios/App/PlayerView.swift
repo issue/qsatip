@@ -78,6 +78,38 @@ struct PlayerView: View {
                 }
                 .glassButton()
 
+                if core.pipPossible {
+                    Button {
+                        core.pictureInPicture.start()
+                    } label: {
+                        Image(systemName: "pip.enter")
+                            .font(.title2)
+                            .frame(width: 56, height: 56)
+                    }
+                    .glassButton()
+                }
+
+                if core.audioTracks.count > 1 {
+                    Menu {
+                        Picker("Sound", selection: Binding(
+                            get: { core.selectedAudio },
+                            set: { index in
+                                if let track = core.audioTracks.first(where: { $0.streamIndex == index }) {
+                                    core.selectAudio(track)
+                                }
+                            })) {
+                            ForEach(core.audioTracks, id: \.streamIndex) { track in
+                                Text(track.title).tag(track.streamIndex)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "waveform")
+                            .font(.title2)
+                            .frame(width: 56, height: 56)
+                    }
+                    .glassButton()
+                }
+
                 if core.status.hasSignal {
                     Label("\(core.status.signalLevel) %", systemImage: "antenna.radiowaves.left.and.right")
                         .font(.footnote.monospacedDigit())

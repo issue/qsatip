@@ -23,12 +23,11 @@ struct QSatipApp: App {
 
 struct RootView: View {
     @EnvironmentObject private var core: TvCore
-    @State private var playing: ChannelItem?
 
     var body: some View {
         TabView {
             Tab("Channels", systemImage: "tv") {
-                ChannelsView(playing: $playing)
+                ChannelsView(playing: $core.presented)
             }
             Tab("Guide", systemImage: "calendar") {
                 GuideView()
@@ -40,7 +39,7 @@ struct RootView: View {
                 SettingsView()
             }
         }
-        .fullScreenCover(item: $playing) { channel in
+        .fullScreenCover(item: $core.presented) { channel in
             PlayerView(channel: channel)
         }
     }

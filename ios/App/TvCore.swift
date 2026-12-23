@@ -57,10 +57,17 @@ final class TvCore: ObservableObject {
     @Published private(set) var servers: [ServerItem] = []
     @Published private(set) var channels: [ChannelItem] = []
     @Published private(set) var status = StatusItem()
+    @Published private(set) var audioTracks: [TsAudioTrack] = []
+    @Published private(set) var selectedAudio = -1
+    /// The channel the player shows; nil while it is closed.
+    @Published var presented: ChannelItem?
+    @Published var pipActive = false
+    @Published var pipPossible = false
 
     /// The picture; it lives as long as the app.
     let videoView = VideoLayerView()
     private lazy var player = TsPlayer(layer: videoView.displayLayer)
+    private(set) lazy var pictureInPicture = PictureInPicture(layer: videoView.displayLayer, core: self)
 
     private var started = false
 
@@ -74,6 +81,12 @@ final class TvCore: ObservableObject {
             let core = Unmanaged<TvCore>.fromOpaque(context!).takeUnretainedValue()
             MainActor.assumeIsolated { core.refresh(Int(changes)) }
         }, context)
+        _ = pictureInPicture
+        player.preferredAudioLanguage = UserDefaults.standard.string(forKey: "audioLanguage")
+        player.tracksChanged = { [weak self] tracks, selected in
+            self?.audioTracks = tracks
+            self?.selectedAudio = selected
+        }
         qsatip.setStreamHandler({ context in
             let core = Unmanaged<TvCore>.fromOpaque(context!).takeUnretainedValue()
             MainActor.assumeIsolated { core.player.restart() }
@@ -96,15 +109,28 @@ final class TvCore: ObservableObject {
     }
 
     func setFilter(_ text: String) { qsatip.setChannelFilter(std.string(text)) }
-    func play(_ channel: ChannelItem) { qsatip.play(Int32(channel.id)) }
+    func play(_ channel: ChannelItem) {
+        try? AVAudioSession.sharedInstance().setActive(true)
+        qsatip.play(Int32(channel.id))
+    }
     func stop() {
         player.stop()
         qsatip.stop()
     }
 
+    /// The choice is kept for the next channels too.
+    func selectAudio(_ track: TsAudioTrack) {
+        player.selectAudioTrack(track.streamIndex)
+        if !track.language.isEmpty {
+            UserDefaults.standard.set(track.language, forKey: "audioLanguage")
+            player.preferredAudioLanguage = track.language
+        }
+    }
+
     func setPaused(_ paused: Bool) {
         player.paused = paused
         qsatip.setPaused(paused)
+        pictureInPicture.playbackChanged()
     }
 
     private func refresh(_ changes: Int) {
