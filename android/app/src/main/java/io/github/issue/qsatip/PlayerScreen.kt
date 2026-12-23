@@ -42,6 +42,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -211,14 +212,16 @@ private fun Timeline(player: TvPlayer, touch: () -> Unit) {
     var scrubbing by remember { mutableStateOf<Float?>(null) }
     val at = scrubbing?.toDouble() ?: player.position
     Column(Modifier.fillMaxWidth().background(Glass, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        val range = 0f..maxOf(player.duration.toFloat(), 1f)
+        val slider = remember(range) { SliderState(at.toFloat(), trackRange = range) }
+        slider.value = at.toFloat()
         Slider(
-            value = at.toFloat(),
+            state = slider,
             onValueChange = { scrubbing = it; touch() },
             onValueChangeFinished = {
                 scrubbing?.let { player.seek(it.toDouble()) }
                 scrubbing = null
             },
-            valueRange = 0f..maxOf(player.duration.toFloat(), 1f),
             colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White),
         )
         Row(verticalAlignment = Alignment.CenterVertically) {

@@ -5,7 +5,6 @@ package io.github.issue.qsatip
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -145,13 +144,12 @@ private fun LicenseList(back: () -> Unit, open: (LicensedPart) -> Unit) {
 @Composable
 private fun Row(part: LicensedPart, open: (LicensedPart) -> Unit) {
     ListItem(
-        headlineContent = { Text(part.name) },
+        onClick = { open(part) },
         supportingContent = {
             val details = listOf(part.version, part.license).filter { it.isNotEmpty() && it != SeeText }
             if (details.isNotEmpty()) Text(details.joinToString(" · "))
         },
-        modifier = Modifier.clickable { open(part) },
-    )
+    ) { Text(part.name) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -170,9 +168,9 @@ private fun LicensePage(part: LicensedPart, back: () -> Unit) {
         )
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             if (part.license != SeeText)
-                item { ListItem(headlineContent = { Text("License") }, trailingContent = { Text(part.license) }) }
+                item { ListItem(trailingContent = { Text(part.license) }) { Text("License") } }
             if (part.version.isNotEmpty())
-                item { ListItem(headlineContent = { Text("Version") }, trailingContent = { Text(part.version) }) }
+                item { ListItem(trailingContent = { Text(part.version) }) { Text("Version") } }
             if (part.source.isNotEmpty()) {
                 item {
                     TextButton({ context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(part.source))) }) {

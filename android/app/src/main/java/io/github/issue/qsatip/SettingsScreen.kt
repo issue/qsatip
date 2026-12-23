@@ -5,7 +5,6 @@ package io.github.issue.qsatip
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,24 +82,22 @@ private fun SettingsHome(tv: TvState, open: (String) -> Unit) {
             }
             tv.servers.forEachIndexed { row, server ->
                 ListItem(
-                    headlineContent = { Text(server.name) },
+                    onClick = { Core.selectServer(row) },
                     supportingContent = { Text(if (server.tuners.isEmpty()) server.host else "${server.host} · ${server.tuners}") },
                     trailingContent = {
                         if (row == tv.status.currentServer) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary)
                     },
-                    modifier = Modifier.clickable { Core.selectServer(row) },
-                )
+                ) { Text(server.name) }
             }
             Footnote("Servers on the network are found by themselves. Others can be added with +.")
             if (tv.manualServers.isNotEmpty()) {
                 SectionHeader("Added by hand")
                 tv.manualServers.forEach { address ->
                     ListItem(
-                        headlineContent = { Text(address) },
                         trailingContent = {
                             IconButton({ Core.removeManualServer(address) }) { Icon(Icons.Filled.Delete, "Remove") }
                         },
-                    )
+                    ) { Text(address) }
                 }
             }
 
@@ -128,15 +125,13 @@ private fun SettingsHome(tv: TvState, open: (String) -> Unit) {
 
             SectionHeader("Logos")
             ListItem(
-                headlineContent = { Text("Channel logos") },
                 trailingContent = { Switch(tv.logos.enabled, { Core.setLogosEnabled(it) }) },
-            )
+            ) { Text("Channel logos") }
             if (tv.logos.enabled) {
                 val status = tv.logos.status.ifEmpty { if (tv.logos.ready) "${tv.logos.count} logos in the list" else "" }
                 ListItem(
-                    headlineContent = { Text(status, style = MaterialTheme.typography.bodyMedium) },
                     trailingContent = { TextButton({ Core.reloadLogos() }) { Text("Reload") } },
-                )
+                ) { Text(status, style = MaterialTheme.typography.bodyMedium) }
                 if (tv.logos.ready) {
                     val countries = remember(tv.logos.ready) { Core.logoCountries() }
                     val automatic = tv.logos.automaticCountryName.let { if (it.isEmpty()) "Automatic" else "Automatic ($it)" }
@@ -152,27 +147,24 @@ private fun SettingsHome(tv: TvState, open: (String) -> Unit) {
 
             SectionHeader("Help")
             ListItem(
-                headlineContent = { Text("Log") },
+                onClick = { open("log") },
                 supportingContent = { Text("What the app did, to send along when something goes wrong.") },
-                modifier = Modifier.clickable { open("log") },
-            )
+            ) { Text("Log") }
 
             SectionHeader("About")
             val version = remember {
                 context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
             }
-            ListItem(headlineContent = { Text("Version") }, trailingContent = { Text(version) })
+            ListItem(trailingContent = { Text(version) }) { Text("Version") }
             ListItem(
-                headlineContent = { Text("Licenses") },
+                onClick = { open("licenses") },
                 supportingContent = { Text("GPL-3.0-or-later, and the parts from elsewhere") },
-                modifier = Modifier.clickable { open("licenses") },
-            )
+            ) { Text("Licenses") }
             ListItem(
-                headlineContent = { Text("github.com/issue/qsatip") },
-                modifier = Modifier.clickable {
+                onClick = {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/issue/qsatip")))
                 },
-            )
+            ) { Text("github.com/issue/qsatip") }
             Footnote("© 2026 Baris Altuncay", Modifier.padding(bottom = 24.dp))
         }
     }
@@ -217,10 +209,9 @@ private fun Choice(label: String, values: List<String>, selected: Int, onSelect:
     var open by remember { mutableStateOf(false) }
     Box {
         ListItem(
-            headlineContent = { Text(label) },
+            onClick = { open = true },
             trailingContent = { Text(values.getOrElse(selected) { "" }, color = MaterialTheme.colorScheme.primary) },
-            modifier = Modifier.clickable { open = true },
-        )
+        ) { Text(label) }
         DropdownMenu(open, { open = false }, Modifier.padding(horizontal = 8.dp)) {
             values.forEachIndexed { i, value ->
                 DropdownMenuItem(
@@ -236,14 +227,13 @@ private fun Choice(label: String, values: List<String>, selected: Int, onSelect:
 @Composable
 private fun Stepper(label: String, value: Int, range: IntRange, onChange: (Int) -> Unit) {
     ListItem(
-        headlineContent = { Text(label) },
         trailingContent = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconButton({ onChange(value - 1) }, enabled = value > range.first) { Icon(Icons.Filled.Remove, "Less") }
                 IconButton({ onChange(value + 1) }, enabled = value < range.last) { Icon(Icons.Filled.Add, "More") }
             }
         },
-    )
+    ) { Text(label) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
