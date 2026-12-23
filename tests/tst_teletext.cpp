@@ -60,11 +60,9 @@ QByteArray header(int page, int national, bool erase = true)
     return h;
 }
 
-// Wraps packets into one PES and the TS packets that carry it.
-QByteArray ts(quint16 pid, const QList<QByteArray> &packets)
+// The PES payload with the packets, from the data_identifier on.
+QByteArray payload(const QList<QByteArray> &packets)
 {
-    QByteArray pes;
-    pes += QByteArray::fromHex("000001bd");
     QByteArray body;
     body += char(0x10); // data_identifier
     for (const QByteArray &p : packets) {
@@ -75,6 +73,15 @@ QByteArray ts(quint16 pid, const QList<QByteArray> &packets)
         for (char c : p)
             body += char(reverse(quint8(c)));
     }
+    return body;
+}
+
+// Wraps packets into one PES and the TS packets that carry it.
+QByteArray ts(quint16 pid, const QList<QByteArray> &packets)
+{
+    QByteArray pes;
+    pes += QByteArray::fromHex("000001bd");
+    const QByteArray body = payload(packets);
     // A header of 36 bytes keeps the PES a multiple of 184, as EN 300 472 asks.
     QByteArray head = QByteArray::fromHex("8080") + char(36) + QByteArray(36, '\xff');
     const int length = int(head.size() + body.size());
@@ -186,6 +193,22 @@ private slots:
         QCOMPARE(cells[5][3].mosaicBits, quint8(0x3f));
         QCOMPARE(cells[5][4].foreground, quint8(3));
         QCOMPARE(cells[5][4].mosaicBits, quint8(0x38)); // "x"
+    }
+
+    void payloadFromADemuxer()
+    {
+        // No PID needed: the demuxer picked the stream.
+        TeletextDecoder d;
+        const QByteArray data = payload({packet(8, 0, header(0x88, 1)), packet(8, 22, text("Untertitel f}r alle"))});
+        d.feedPayload(data.constData(), data.size());
+        const auto page = d.page(0x888);
+        QVERIFY(page);
+        QVERIFY(page->rowText(22).startsWith(QStringLiteral("Untertitel für alle")));
+        // Not teletext: ignored.
+        const QByteArray other = QByteArray(1, '\x99') + data.mid(1);
+        TeletextDecoder e;
+        e.feedPayload(other.constData(), other.size());
+        QVERIFY(e.pages().isEmpty());
     }
 
     void damagedInput()

@@ -248,15 +248,25 @@ void TeletextDecoder::handlePes(const QByteArray &pes)
     const int start = 9 + quint8(pes[8]);
     if (start >= pes.size())
         return;
-    const quint8 dataIdentifier = quint8(pes[start]);
+    handlePayload(reinterpret_cast<const quint8 *>(pes.constData()) + start, pes.size() - start);
+}
+
+void TeletextDecoder::feedPayload(const char *data, qsizetype size)
+{
+    if (data && size > 0)
+        handlePayload(reinterpret_cast<const quint8 *>(data), size);
+}
+
+void TeletextDecoder::handlePayload(const quint8 *d, qsizetype size)
+{
+    const quint8 dataIdentifier = d[0];
     if (dataIdentifier < 0x10 || dataIdentifier > 0x1f)
         return;
-    const auto *d = reinterpret_cast<const quint8 *>(pes.constData());
-    int i = start + 1;
-    while (i + 2 <= pes.size()) {
+    qsizetype i = 1;
+    while (i + 2 <= size) {
         const quint8 id = d[i];
         const int length = d[i + 1];
-        if (i + 2 + length > pes.size())
+        if (i + 2 + length > size)
             break;
         // EBU teletext and teletext subtitles: 44 bytes.
         if ((id == 0x02 || id == 0x03) && length == 44) {

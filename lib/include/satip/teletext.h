@@ -58,6 +58,8 @@ public:
     void clear();
     // Whole TS packets; packets of other PIDs are skipped.
     void feed(const QByteArray &ts);
+    // One PES payload from the data_identifier on, as a demuxer gives it.
+    void feedPayload(const char *data, qsizetype size);
 
     // The newest subpage of a page.
     std::optional<TeletextPage> page(int number) const;
@@ -73,6 +75,7 @@ public:
 
 private:
     void handlePes(const QByteArray &pes);
+    void handlePayload(const quint8 *d, qsizetype size);
     void handlePacket(const quint8 *data); // 42 bytes, bit order fixed
 
     struct Magazine
