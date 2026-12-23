@@ -28,7 +28,6 @@
 #include <csignal>
 
 #include <clocale>
-#include <cstdio>
 
 #ifdef Q_OS_WIN
 #define NOMINMAX
@@ -66,10 +65,12 @@ bool desktopOpenGLUsable()
     if (format && SetPixelFormat(dc, format, &pfd)) {
         if (HGLRC context = wglCreateContext(dc)) {
             if (wglMakeCurrent(dc, context)) {
-                const char *version = reinterpret_cast<const char *>(glGetString(GL_VERSION));
-                int major = 0, minor = 0;
-                if (version && std::sscanf(version, "%d.%d", &major, &minor) == 2)
-                    usable = major > 2 || (major == 2 && minor >= 1);
+                // "major.minor[.release] [vendor text]"
+                const QList<QByteArray> parts =
+                    QByteArray(reinterpret_cast<const char *>(glGetString(GL_VERSION))).split(' ').value(0).split('.');
+                const int major = parts.value(0).toInt();
+                const int minor = parts.value(1).toInt();
+                usable = major > 2 || (major == 2 && minor >= 1);
                 wglMakeCurrent(nullptr, nullptr);
             }
             wglDeleteContext(context);
