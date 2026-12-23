@@ -4,6 +4,8 @@
 
 #include "channelstore.h"
 
+#include <satip/tunerequest.h>
+
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -17,6 +19,8 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QUrl>
+#include <QUrlQuery>
 
 #include <algorithm>
 
@@ -93,21 +97,50 @@ QStringList LogoIndex::countriesOfLanguage(const QString &language)
     return map.value(language.toLower());
 }
 
+namespace {
+
+struct Country
+{
+    int number; // ISO 3166 numeric, as in a terrestrial network id
+    const char *iso3;
+    const char *code; // in the collection
+};
+
+const Country Countries[]{
+    {8, "ALB", "al"},   {32, "ARG", "ar"},  {36, "AUS", "au"},  {40, "AUT", "at"},  {56, "BEL", "be"},
+    {76, "BRA", "br"},  {100, "BGR", "bg"}, {124, "CAN", "ca"}, {152, "CHL", "cl"}, {188, "CRI", "cr"},
+    {191, "HRV", "hr"}, {196, "CYP", "cy"}, {203, "CZE", "cz"}, {208, "DNK", "dk"}, {233, "EST", "ee"},
+    {246, "FIN", "fi"}, {250, "FRA", "fr"}, {276, "DEU", "de"}, {300, "GRC", "gr"}, {344, "HKG", "hk"},
+    {348, "HUN", "hu"}, {352, "ISL", "is"}, {356, "IND", "in"}, {360, "IDN", "id"}, {372, "IRL", "ie"},
+    {376, "ISR", "il"}, {380, "ITA", "it"}, {422, "LBN", "lb"}, {428, "LVA", "lv"}, {438, "LIE", "li"},
+    {440, "LTU", "lt"}, {442, "LUX", "lu"}, {458, "MYS", "my"}, {470, "MLT", "mt"}, {484, "MEX", "mx"},
+    {528, "NLD", "nl"}, {554, "NZL", "nz"}, {578, "NOR", "no"}, {608, "PHL", "ph"}, {616, "POL", "pl"},
+    {620, "PRT", "pt"}, {642, "ROU", "ro"}, {643, "RUS", "ru"}, {688, "SRB", "rs"}, {702, "SGP", "sg"},
+    {703, "SVK", "sk"}, {705, "SVN", "si"}, {710, "ZAF", "za"}, {724, "ESP", "es"}, {752, "SWE", "se"},
+    {756, "CHE", "ch"}, {784, "ARE", "ae"}, {792, "TUR", "tr"}, {804, "UKR", "ua"}, {826, "GBR", "uk"},
+    {840, "USA", "us"}};
+
+}
+
 QString LogoIndex::countryOfNetwork(quint16 onid)
 {
     if (onid < 0x2000 || onid > 0x21ff)
         return {};
-    static const QHash<int, QString> iso{
-        {8, u"al"_s},   {32, u"ar"_s},  {36, u"au"_s},  {40, u"at"_s},  {56, u"be"_s},  {76, u"br"_s},
-        {100, u"bg"_s}, {124, u"ca"_s}, {152, u"cl"_s}, {188, u"cr"_s}, {191, u"hr"_s}, {203, u"cz"_s},
-        {208, u"dk"_s}, {246, u"fi"_s}, {250, u"fr"_s}, {276, u"de"_s}, {300, u"gr"_s}, {344, u"hk"_s},
-        {348, u"hu"_s}, {352, u"is"_s}, {356, u"in"_s}, {360, u"id"_s}, {372, u"ie"_s}, {376, u"il"_s},
-        {380, u"it"_s}, {422, u"lb"_s}, {440, u"lt"_s}, {442, u"lu"_s}, {458, u"my"_s}, {470, u"mt"_s},
-        {484, u"mx"_s}, {528, u"nl"_s}, {554, u"nz"_s}, {578, u"no"_s}, {608, u"ph"_s}, {616, u"pl"_s},
-        {620, u"pt"_s}, {642, u"ro"_s}, {643, u"ru"_s}, {688, u"rs"_s}, {702, u"sg"_s}, {703, u"sk"_s},
-        {705, u"si"_s}, {710, u"za"_s}, {724, u"es"_s}, {752, u"se"_s}, {756, u"ch"_s}, {784, u"ae"_s},
-        {792, u"tr"_s}, {804, u"ua"_s}, {826, u"uk"_s}, {840, u"us"_s}};
-    return iso.value(onid - 0x2000);
+    for (const Country &c : Countries) {
+        if (c.number == onid - 0x2000)
+            return QString::fromLatin1(c.code);
+    }
+    return {};
+}
+
+QString LogoIndex::countryOfIso3(const QString &code)
+{
+    const QByteArray upper = code.toUpper().toLatin1();
+    for (const Country &c : Countries) {
+        if (upper == c.iso3)
+            return QString::fromLatin1(c.code);
+    }
+    return {};
 }
 
 LogoIndex::Hints LogoIndex::hintsFor(const Channel &channel, const QString &localCountry, const QString &listCountry)
@@ -317,6 +350,9 @@ LogoProvider::LogoProvider(QObject *parent) : QObject(parent)
 {
     m_enabled = QSettings().value(u"logos/enabled"_s, false).toBool();
     m_localCountry = QLocale::territoryToCode(QLocale::system().territory());
+    const QVariantMap saved = QSettings().value(u"logos/broadcastCountries"_s).toMap();
+    for (auto it = saved.cbegin(); it != saved.cend(); ++it)
+        m_broadcastCountries.insert(it.key(), it.value().toString());
     m_changedTimer.setSingleShot(true);
     m_changedTimer.setInterval(300);
     connect(&m_changedTimer, &QTimer::timeout, this, &LogoProvider::logosChanged);
@@ -424,11 +460,11 @@ QString LogoProvider::resolve(const Channel &channel) const
         return {};
     if (!channel.logo.isEmpty())
         return channel.logo;
-    const QString id = channel.originalName + u'|' + channel.name + u'|' + channel.serviceRef;
+    const QString id = channel.originalName + u'|' + channel.name + u'|' + channel.serviceRef + u'|' + channel.url;
     const auto it = m_resolved.constFind(id);
     if (it != m_resolved.constEnd())
         return *it;
-    const LogoIndex::Hints hints = LogoIndex::hintsFor(channel, m_localCountry, m_listCountry);
+    const LogoIndex::Hints hints = LogoIndex::hintsFor(channel, m_localCountry, areaCountry(channel));
     auto path = m_index.match(channel.originalName, hints);
     if (!path && channel.renamed())
         path = m_index.match(channel.name, hints);
@@ -453,7 +489,7 @@ QString LogoProvider::logoFor(const Channel &channel)
 QVariantList LogoProvider::candidatesFor(const Channel &channel) const
 {
     QVariantList list;
-    const LogoIndex::Hints hints = LogoIndex::hintsFor(channel, m_localCountry, m_listCountry);
+    const LogoIndex::Hints hints = LogoIndex::hintsFor(channel, m_localCountry, areaCountry(channel));
     for (const LogoIndex::Candidate &c : m_index.candidates(channel.originalName, hints))
         list << QVariantMap{{u"path"_s, c.path}, {u"url"_s, remoteUrl(c.path)}, {u"country"_s, c.country}};
     return list;
@@ -487,6 +523,58 @@ void LogoProvider::setChannelNames(const QStringList &names)
         return;
     m_channelNames = names;
     updateListCountry();
+}
+
+void LogoProvider::setServer(const QString &uuid)
+{
+    if (uuid == m_server)
+        return;
+    m_server = uuid;
+    m_resolved.clear();
+}
+
+int LogoProvider::sourceOf(const satip::TuneRequest &tune)
+{
+    using satip::DeliverySystem;
+    const bool satellite = !tune.msys || *tune.msys == DeliverySystem::DvbS || *tune.msys == DeliverySystem::DvbS2;
+    return satellite && (tune.src || tune.pol) ? tune.src.value_or(1) : 0;
+}
+
+void LogoProvider::setBroadcastCountry(const QString &server, const satip::TuneRequest &tune, const QString &iso3)
+{
+    const QString country = LogoIndex::countryOfIso3(iso3);
+    if (server.isEmpty() || country.isEmpty())
+        return;
+    const QString key = server + u'/' + QString::number(sourceOf(tune));
+    if (m_broadcastCountries.value(key) == country)
+        return;
+    m_broadcastCountries.insert(key, country);
+    qCInfo(lcLogos) << "country from the time table:" << country << "for" << key;
+    QVariantMap saved;
+    for (auto it = m_broadcastCountries.cbegin(); it != m_broadcastCountries.cend(); ++it)
+        saved.insert(it.key(), it.value());
+    QSettings().setValue(u"logos/broadcastCountries"_s, saved);
+    m_resolved.clear();
+    if (!m_changedTimer.isActive())
+        m_changedTimer.start();
+}
+
+// Where the channel is watched: the network's time table, else the list.
+QString LogoProvider::areaCountry(const Channel &channel) const
+{
+    if (!m_server.isEmpty() && !m_broadcastCountries.isEmpty()) {
+        std::optional<satip::TuneRequest> tune;
+        if (channel.service)
+            tune = channel.service->tune;
+        else if (!channel.url.isEmpty())
+            tune = satip::TuneRequest::fromQuery(QUrl(channel.url).query(QUrl::FullyDecoded));
+        if (tune) {
+            const QString country = m_broadcastCountries.value(m_server + u'/' + QString::number(sourceOf(*tune)));
+            if (!country.isEmpty())
+                return country;
+        }
+    }
+    return m_listCountry;
 }
 
 void LogoProvider::updateListCountry()

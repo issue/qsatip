@@ -312,6 +312,7 @@ void TvController::addServer(const QString &address)
 void TvController::reloadChannels()
 {
     const ServerInfo *server = m_servers->server(m_currentServer);
+    m_logos->setServer(server ? server->uuid : QString());
     if (m_saveTimer.isActive())
         saveStore();
     m_store = ChannelStore{};
@@ -582,9 +583,9 @@ void TvController::play(int channelIndex)
     setMessage(tr("Tuning…"));
     m_pendingLoad = true;
     TuneRequest tune = entry->tune.value_or(TuneRequest{});
-    // SDT and EIT for the programme guide.
+    // SDT and EIT for the programme guide, TOT for the country of the logos.
     if (tune.pids && tune.pids->mode == PidList::Mode::List) {
-        for (quint16 pid : {si::Pid::Sdt, si::Pid::Eit}) {
+        for (quint16 pid : {si::Pid::Sdt, si::Pid::Eit, si::Pid::Tdt}) {
             if (!tune.pids->pids.contains(pid))
                 tune.pids->pids << pid;
         }
@@ -909,10 +910,17 @@ void TvController::startEpgCollection(const TuneRequest &tune)
             m_learnedStream = qMakePair(sdt.originalNetworkId, sdt.transportStreamId);
         learn();
     };
+    // Only one country is clear: on satellite the table often names several.
+    cb.time = [this, tune](const si::TimeInfo &time) {
+        QSet<QString> countries;
+        for (const si::TimeOffset &o : time.offsets)
+            countries.insert(o.country.toUpper());
+        if (time.fromTot && countries.size() == 1)
+            m_logos->setBroadcastCountry(m_serverUuid, tune, *countries.cbegin());
+    };
     si::Decoder::Options o;
     o.pmt = true;
     o.nit = false;
-    o.time = false;
     o.eitSchedule = true;
     o.eitOther = true;
     m_epgDecoder = std::make_unique<si::Decoder>(cb, o);
@@ -922,7 +930,7 @@ void TvController::updateTapPids()
 {
     if (!m_lease)
         return;
-    QList<quint16> pids{si::Pid::Pat, si::Pid::Sdt, si::Pid::Eit};
+    QList<quint16> pids{si::Pid::Pat, si::Pid::Sdt, si::Pid::Eit, si::Pid::Tdt};
     if (m_teletext->pid())
         pids << m_teletext->pid();
     else if (m_learnedPmtPid)

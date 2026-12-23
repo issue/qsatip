@@ -12,6 +12,9 @@
 #include <optional>
 
 struct Channel;
+namespace satip {
+struct TuneRequest;
+}
 class QNetworkAccessManager;
 class QNetworkReply;
 
@@ -59,6 +62,8 @@ public:
     static QStringList countriesOfLanguage(const QString &language);
     // The country of a terrestrial original_network_id (0x2000 + ISO 3166 number).
     static QString countryOfNetwork(quint16 onid);
+    // "DEU" -> "de", as ISO 3166 alpha-3 stands in the time offset table.
+    static QString countryOfIso3(const QString &code);
     static Hints hintsFor(const Channel &channel, const QString &localCountry, const QString &listCountry = {});
 
 private:
@@ -102,6 +107,14 @@ public:
     Q_INVOKABLE QVariantList search(const QString &text) const;
     // The original names of all channels, for the country of the list.
     void setChannelNames(const QStringList &names);
+    // The server whose channels are shown.
+    void setServer(const QString &uuid);
+    // The country the time offset table of a tuned transponder names: it
+    // counts for every channel of that server and satellite, saved across
+    // starts. Ahead of the list's country.
+    void setBroadcastCountry(const QString &server, const satip::TuneRequest &tune, const QString &iso3);
+    // The satellite a request is for, 0 for cable and terrestrial.
+    static int sourceOf(const satip::TuneRequest &tune);
     // Drops downloaded logos and the file list.
     Q_INVOKABLE void clearCache();
 
@@ -121,6 +134,7 @@ private:
     void download(const QString &path);
     void pump();
     void updateListCountry();
+    QString areaCountry(const Channel &channel) const;
 
     bool m_enabled = false;
     LogoIndex m_index;
@@ -128,6 +142,8 @@ private:
     QString m_localCountry;
     QStringList m_channelNames;
     QString m_listCountry;
+    QString m_server;
+    QHash<QString, QString> m_broadcastCountries; // "server/source" -> collection code
     QString m_status;
     QNetworkAccessManager *m_nam = nullptr;
     bool m_fetchingIndex = false;

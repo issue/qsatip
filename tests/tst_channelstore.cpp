@@ -404,6 +404,16 @@ private slots:
         QCOMPARE(LogoIndex::compact(u"n-tv"_s), u"ntv"_s);
         QCOMPARE(LogoIndex::countryOfNetwork(8468), u"de"_s);
         QCOMPARE(LogoIndex::countryOfNetwork(1), QString());
+        QCOMPARE(LogoIndex::countryOfIso3(u"DEU"_s), u"de"_s);
+        QCOMPARE(LogoIndex::countryOfIso3(u"gbr"_s), u"uk"_s);
+        QCOMPARE(LogoIndex::countryOfIso3(u"XYZ"_s), QString());
+        auto source = [](const char *query) {
+            return LogoProvider::sourceOf(*satip::TuneRequest::fromQuery(QString::fromLatin1(query)));
+        };
+        QCOMPARE(source("freq=610&sr=6900&msys=dvbc&mtype=64qam"), 0);
+        QCOMPARE(source("freq=538&msys=dvbt2&bw=8"), 0);
+        QCOMPARE(source("src=2&freq=11494&pol=h&msys=dvbs2&sr=22000"), 2);
+        QCOMPARE(source("freq=11494&pol=h&msys=dvbs&sr=22000"), 1);
 
         LogoIndex::Hints germany; // from the system language only
         germany.localCountry = u"de"_s;
