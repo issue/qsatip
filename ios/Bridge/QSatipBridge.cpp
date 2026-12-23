@@ -4,6 +4,7 @@
 
 #include "channelmodel.h"
 #include "epgupdater.h"
+#include "scancontroller.h"
 #include "mpvplayer.h" // for TvController's QPointer
 #include "servermodel.h"
 #include "tvcontroller.h"
@@ -20,6 +21,13 @@
 
 Q_IMPORT_PLUGIN(QSQLiteDriverPlugin)
 Q_IMPORT_PLUGIN(QSecureTransportBackend)
+
+// The core is a static library outside CMake here, so its resources need
+// this. Q_INIT_RESOURCE can't be used inside a namespace.
+static void initResources()
+{
+    Q_INIT_RESOURCE(scan_tables);
+}
 
 namespace qsatip {
 
@@ -65,6 +73,7 @@ void start(ChangeHandler handler, void *context)
     Core &c = core();
     if (c.app)
         return;
+    initResources();
     c.handler = handler;
     c.context = context;
 
@@ -124,7 +133,18 @@ void start(ChangeHandler handler, void *context)
     EpgUpdater *up = tv->guideUpdate();
     QObject::connect(up, &EpgUpdater::runningChanged, guide);
     QObject::connect(up, &EpgUpdater::progressChanged, guide);
-    c.changed(ServersChanged | ChannelsChanged | StatusChanged | GuideChanged);
+    ScanController *scan = tv->scan();
+    auto scanChanged = [] { core().changed(ScanChanged); };
+    QObject::connect(scan, &ScanController::stateChanged, scanChanged);
+    QObject::connect(scan, &ScanController::systemsChanged, scanChanged);
+    QObject::connect(scan, &ScanController::progressChanged, scanChanged);
+    QObject::connect(scan, &ScanController::foundChanged, scanChanged);
+    QObject::connect(scan, &ScanController::antennaChanged, scanChanged);
+    QObject::connect(scan, &ScanController::detectionFinished, [scan](const QVariantMap &found) {
+        for (auto it = found.begin(); it != found.end(); ++it)
+            scan->setAntenna(it.key().toInt(), it.value());
+    });
+    c.changed(ServersChanged | ChannelsChanged | StatusChanged | GuideChanged | ScanChanged);
 }
 
 std::vector<Server> servers()
@@ -284,6 +304,172 @@ GuideUpdate guideUpdate()
     u.progress = up->progress();
     u.status = str(up->status());
     return u;
+}
+
+namespace {
+
+ScanController *scanner()
+{
+    return core().tv ? core().tv->scan() : nullptr;
+}
+
+std::vector<ScanChoice> choices(const QVariantList &list, const QString &valueKey)
+{
+    std::vector<ScanChoice> out;
+    for (const QVariant &v : list) {
+        const QVariantMap m = v.toMap();
+        out.push_back({str(m.value(valueKey).toString()), str(m.value(QStringLiteral("name")).toString())});
+    }
+    return out;
+}
+
+}
+
+ScanState scanState()
+{
+    ScanState s;
+    const ScanController *scan = scanner();
+    if (!scan)
+        return s;
+    for (const QString &system : scan->systems())
+        s.systems.push_back(str(system));
+    s.running = scan->running();
+    s.detecting = scan->detecting();
+    s.hasResult = scan->hasResult();
+    s.progress = scan->progress();
+    s.status = str(scan->status());
+    s.tvCount = scan->tvCount();
+    s.radioCount = scan->radioCount();
+    s.transponderCount = scan->transponderCount();
+    for (const QString &name : scan->found())
+        s.found.push_back(str(name));
+    s.locked = scan->locked();
+    return s;
+}
+
+std::vector<ScanChoice> scanCountries(const std::string &system)
+{
+    const ScanController *scan = scanner();
+    return scan ? choices(scan->countries(QString::fromStdString(system)), QStringLiteral("code")) : std::vector<ScanChoice>{};
+}
+
+std::vector<ScanChoice> scanRegions(const std::string &system, const std::string &country)
+{
+    const ScanController *scan = scanner();
+    return scan ? choices(scan->regions(QString::fromStdString(system), QString::fromStdString(country)), QStringLiteral("file"))
+                : std::vector<ScanChoice>{};
+}
+
+std::string scanDefaultCountry(const std::string &system)
+{
+    const ScanController *scan = scanner();
+    return scan ? str(scan->defaultCountry(QString::fromStdString(system))) : std::string{};
+}
+
+bool startScan(const ScanOptions &o)
+{
+    ScanController *scan = scanner();
+    if (!scan)
+        return false;
+    const QString system = QString::fromStdString(o.system);
+    QVariantMap options;
+    if (system == u"dvbt") {
+        if (!o.region.empty())
+            options.insert(QStringLiteral("region"), QString::fromStdString(o.region));
+        else
+            options.insert(QStringLiteral("vhf"), o.vhf);
+    } else if (system == u"dvbc") {
+        if (!o.region.empty()) {
+            options.insert(QStringLiteral("region"), QString::fromStdString(o.region));
+        } else {
+            options.insert(QStringLiteral("frequency"), o.frequency);
+            options.insert(QStringLiteral("symbolRate"), o.symbolRate);
+            options.insert(QStringLiteral("modulation"), QString::fromStdString(o.modulation));
+        }
+    } else if (system == u"dvbs") {
+        options.insert(QStringLiteral("src"), o.src);
+        if (o.frequency > 0) {
+            options.insert(QStringLiteral("frequency"), o.frequency);
+            options.insert(QStringLiteral("polarization"), QString::fromStdString(o.polarization));
+            options.insert(QStringLiteral("symbolRate"), o.symbolRate);
+        }
+    }
+    return scan->start(system, options);
+}
+
+void cancelScan()
+{
+    if (ScanController *scan = scanner())
+        scan->cancel();
+}
+
+void saveScan()
+{
+    if (ScanController *scan = scanner())
+        scan->save();
+}
+
+void discardScan()
+{
+    if (ScanController *scan = scanner())
+        scan->discard();
+}
+
+std::vector<SatellitePosition> satellitePositions()
+{
+    std::vector<SatellitePosition> out;
+    const ScanController *scan = scanner();
+    if (!scan)
+        return out;
+    for (const QVariant &v : scan->satellitePositions()) {
+        const QVariantMap m = v.toMap();
+        out.push_back({m.value(QStringLiteral("orbital")).toInt(), str(m.value(QStringLiteral("name")).toString()),
+                       str(m.value(QStringLiteral("satellites")).toString())});
+    }
+    return out;
+}
+
+std::string positionName(int orbital)
+{
+    return str(ScanController::positionName(orbital));
+}
+
+std::vector<AntennaInput> antenna()
+{
+    std::vector<AntennaInput> out;
+    const ScanController *scan = scanner();
+    if (!scan)
+        return out;
+    for (const QVariant &v : scan->antenna()) {
+        if (v.isNull())
+            out.push_back({});
+        else
+            out.push_back({true, v.toInt()});
+    }
+    return out;
+}
+
+void setAntenna(int src, AntennaInput input)
+{
+    if (ScanController *scan = scanner())
+        scan->setAntenna(src, input.used ? QVariant(input.orbital) : QVariant());
+}
+
+void setInputCount(int count)
+{
+    if (ScanController *scan = scanner())
+        scan->setInputCount(count);
+}
+
+bool detectSatellites()
+{
+    ScanController *scan = scanner();
+    if (!scan)
+        return false;
+    QVariantList inputs;
+    for (int src = 1; src <= int(scan->antenna().size()); ++src)
+        inputs << src;
+    return scan->detectSatellites(inputs);
 }
 
 void play(int channelIndex)

@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var core: TvCore
     @State private var address = ""
+    @State private var scanning = false
 
     var body: some View {
         NavigationStack {
@@ -43,6 +44,16 @@ struct SettingsView: View {
                     Text("Servers on the network are found by themselves. Others can be added by address.")
                 }
 
+                if let server = core.currentServer {
+                    Section {
+                        Button("Search for Channels") { scanning = true }
+                    } header: {
+                        Text("Channels")
+                    } footer: {
+                        Text("Searches with the tuners of \(server.name). Stops what plays.")
+                    }
+                }
+
                 Section {
                     Picker("Receive via", selection: $core.transport) {
                         Text("RTP over UDP").tag(0)
@@ -64,6 +75,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .sheet(isPresented: $scanning) { ScanView() }
         }
     }
 

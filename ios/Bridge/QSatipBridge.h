@@ -93,7 +93,66 @@ struct GuideUpdate
     std::string status;
 };
 
-enum Change : int { ServersChanged = 1, ChannelsChanged = 2, StatusChanged = 4, GuideChanged = 8 };
+// The channel search on the current server.
+struct ScanState
+{
+    // What the server's tuners can do: "dvbt", "dvbc", "dvbs".
+    std::vector<std::string> systems;
+    bool running = false;
+    bool detecting = false;
+    // A search ended with channels to save or discard.
+    bool hasResult = false;
+    double progress = 0;
+    std::string status;
+    int tvCount = 0;
+    int radioCount = 0;
+    int transponderCount = 0;
+    // Names of the channels found so far.
+    std::vector<std::string> found;
+    bool locked = false;
+};
+
+// A country ("de", "Germany") or a region (its table file and name).
+struct ScanChoice
+{
+    std::string value;
+    std::string name;
+};
+
+struct SatellitePosition
+{
+    // In tenths of a degree, east positive.
+    int orbital = 0;
+    std::string name;
+    // "Astra 1KR/1L/1M/1N"
+    std::string satellites;
+};
+
+// What an input (src) of the server receives.
+struct AntennaInput
+{
+    bool used = false;
+    int orbital = 0;
+};
+
+struct ScanOptions
+{
+    std::string system;
+    // dvbt and dvbc: a table file from scanRegions(); empty for a band scan
+    // (dvbt) or a search from frequency (dvbc).
+    std::string region;
+    bool vhf = false;
+    // dvbc without region, and dvbs with a transponder of one's own (MHz).
+    double frequency = 0;
+    int symbolRate = 0;
+    std::string modulation;
+    // dvbs: the input, from 1.
+    int src = 1;
+    // "h" or "v"
+    std::string polarization;
+};
+
+enum Change : int { ServersChanged = 1, ChannelsChanged = 2, StatusChanged = 4, GuideChanged = 8, ScanChanged = 16 };
 
 // Called on the main thread with the Change flags that are new since the
 // last call.
@@ -125,6 +184,27 @@ std::vector<GuideEvent> searchGuide(const std::string &text);
 void updateGuide();
 void cancelGuideUpdate();
 GuideUpdate guideUpdate();
+
+ScanState scanState();
+std::vector<ScanChoice> scanCountries(const std::string &system);
+std::vector<ScanChoice> scanRegions(const std::string &system, const std::string &country);
+// The country of the system language, if the tables have it.
+std::string scanDefaultCountry(const std::string &system);
+// Stops playback, because the search needs the tuner. False when it can't start.
+bool startScan(const ScanOptions &options);
+void cancelScan();
+// Merges the result into the channel list, keeping order, names and favourites.
+void saveScan();
+void discardScan();
+
+// From the tuning tables, east to west.
+std::vector<SatellitePosition> satellitePositions();
+std::string positionName(int orbital);
+std::vector<AntennaInput> antenna();
+void setAntenna(int src, AntennaInput input);
+void setInputCount(int count);
+// Tries each input; what is found goes into the antenna setup.
+bool detectSatellites();
 
 void play(int channelIndex);
 void stop();

@@ -6,6 +6,7 @@ struct ChannelsView: View {
     @EnvironmentObject private var core: TvCore
     @Binding var playing: ChannelItem?
     @State private var search = ""
+    @State private var scanning = false
 
     var body: some View {
         NavigationStack {
@@ -19,10 +20,13 @@ struct ChannelsView: View {
                     if core.status.loadingChannels {
                         ProgressView("Loading channels…")
                     } else {
-                        ContentUnavailableView(
-                            "No channels",
-                            systemImage: "list.bullet",
-                            description: Text("This server has no channel list."))
+                        ContentUnavailableView {
+                            Label("No channels", systemImage: "list.bullet")
+                        } description: {
+                            Text("This server has no channel list of its own. Search for the channels it receives.")
+                        } actions: {
+                            Button("Search for Channels") { scanning = true }
+                        }
                     }
                 } else {
                     List(core.channels) { channel in
@@ -39,6 +43,7 @@ struct ChannelsView: View {
                     .refreshable { await core.importServerList() }
                 }
             }
+            .sheet(isPresented: $scanning) { ScanView() }
             .navigationTitle(core.currentServer?.name ?? "Channels")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, prompt: "Search channels")

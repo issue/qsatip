@@ -53,6 +53,33 @@ struct GuideUpdateItem {
     var status = ""
 }
 
+struct ScanStateItem {
+    var systems: [String] = []
+    var running = false
+    var detecting = false
+    var hasResult = false
+    var progress = 0.0
+    var status = ""
+    var tvCount = 0
+    var radioCount = 0
+    var transponderCount = 0
+    var found: [String] = []
+    var locked = false
+}
+
+struct ScanChoiceItem: Identifiable, Hashable {
+    var id: String { value }
+    let value: String
+    let name: String
+}
+
+struct SatellitePositionItem: Identifiable, Hashable {
+    var id: Int { orbital }
+    let orbital: Int
+    let name: String
+    let satellites: String
+}
+
 struct StatusItem {
     var currentServer = -1
     var currentChannel = -1
@@ -83,6 +110,9 @@ final class TvCore: ObservableObject {
     @Published private(set) var channels: [ChannelItem] = []
     @Published private(set) var status = StatusItem()
     @Published private(set) var guideUpdate = GuideUpdateItem()
+    @Published private(set) var scan = ScanStateItem()
+    /// Per input from 1: the orbital position it receives, nil when unused.
+    @Published private(set) var antenna: [Int?] = []
     /// Goes up whenever the guide has new data, for views to fetch again.
     @Published private(set) var guideVersion = 0
     @Published private(set) var audioTracks: [TsAudioTrack] = []
@@ -178,6 +208,41 @@ final class TvCore: ObservableObject {
             startMs: e.startMs, endMs: e.endMs)
     }
 
+    func scanCountries(_ system: String) -> [ScanChoiceItem] {
+        qsatip.scanCountries(std.string(system)).map { ScanChoiceItem(value: String($0.value), name: String($0.name)) }
+    }
+    func scanRegions(_ system: String, country: String) -> [ScanChoiceItem] {
+        qsatip.scanRegions(std.string(system), std.string(country))
+            .map { ScanChoiceItem(value: String($0.value), name: String($0.name)) }
+    }
+    func scanDefaultCountry(_ system: String) -> String { String(qsatip.scanDefaultCountry(std.string(system))) }
+    /// Stops playback first: the search needs the tuner.
+    @discardableResult
+    func startScan(_ options: qsatip.ScanOptions) -> Bool {
+        player.stop()
+        return qsatip.startScan(options)
+    }
+    func cancelScan() { qsatip.cancelScan() }
+    func saveScan() { qsatip.saveScan() }
+    func discardScan() { qsatip.discardScan() }
+
+    lazy var satellitePositions: [SatellitePositionItem] = qsatip.satellitePositions().map {
+        SatellitePositionItem(orbital: Int($0.orbital), name: String($0.name), satellites: String($0.satellites))
+    }
+    func positionName(_ orbital: Int) -> String { String(qsatip.positionName(Int32(orbital))) }
+    /// src counts from 1; nil marks the input unused.
+    func setAntenna(src: Int, orbital: Int?) {
+        var input = qsatip.AntennaInput()
+        input.used = orbital != nil
+        input.orbital = Int32(orbital ?? 0)
+        qsatip.setAntenna(Int32(src), input)
+    }
+    func setInputCount(_ count: Int) { qsatip.setInputCount(Int32(count)) }
+    func detectSatellites() {
+        player.stop()
+        _ = qsatip.detectSatellites()
+    }
+
     func setFilter(_ text: String) { qsatip.setChannelFilter(std.string(text)) }
     func play(_ channel: ChannelItem) {
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -237,6 +302,16 @@ final class TvCore: ObservableObject {
             let u = qsatip.guideUpdate()
             guideUpdate = GuideUpdateItem(running: u.running, progress: u.progress, status: String(u.status))
             guideVersion += 1
+        }
+        if changes & Int(qsatip.ScanChanged.rawValue) != 0 {
+            let s = qsatip.scanState()
+            scan = ScanStateItem(
+                systems: s.systems.map { String($0) }, running: s.running, detecting: s.detecting,
+                hasResult: s.hasResult, progress: s.progress, status: String(s.status),
+                tvCount: Int(s.tvCount), radioCount: Int(s.radioCount),
+                transponderCount: Int(s.transponderCount), found: s.found.map { String($0) },
+                locked: s.locked)
+            antenna = qsatip.antenna().map { $0.used ? Int($0.orbital) : nil }
         }
         if changes & Int(qsatip.StatusChanged.rawValue) != 0 {
             let s = qsatip.status()

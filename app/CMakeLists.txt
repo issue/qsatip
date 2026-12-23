@@ -71,6 +71,17 @@ target_link_libraries(qsatip_core PUBLIC satip::satip Qt6::Core Qt6::Network Qt6
 # Lets the app's QML registrations see the core's types.
 qt_extract_metatypes(qsatip_core)
 
+# Tuning data (dtv-scan-tables), readable at :/dtv-scan-tables. A static
+# library needs Q_INIT_RESOURCE(scan_tables) where it isn't linked by CMake.
+set(scan_tables_dir ${PROJECT_SOURCE_DIR}/third_party/dtv-scan-tables)
+file(GLOB_RECURSE scan_table_files RELATIVE ${scan_tables_dir} CONFIGURE_DEPENDS
+    ${scan_tables_dir}/dvb-s/* ${scan_tables_dir}/dvb-t/* ${scan_tables_dir}/dvb-c/*)
+list(TRANSFORM scan_table_files PREPEND ${scan_tables_dir}/)
+qt_add_resources(qsatip_core scan_tables
+    PREFIX /dtv-scan-tables
+    BASE ${scan_tables_dir}
+    FILES ${scan_table_files} ${scan_tables_dir}/COPYING ${scan_tables_dir}/COPYING.LGPL ${scan_tables_dir}/SOURCE)
+
 if(IOS)
     return()
 endif()
@@ -231,12 +242,3 @@ if(UNIX AND NOT APPLE)
             RENAME ${app_id}.svg COMPONENT app)
 endif()
 
-# Tuning data (dtv-scan-tables), readable at :/dtv-scan-tables.
-set(scan_tables_dir ${PROJECT_SOURCE_DIR}/third_party/dtv-scan-tables)
-file(GLOB_RECURSE scan_table_files RELATIVE ${scan_tables_dir} CONFIGURE_DEPENDS
-    ${scan_tables_dir}/dvb-s/* ${scan_tables_dir}/dvb-t/* ${scan_tables_dir}/dvb-c/*)
-list(TRANSFORM scan_table_files PREPEND ${scan_tables_dir}/)
-qt_add_resources(qsatip scan_tables
-    PREFIX /dtv-scan-tables
-    BASE ${scan_tables_dir}
-    FILES ${scan_table_files} ${scan_tables_dir}/COPYING ${scan_tables_dir}/COPYING.LGPL ${scan_tables_dir}/SOURCE)
