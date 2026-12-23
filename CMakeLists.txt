@@ -76,6 +76,9 @@ elseif(WIN32)
     set(CPACK_NSIS_INSTALLED_ICON_NAME bin\\qsatip.exe)
     set(CPACK_NSIS_DISPLAY_NAME qsatip)
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
+    # Without the version, so a new version replaces the old one.
+    set(CPACK_PACKAGE_INSTALL_DIRECTORY qsatip)
+    set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY qsatip)
     # The options page with the desktop icon checkbox only shows with this on;
     # adding to PATH stays off unless picked there.
     set(CPACK_NSIS_MODIFY_PATH ON)
