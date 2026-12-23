@@ -102,6 +102,11 @@ public:
     // iOS, where the picture only has a place once the player is open.
     void setResumeLastChannel(bool on) { m_resumeLastChannel = on; }
 
+    // For a player other than MpvPlayer: streamReady() says a stream starts,
+    // read from streamBuffer(), and videoStarted() reports the picture.
+    std::shared_ptr<satip::TsBuffer> streamBuffer() const;
+    void videoStarted();
+
     int currentServer() const { return m_currentServer; }
     int currentChannel() const { return m_channels->indexOfKey(m_currentKey); }
     QString channelName() const;
@@ -177,6 +182,7 @@ signals:
     void recordingCurrentChanged();
     void playingFileChanged();
     void playerChanged();
+    void streamReady();
     void currentServerChanged();
     void currentChannelChanged();
     void loadingChannelsChanged();

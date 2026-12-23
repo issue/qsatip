@@ -168,15 +168,24 @@ void TvController::setPlayer(MpvPlayer *player)
         connect(m_player, &MpvPlayer::playbackError, this,
                 [this](const QString &message) { setMessage(tr("Playback failed: %1").arg(message)); });
         connect(m_player, &MpvPlayer::videoRunningChanged, this, [this] {
-            if (m_player->videoRunning()) {
-                qCInfo(lcTv) << "video running";
-                setMessage({});
-            }
+            if (m_player->videoRunning())
+                videoStarted();
         });
         connect(m_player, &MpvPlayer::videoInfoChanged, this,
                 [this] { qCInfo(lcTv) << "video" << m_player->videoInfo(); });
     }
     emit playerChanged();
+}
+
+void TvController::videoStarted()
+{
+    qCInfo(lcTv) << "video running";
+    setMessage({});
+}
+
+std::shared_ptr<satip::TsBuffer> TvController::streamBuffer() const
+{
+    return m_lease ? m_lease->bufferHandle() : nullptr;
 }
 
 QString TvController::channelName() const
@@ -1163,11 +1172,13 @@ QVariantList TvController::searchGuide(const QString &text) const
 void TvController::loadIntoPlayer()
 {
     m_pendingLoad = false;
-    if (!m_player || !m_lease)
+    if (!m_lease)
         return;
     // mpv does not follow a PID change inside one stream, so it starts over.
     m_lease->buffer()->clear();
-    m_player->load(MpvSource::add(m_lease->bufferHandle()));
+    emit streamReady();
+    if (m_player)
+        m_player->load(MpvSource::add(m_lease->bufferHandle()));
 }
 
 void TvController::zap(int delta)
