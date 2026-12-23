@@ -58,7 +58,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.graphics.SurfaceTexture
-import android.view.Surface
 import android.view.TextureView
 import kotlinx.coroutines.delay
 import java.text.DateFormat
@@ -91,14 +90,12 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget) {
             factory = { context ->
                 TextureView(context).apply {
                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                        private var surface: Surface? = null
                         override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-                            surface = Surface(texture).also { player.setSurface(it) }
+                            player.setTexture(texture)
                         }
                         override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {}
                         override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-                            player.setSurface(null)
-                            surface?.release()
+                            player.setTexture(null)
                             return true
                         }
                         override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}

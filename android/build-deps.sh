@@ -68,9 +68,8 @@ for abi in arm64-v8a:android-arm64:aarch64:aarch64-linux-android; do
         )
     fi
 
-    # FFmpeg, LGPL: only what DVB and the app's recordings need. MediaCodec does
-    # the hard work where the phone can; FFmpeg's own decoders take over where
-    # it can't, as on damaged streams.
+    # FFmpeg, LGPL: only what DVB and the app's recordings need. The player
+    # drives MediaCodec itself; FFmpeg decodes where MediaCodec can't.
     ffmpeg_stamp=$prefix/.$ffmpeg-$(sed -n '/\.\/configure --prefix/,/>\/dev\/null/p' "$0" | shasum | cut -c1-12)
     if [ ! -f "$ffmpeg_stamp" ]; then
         rm -rf "$out/build/$name/$ffmpeg"
@@ -87,12 +86,10 @@ for abi in arm64-v8a:android-arm64:aarch64:aarch64-linux-android; do
                 --enable-shared --disable-static --enable-pic \
                 --disable-programs --disable-doc --disable-debug --disable-autodetect \
                 --disable-everything \
-                --enable-jni --enable-mediacodec \
                 --enable-protocol=file \
                 --enable-demuxer=mpegts \
                 --enable-parser=h264,hevc,mpegvideo,mpegaudio,ac3,aac,aac_latm,dvbsub \
                 --enable-decoder=h264,hevc,mpeg2video,mp2,mp2float,mp3,mp3float,ac3,eac3,aac,aac_latm,dvbsub \
-                --enable-decoder=h264_mediacodec,hevc_mediacodec,mpeg2_mediacodec \
                 --enable-filter=buffer,buffersink,bwdif \
                 --enable-bsf=extract_extradata,h264_mp4toannexb,hevc_mp4toannexb \
                 --enable-swresample --enable-swscale --disable-avdevice >/dev/null

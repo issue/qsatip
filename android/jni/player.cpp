@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Baris Altuncay
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The app's player: FFmpeg reads and decodes the stream, MediaCodec through
-// FFmpeg where the phone can and FFmpeg's own decoders where it can't (as on
-// damaged data), AAudio plays the sound and keeps the clock, and pictures go
-// to the surface of a SurfaceView.
+// The app's player: FFmpeg reads the stream. MediaCodec decodes progressive
+// video straight to the surface where the phone can; FFmpeg decodes the rest
+// (interlaced video, which phone decoders often refuse) and anything
+// MediaCodec gives up on, and those pictures are drawn on the surface here.
+// AAudio plays the sound and keeps the clock.
 
 #include "QSatipBridge.h"
 #include "TsSource.h"
@@ -13,10 +14,11 @@
 #include <android/log.h>
 #include <android/native_window_jni.h>
 #include <jni.h>
+#include <media/NdkMediaCodec.h>
+#include <media/NdkMediaFormat.h>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
-#include <libavcodec/jni.h>
 #include <libavfilter/avfilter.h>
 #include <libavfilter/buffersink.h>
 #include <libavfilter/buffersrc.h>
@@ -51,18 +53,14 @@ constexpr size_t MaxPictures = 16;
 constexpr double MaxPictureSpan = 2.0;
 constexpr double LowSound = 0.3;
 constexpr double MaxSound = 1.0;
+// Packets MediaCodec hasn't taken yet: their sound comes later in the stream.
+constexpr double MaxPending = 4.0;
+// MediaCodec holds this many pictures before the clock starts.
+constexpr size_t HardwarePreroll = 4;
+// MediaCodec taking packets and giving nothing back this long has given up.
+constexpr double Stalled = 3.0;
 
 #define LOG(...) __android_log_print(ANDROID_LOG_INFO, "qsatip.player", __VA_ARGS__)
-
-// FFmpeg's messages go to the log only while MediaCodec opens: damaged
-// streams make the decoders complain all the time.
-thread_local bool logFfmpeg = false;
-
-void ffmpegLog(void *, int level, const char *format, va_list args)
-{
-    if (logFfmpeg && level <= AV_LOG_WARNING)
-        __android_log_vprint(ANDROID_LOG_INFO, "qsatip.player", format, args);
-}
 
 double seconds(int64_t ts, AVRational tb)
 {
@@ -158,22 +156,23 @@ std::string codecName(const AVStream *st)
     return name;
 }
 
+const char *codecName(AVCodecID id)
+{
+    switch (id) {
+    case AV_CODEC_ID_MPEG2VIDEO:
+        return "MPEG-2";
+    case AV_CODEC_ID_H264:
+        return "H.264";
+    case AV_CODEC_ID_HEVC:
+        return "HEVC";
+    default:
+        return avcodec_get_name(id);
+    }
+}
+
 std::string videoInfo(const AVCodecContext *ctx, const AVFrame *frame)
 {
-    const char *codec;
-    switch (ctx->codec_id) {
-    case AV_CODEC_ID_MPEG2VIDEO:
-        codec = "MPEG-2";
-        break;
-    case AV_CODEC_ID_H264:
-        codec = "H.264";
-        break;
-    case AV_CODEC_ID_HEVC:
-        codec = "HEVC";
-        break;
-    default:
-        codec = avcodec_get_name(ctx->codec_id);
-    }
+    const char *codec = codecName(ctx->codec_id);
     std::string info = std::to_string(frame->width) + "\u00d7" + std::to_string(frame->height) + " " + codec;
     if (frame->color_trc == AVCOL_TRC_SMPTE2084)
         info += " HDR10";
@@ -356,6 +355,8 @@ public:
 
     void setPaused(bool paused);
     void selectAudio(int index) { m_wantAudio = index; }
+    // MediaCodec draws on the new surface.
+    void setWindow(ANativeWindow *window);
 
     TsSource &source() const { return *m_input; }
     // Done on the session's thread, before the next packet.
@@ -383,18 +384,23 @@ private:
     void run();
     bool open();
     void close();
-    AVCodecContext *openVideo(int index, bool hardware);
+    AVCodecContext *openVideo(int index);
+    bool openHardware(int index);
+    void feedHardware(const AVPacket *packet);
+    void pumpHardware();
+    void hardwareFailed(const char *what);
+    void closeHardware();
     AVCodecContext *openCodec(int index);
     int pickAudio() const;
     void switchAudio(int index);
     void reportTracks();
     void decodeVideo(const AVPacket *packet);
     void receiveVideo();
-    bool toSoftware();
     void decodeAudio(const AVPacket *packet);
     void videoFrame(AVFrame *frame);
     bool setUpDeinterlacer(const AVFrame *frame, AVRational tb);
     void queuePicture(const AVFrame *frame, AVRational tb);
+    void queueBuffer(ssize_t buffer, double at);
     void playAudio(const AVFrame *frame);
     void queued(double at);
     void startClock();
@@ -432,7 +438,15 @@ private:
     AVCodecContext *m_audioCtx = nullptr;
     int m_videoIndex = -1;
     int m_audioIndex = -1;
-    bool m_hardware = false;
+    // MediaCodec, drawing on m_codecWindow; packets wait in m_pending until
+    // it takes them, from a keyframe on.
+    std::atomic<bool> m_hardware{false};
+    AMediaCodec *m_codec = nullptr;
+    ANativeWindow *m_codecWindow = nullptr;
+    std::deque<AVPacket *> m_pending;
+    bool m_waitKey = true;
+    bool m_fed = false;
+    double m_lastOutput = 0;
 
     AVFilterGraph *m_graph = nullptr;
     AVFilterContext *m_source = nullptr;
@@ -448,12 +462,17 @@ private:
     int m_swrRate = 0;
     Sound m_sound;
 
-    // Decoded pictures with their stream time, for the drawing thread.
+    // Decoded pictures with their stream time, for the drawing thread: a
+    // frame from FFmpeg, or a MediaCodec output buffer.
     struct Picture
     {
         AVFrame *frame;
         double at;
+        ssize_t buffer = -1;
     };
+    // With m_mutex held: frees a picture without showing it.
+    void drop(Picture &p);
+    size_t heldBuffers() const;
     mutable std::mutex m_mutex;
     std::condition_variable m_changed;
     std::deque<Picture> m_pictures;
@@ -584,12 +603,25 @@ public:
 
     void setWindow(ANativeWindow *window)
     {
+        {
+            std::lock_guard lock(m_windowMutex);
+            if (m_window)
+                ANativeWindow_release(m_window);
+            m_window = window;
+            m_windowWidth = 0;
+            m_windowHeight = 0;
+        }
+        if (m_session && window)
+            m_session->setWindow(window);
+    }
+
+    // The surface, with a reference for the caller; null while there is none.
+    ANativeWindow *acquireWindow()
+    {
         std::lock_guard lock(m_windowMutex);
         if (m_window)
-            ANativeWindow_release(m_window);
-        m_window = window;
-        m_windowWidth = 0;
-        m_windowHeight = 0;
+            ANativeWindow_acquire(m_window);
+        return m_window;
     }
 
     // Draws on the surface, when there is one. Called on the drawing thread.
@@ -764,7 +796,14 @@ void Session::seekBytes(int64_t offset)
     {
         std::lock_guard lock(m_mutex);
         startOver();
+        if (m_codec)
+            AMediaCodec_flush(m_codec);
     }
+    for (AVPacket *packet : m_pending)
+        av_packet_free(&packet);
+    m_pending.clear();
+    m_waitKey = true;
+    m_fed = false;
     std::lock_guard lock(m_positionMutex);
     m_positions.clear();
 }
@@ -834,8 +873,12 @@ void Session::run()
                 switchAudio(want);
             if (packet->stream_index == (m_videoIndex >= 0 ? m_videoIndex : m_audioIndex))
                 notePosition(packet);
-            if (packet->stream_index == m_videoIndex)
+            if (packet->stream_index == m_videoIndex && m_hardware)
+                feedHardware(packet);
+            else if (packet->stream_index == m_videoIndex)
                 decodeVideo(packet);
+            else if (m_hardware)
+                pumpHardware();
             else if (packet->stream_index == m_audioIndex)
                 decodeAudio(packet);
             av_packet_unref(packet);
@@ -879,23 +922,23 @@ bool Session::open()
     m_videoIndex = av_find_best_stream(m_format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     m_audioIndex = pickAudio();
     if (m_videoIndex >= 0) {
-        m_videoCtx = openVideo(m_videoIndex, true);
-        m_hardware = m_videoCtx;
-        if (!m_videoCtx)
-            m_videoCtx = openVideo(m_videoIndex, false);
+        m_hardware = openHardware(m_videoIndex);
+        if (!m_hardware)
+            m_videoCtx = openVideo(m_videoIndex);
     }
     m_audioCtx = openCodec(m_audioIndex);
-    if (!m_videoCtx)
+    if (!m_videoCtx && !m_hardware)
         m_videoIndex = -1;
     if (!m_audioCtx)
         m_audioIndex = -1;
     LOG("playing stream %d (video) and %d (sound)", m_videoIndex, m_audioIndex);
     reportTracks();
-    return m_videoCtx || m_audioCtx;
+    return m_videoCtx || m_hardware || m_audioCtx;
 }
 
 void Session::close()
 {
+    closeHardware();
     avcodec_free_context(&m_videoCtx);
     avcodec_free_context(&m_audioCtx);
     avfilter_graph_free(&m_graph);
@@ -913,50 +956,239 @@ void Session::close()
     }
     std::lock_guard lock(m_mutex);
     for (Picture &p : m_pictures)
-        av_frame_free(&p.frame);
+        drop(p);
     m_pictures.clear();
 }
 
-// MediaCodec through FFmpeg, giving pictures back in memory; or FFmpeg's
-// own decoder.
-AVCodecContext *Session::openVideo(int index, bool hardware)
+// FFmpeg's own decoder.
+AVCodecContext *Session::openVideo(int index)
 {
     const AVStream *st = m_format->streams[index];
-    const AVCodec *codec = nullptr;
-    if (hardware) {
-        switch (st->codecpar->codec_id) {
-        case AV_CODEC_ID_H264:
-            codec = avcodec_find_decoder_by_name("h264_mediacodec");
-            break;
-        case AV_CODEC_ID_HEVC:
-            codec = avcodec_find_decoder_by_name("hevc_mediacodec");
-            break;
-        case AV_CODEC_ID_MPEG2VIDEO:
-            codec = avcodec_find_decoder_by_name("mpeg2_mediacodec");
-            break;
-        default:
-            break;
-        }
-    } else {
-        codec = avcodec_find_decoder(st->codecpar->codec_id);
-    }
+    const AVCodec *codec = avcodec_find_decoder(st->codecpar->codec_id);
     if (!codec)
         return nullptr;
     AVCodecContext *ctx = avcodec_alloc_context3(codec);
     avcodec_parameters_to_context(ctx, st->codecpar);
     ctx->pkt_timebase = st->time_base;
-    if (!hardware) {
-        ctx->thread_count = 0;
-        ctx->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
-    }
-    logFfmpeg = hardware;
+    ctx->thread_count = 0;
+    ctx->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
     const int ret = avcodec_open2(ctx, codec, nullptr);
-    logFfmpeg = false;
-    LOG("video decoder %s, %dx%d, %d bytes of extradata: %s", codec->name, st->codecpar->width,
-        st->codecpar->height, st->codecpar->extradata_size, ret < 0 ? av_err2str(ret) : "open");
+    LOG("video decoder %s, %dx%d: %s", codec->name, st->codecpar->width, st->codecpar->height,
+        ret < 0 ? av_err2str(ret) : "open");
     if (ret < 0)
         avcodec_free_context(&ctx);
     return ctx;
+}
+
+// MediaCodec for progressive video, when there is a surface to draw on.
+bool Session::openHardware(int index)
+{
+    const AVCodecParameters *par = m_format->streams[index]->codecpar;
+    const char *mime = nullptr;
+    switch (par->codec_id) {
+    case AV_CODEC_ID_H264:
+        mime = "video/avc";
+        break;
+    case AV_CODEC_ID_HEVC:
+        mime = "video/hevc";
+        break;
+    case AV_CODEC_ID_MPEG2VIDEO:
+        mime = "video/mpeg2";
+        break;
+    default:
+        return false;
+    }
+    if (par->field_order != AV_FIELD_PROGRESSIVE && par->field_order != AV_FIELD_UNKNOWN) {
+        LOG("interlaced video: decoded by FFmpeg");
+        return false;
+    }
+    // The surface may come a moment after the stream.
+    ANativeWindow *window = nullptr;
+    for (int i = 0; i < 20 && !m_stop && !(window = m_player->acquireWindow()); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    if (!window)
+        return false;
+    AMediaCodec *codec = AMediaCodec_createDecoderByType(mime);
+    if (!codec) {
+        ANativeWindow_release(window);
+        return false;
+    }
+    AMediaFormat *format = AMediaFormat_new();
+    AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, mime);
+    AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, par->width);
+    AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_HEIGHT, par->height);
+    media_status_t status = AMediaCodec_configure(codec, format, window, nullptr, 0);
+    AMediaFormat_delete(format);
+    if (status == AMEDIA_OK)
+        status = AMediaCodec_start(codec);
+    char *name = nullptr;
+    AMediaCodec_getName(codec, &name);
+    LOG("video decoder MediaCodec %s, %dx%d: %s", name ? name : mime, par->width, par->height,
+        status == AMEDIA_OK ? "open" : "failed");
+    if (name)
+        AMediaCodec_releaseName(codec, name);
+    if (status != AMEDIA_OK) {
+        AMediaCodec_delete(codec);
+        ANativeWindow_release(window);
+        return false;
+    }
+    std::lock_guard lock(m_mutex);
+    m_codec = codec;
+    m_codecWindow = window;
+    m_waitKey = true;
+    m_fed = false;
+    return true;
+}
+
+void Session::setWindow(ANativeWindow *window)
+{
+    std::lock_guard lock(m_mutex);
+    if (!m_codec || window == m_codecWindow)
+        return;
+    if (AMediaCodec_setOutputSurface(m_codec, window) != AMEDIA_OK)
+        return;
+    ANativeWindow_acquire(window);
+    if (m_codecWindow)
+        ANativeWindow_release(m_codecWindow);
+    m_codecWindow = window;
+}
+
+void Session::feedHardware(const AVPacket *packet)
+{
+    if (m_waitKey) {
+        if (!(packet->flags & AV_PKT_FLAG_KEY))
+            return;
+        m_waitKey = false;
+    }
+    if (AVPacket *copy = av_packet_clone(packet))
+        m_pending.push_back(copy);
+    pumpHardware();
+    // The codec waits for its pictures to be shown; so do we, but not for long.
+    const AVRational tb = m_format->streams[m_videoIndex]->time_base;
+    auto span = [&] {
+        return m_pending.size() < 2 ? 0.0 : seconds(m_pending.back()->dts - m_pending.front()->dts, tb);
+    };
+    while (!m_stop && m_seekOffset < 0 && m_hardware && span() > MaxPending) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        pumpHardware();
+    }
+}
+
+// Gives MediaCodec the packets it has room for, and queues what it has done.
+void Session::pumpHardware()
+{
+    const AVRational tb = m_format->streams[m_videoIndex]->time_base;
+    while (!m_pending.empty()) {
+        const ssize_t index = AMediaCodec_dequeueInputBuffer(m_codec, 0);
+        if (index == AMEDIACODEC_INFO_TRY_AGAIN_LATER)
+            break;
+        if (index < 0)
+            return hardwareFailed("no input buffer");
+        AVPacket *packet = m_pending.front();
+        size_t capacity = 0;
+        uint8_t *data = AMediaCodec_getInputBuffer(m_codec, size_t(index), &capacity);
+        if (!data || size_t(packet->size) > capacity)
+            return hardwareFailed("input buffer too small");
+        memcpy(data, packet->data, size_t(packet->size));
+        const int64_t ts = packet->pts != AV_NOPTS_VALUE ? packet->pts : packet->dts;
+        const int64_t us = ts == AV_NOPTS_VALUE ? 0 : av_rescale_q(ts, tb, AVRational{1, 1000000});
+        if (AMediaCodec_queueInputBuffer(m_codec, size_t(index), 0, size_t(packet->size), uint64_t(us), 0) != AMEDIA_OK)
+            return hardwareFailed("data refused");
+        m_pending.pop_front();
+        av_packet_free(&packet);
+        if (!m_fed) {
+            m_fed = true;
+            m_lastOutput = now();
+        }
+    }
+    for (;;) {
+        AMediaCodecBufferInfo info;
+        const ssize_t index = AMediaCodec_dequeueOutputBuffer(m_codec, &info, 0);
+        if (index >= 0) {
+            m_lastOutput = now();
+            queueBuffer(index, double(info.presentationTimeUs) / 1e6);
+            if (!m_hardware)
+                return;
+            continue;
+        }
+        if (index == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED || index == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED)
+            continue;
+        if (index != AMEDIACODEC_INFO_TRY_AGAIN_LATER)
+            return hardwareFailed("decoding failed");
+        break;
+    }
+    // Taking data and giving nothing back, though no picture of its waits to
+    // be shown: it has given up without saying so.
+    if (!m_fed || m_paused || now() - m_lastOutput <= Stalled)
+        return;
+    {
+        std::lock_guard lock(m_mutex);
+        if (heldBuffers() > 0)
+            return;
+    }
+    hardwareFailed("stalled");
+}
+
+// FFmpeg's decoder takes over for the rest of the session, with the packets
+// MediaCodec hadn't taken yet.
+void Session::hardwareFailed(const char *what)
+{
+    LOG("MediaCodec %s: FFmpeg takes over", what);
+    closeHardware();
+    m_videoCtx = openVideo(m_videoIndex);
+    std::deque<AVPacket *> pending;
+    pending.swap(m_pending);
+    for (AVPacket *packet : pending) {
+        if (m_videoCtx)
+            decodeVideo(packet);
+        av_packet_free(&packet);
+    }
+}
+
+void Session::closeHardware()
+{
+    m_hardware = false;
+    {
+        std::lock_guard lock(m_mutex);
+        // Its buffers go with it.
+        for (auto it = m_pictures.begin(); it != m_pictures.end();) {
+            if (it->buffer >= 0) {
+                drop(*it);
+                it = m_pictures.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        if (m_codec) {
+            AMediaCodec_stop(m_codec);
+            AMediaCodec_delete(m_codec);
+            m_codec = nullptr;
+        }
+    }
+    if (m_codecWindow) {
+        ANativeWindow_release(m_codecWindow);
+        m_codecWindow = nullptr;
+    }
+    for (AVPacket *packet : m_pending)
+        av_packet_free(&packet);
+    m_pending.clear();
+}
+
+void Session::drop(Picture &p)
+{
+    if (p.frame)
+        av_frame_free(&p.frame);
+    else if (p.buffer >= 0 && m_codec)
+        AMediaCodec_releaseOutputBuffer(m_codec, size_t(p.buffer), false);
+    p.buffer = -1;
+}
+
+size_t Session::heldBuffers() const
+{
+    size_t n = 0;
+    for (const Picture &p : m_pictures)
+        n += p.buffer >= 0;
+    return n;
 }
 
 AVCodecContext *Session::openCodec(int index)
@@ -1038,52 +1270,19 @@ void Session::reportTracks()
 
 void Session::decodeVideo(const AVPacket *packet)
 {
-    // MediaCodec takes no more while its output is full.
-    for (int tries = 0; !m_stop && tries < 100; ++tries) {
-        const int sent = avcodec_send_packet(m_videoCtx, packet);
-        if (sent < 0 && sent != AVERROR(EAGAIN)) {
-            if (m_hardware)
-                LOG("MediaCodec took no data: %s", av_err2str(sent));
-            if (m_hardware && toSoftware())
-                continue;
-            return;
-        }
-        receiveVideo();
-        if (sent != AVERROR(EAGAIN))
-            return;
-    }
+    if (avcodec_send_packet(m_videoCtx, packet) < 0)
+        return;
+    receiveVideo();
 }
 
 void Session::receiveVideo()
 {
     AVFrame *frame = av_frame_alloc();
-    while (!m_stop) {
-        const int ret = avcodec_receive_frame(m_videoCtx, frame);
-        if (ret < 0) {
-            if (ret != AVERROR(EAGAIN) && ret != AVERROR_EOF && m_hardware) {
-                LOG("MediaCodec failed: %s", av_err2str(ret));
-                toSoftware();
-            }
-            break;
-        }
+    while (!m_stop && avcodec_receive_frame(m_videoCtx, frame) >= 0) {
         videoFrame(frame);
         av_frame_unref(frame);
     }
     av_frame_free(&frame);
-}
-
-// MediaCodec gave up, as some do on damaged data: FFmpeg's decoder takes over
-// for the rest of the session.
-bool Session::toSoftware()
-{
-    AVCodecContext *ctx = openVideo(m_videoIndex, false);
-    if (!ctx)
-        return false;
-    avcodec_free_context(&m_videoCtx);
-    m_videoCtx = ctx;
-    m_hardware = false;
-    avfilter_graph_free(&m_graph);
-    return true;
 }
 
 void Session::decodeAudio(const AVPacket *packet)
@@ -1246,6 +1445,22 @@ void Session::playAudio(const AVFrame *frame)
 
 // Called with m_mutex held, with the time of each queued frame: starts the
 // clock once enough is queued, and starts over on a jump in the timestamps.
+// A MediaCodec picture: like queuePicture, but it never waits, as the codec
+// stops giving pictures by itself while too many wait to be shown.
+void Session::queueBuffer(ssize_t buffer, double at)
+{
+    std::lock_guard lock(m_mutex);
+    if (m_stop || m_seekOffset >= 0) {
+        AMediaCodec_releaseOutputBuffer(m_codec, size_t(buffer), false);
+        return;
+    }
+    queued(at);
+    m_pictures.push_back({nullptr, at, buffer});
+    if (!m_clockStarted && heldBuffers() >= HardwarePreroll)
+        startClock();
+    m_changed.notify_all();
+}
+
 void Session::queued(double at)
 {
     if (!std::isnan(m_last) && std::fabs(at - m_last) > MaxJump)
@@ -1272,7 +1487,7 @@ void Session::startOver()
     m_sound.pause();
     m_sound.flush();
     for (Picture &p : m_pictures)
-        av_frame_free(&p.frame);
+        drop(p);
     m_pictures.clear();
     m_clockStarted = false;
     m_start = NAN;
@@ -1316,7 +1531,25 @@ void Session::show()
         m_changed.notify_all();
         // Late ones are dropped, but never the first.
         if (!std::isnan(t) && t - p.at > Late && m_reported) {
-            av_frame_free(&p.frame);
+            drop(p);
+            continue;
+        }
+        if (p.buffer >= 0) {
+            // MediaCodec draws it; released under the lock, as the codec may go.
+            AMediaCodec_releaseOutputBuffer(m_codec, size_t(p.buffer), true);
+            if (!m_reported) {
+                m_reported = true;
+                const AVStream *st = m_format->streams[m_videoIndex];
+                const AVRational sar = st->sample_aspect_ratio.num ? st->sample_aspect_ratio : st->codecpar->sample_aspect_ratio;
+                const double ratio = sar.num > 0 && sar.den > 0 ? double(sar.num) / sar.den : 1;
+                const int width = st->codecpar->width;
+                const int height = st->codecpar->height;
+                lock.unlock();
+                m_player->videoSize(java.env(), int(std::lround(width * ratio)), height);
+                m_player->started(java.env(), std::to_string(width) + "\u00d7" + std::to_string(height) + " "
+                                      + codecName(st->codecpar->codec_id));
+                lock.lock();
+            }
             continue;
         }
         lock.unlock();
@@ -1379,9 +1612,6 @@ extern "C" {
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *)
 {
     javaVm = vm;
-    // MediaCodec through FFmpeg needs Java.
-    av_jni_set_java_vm(vm, nullptr);
-    av_log_set_callback(ffmpegLog);
     return JNI_VERSION_1_6;
 }
 

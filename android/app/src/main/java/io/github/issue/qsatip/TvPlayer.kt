@@ -3,6 +3,7 @@
 package io.github.issue.qsatip
 
 import android.content.Context
+import android.graphics.SurfaceTexture
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface
@@ -22,8 +23,9 @@ enum class PlayerMode { NONE, LIVE, TIMESHIFT, FILE }
 data class AudioTrack(val index: Int, val title: String)
 
 /**
- * The app's player, in native code: FFmpeg reads and decodes, with MediaCodec where the
- * phone can, and AAudio plays the sound. Pictures go to the surface given with [setSurface].
+ * The app's player, in native code: FFmpeg reads, MediaCodec decodes where the phone can and
+ * FFmpeg where it can't, and AAudio plays the sound. Pictures go to the texture given with
+ * [setTexture].
  */
 class TvPlayer(private val context: Context) {
     private val main = Handler(Looper.getMainLooper())
@@ -65,7 +67,22 @@ class TvPlayer(private val context: Context) {
         Core.setStreamListener { if (!file) restart() }
     }
 
-    fun setSurface(surface: Surface?) = nativeSetSurface(handle, surface)
+    private var texture: SurfaceTexture? = null
+    private var surface: Surface? = null
+
+    fun setTexture(texture: SurfaceTexture?) {
+        this.texture = texture
+        renewSurface()
+    }
+
+    // Once drawn on by the CPU, a surface can't take MediaCodec's pictures: each
+    // playback gets a new one on the same texture.
+    private fun renewSurface() {
+        val old = surface
+        surface = texture?.let { Surface(it) }
+        nativeSetSurface(handle, surface)
+        old?.release()
+    }
 
     /** Starts over on the core's current stream, after a zap or a reconnect. */
     fun restart() {
@@ -73,6 +90,7 @@ class TvPlayer(private val context: Context) {
         file = false
         val capacity = ringCapacity()
         val ring = File(context.cacheDir, "timeshift.ts").path
+        renewSurface()
         if (nativePlayLive(handle, languages(), ring, capacity))
             begin(if (capacity > 0) PlayerMode.TIMESHIFT else PlayerMode.LIVE)
     }
@@ -81,6 +99,7 @@ class TvPlayer(private val context: Context) {
     fun playFile(path: String, growing: Boolean) {
         reset()
         file = true
+        renewSurface()
         if (nativePlayFile(handle, path, growing, languages()))
             begin(PlayerMode.FILE)
     }

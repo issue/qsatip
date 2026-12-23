@@ -14,6 +14,6 @@ target_include_directories(qsatip_jni PRIVATE ${QSATIP_ANDROID_DEPS}/include)
 foreach(lib avformat avcodec avfilter swscale swresample avutil)
     target_link_libraries(qsatip_jni PRIVATE ${QSATIP_ANDROID_DEPS}/lib/lib${lib}.so)
 endforeach()
-target_link_libraries(qsatip_jni PRIVATE qsatip_bridge Qt6::Core aaudio android)
+target_link_libraries(qsatip_jni PRIVATE qsatip_bridge Qt6::Core aaudio android mediandk)
 # Android 15 and later can run with 16 KB memory pages.
 target_link_options(qsatip_jni PRIVATE -Wl,-z,max-page-size=16384)
