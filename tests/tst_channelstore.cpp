@@ -419,6 +419,28 @@ private slots:
         // Only a Chilean TVR and nothing says the channel is from there.
         QVERIFY(!index.match(u"TVR"_s, germany));
 
+        // A German list on a device set to another country: the list says
+        // where its channels are from, by the names that fit one country.
+        const QStringList german{u"Das Erste HD"_s, u"ProSieben"_s, u"SAT.1"_s, u"RTL"_s, u"n-tv"_s, u"TVR"_s};
+        QCOMPARE(index.dominantCountry(german), u"de"_s);
+        QCOMPARE(index.dominantCountry({u"Das Erste"_s, u"ProSieben"_s}), QString());
+        QCOMPARE(index.dominantCountry({u"Das Erste"_s, u"ProSieben"_s, u"SAT.1"_s, u"TVR"_s, u"BVN"_s,
+                                        u"France 3"_s, u"arte"_s}),
+                 u"de"_s);
+        QCOMPARE(index.dominantCountry({u"Das Erste"_s, u"ProSieben"_s, u"SAT.1"_s, u"TVR"_s, u"France 3"_s,
+                                        u"n-tv"_s, u"TVR"_s, u"TVR"_s, u"TVR"_s}),
+                 QString());
+        Channel rtl;
+        rtl.name = rtl.originalName = u"RTL"_s;
+        LogoIndex::Hints abroad = LogoIndex::hintsFor(rtl, u"US"_s);
+        QVERIFY(!index.match(u"RTL"_s, abroad));
+        // The list's country replaces the device's.
+        abroad = LogoIndex::hintsFor(rtl, u"US"_s, index.dominantCountry(german));
+        QCOMPARE(abroad.localCountry, u"de"_s);
+        QCOMPARE(index.match(u"RTL"_s, abroad), u"countries/germany/rtl-de.png"_s);
+        QCOMPARE(index.match(u"Das Erste HD"_s, abroad), u"countries/germany/das-erste-de.png"_s);
+        QVERIFY(!index.match(u"TVR"_s, abroad));
+
         // What the broadcast says wins over the system language.
         LogoIndex::Hints croatian = germany;
         croatian.countries = {{u"hr"_s, 40}};

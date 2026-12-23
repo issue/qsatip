@@ -222,6 +222,13 @@ void ChannelModel::setAccess(int access)
 
 void ChannelModel::rebuild()
 {
+    if (m_logos) {
+        QStringList names;
+        names.reserve(m_store->channels.size());
+        for (const Channel &c : std::as_const(m_store->channels))
+            names << c.originalName;
+        m_logos->setChannelNames(names);
+    }
     emit reorderChanged();
     updateNumbers();
     beginResetModel();

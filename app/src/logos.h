@@ -24,6 +24,8 @@ public:
     {
         // Country codes as the collection writes them ("de", "uk"), with weights.
         QHash<QString, int> countries;
+        // Where the channels are watched: where most of the list is from,
+        // else the device's country.
         QString localCountry;
     };
     struct Candidate
@@ -43,6 +45,9 @@ public:
     std::optional<QString> match(const QString &name, const Hints &hints) const;
     // All files for the name, best first, also weak ones; for choosing by hand.
     QList<Candidate> candidates(const QString &name, const Hints &hints) const;
+    // The country most of the names clearly belong to, from names whose
+    // logos are all of one country; empty when that is not clear.
+    QString dominantCountry(const QStringList &names) const;
     // Files whose name contains the text.
     QStringList search(const QString &text, int limit = 60) const;
 
@@ -54,7 +59,7 @@ public:
     static QStringList countriesOfLanguage(const QString &language);
     // The country of a terrestrial original_network_id (0x2000 + ISO 3166 number).
     static QString countryOfNetwork(quint16 onid);
-    static Hints hintsFor(const Channel &channel, const QString &localCountry);
+    static Hints hintsFor(const Channel &channel, const QString &localCountry, const QString &listCountry = {});
 
 private:
     struct Entry
@@ -95,6 +100,8 @@ public:
     // {path, url, country} for choosing by hand; url is the remote one.
     QVariantList candidatesFor(const Channel &channel) const;
     Q_INVOKABLE QVariantList search(const QString &text) const;
+    // The original names of all channels, for the country of the list.
+    void setChannelNames(const QStringList &names);
     // Drops downloaded logos and the file list.
     Q_INVOKABLE void clearCache();
 
@@ -113,11 +120,14 @@ private:
     void fetchIndex();
     void download(const QString &path);
     void pump();
+    void updateListCountry();
 
     bool m_enabled = false;
     LogoIndex m_index;
     QDateTime m_indexTime;
     QString m_localCountry;
+    QStringList m_channelNames;
+    QString m_listCountry;
     QString m_status;
     QNetworkAccessManager *m_nam = nullptr;
     bool m_fetchingIndex = false;

@@ -110,10 +110,11 @@ QString LogoIndex::countryOfNetwork(quint16 onid)
     return iso.value(onid - 0x2000);
 }
 
-LogoIndex::Hints LogoIndex::hintsFor(const Channel &channel, const QString &localCountry)
+LogoIndex::Hints LogoIndex::hintsFor(const Channel &channel, const QString &localCountry, const QString &listCountry)
 {
     Hints h;
-    h.localCountry = collectionCode(localCountry);
+    // The list says more than the device's settings.
+    h.localCountry = listCountry.isEmpty() ? collectionCode(localCountry) : listCountry;
     auto add = [&](const QString &country, int weight) {
         if (!country.isEmpty())
             h.countries[country] = std::max(h.countries.value(country), weight);
@@ -242,6 +243,34 @@ std::optional<QString> LogoIndex::match(const QString &name, const Hints &hints)
     return std::nullopt;
 }
 
+QString LogoIndex::dominantCountry(const QStringList &names) const
+{
+    QHash<QString, int> votes;
+    int total = 0;
+    for (const QString &name : names) {
+        const auto it = m_byKey.constFind(compact(name));
+        if (it == m_byKey.constEnd())
+            continue;
+        QSet<QString> countries;
+        for (const Entry &e : *it) {
+            if (!RegionCodes.contains(e.country))
+                countries.insert(e.country);
+        }
+        if (countries.size() != 1)
+            continue;
+        ++votes[*countries.cbegin()];
+        ++total;
+    }
+    QString best;
+    for (auto it = votes.cbegin(); it != votes.cend(); ++it) {
+        if (best.isEmpty() || it.value() > votes.value(best))
+            best = it.key();
+    }
+    if (best.isEmpty() || votes.value(best) < 3 || votes.value(best) * 2 <= total)
+        return {};
+    return best;
+}
+
 QList<LogoIndex::Candidate> LogoIndex::candidates(const QString &name, const Hints &hints) const
 {
     QList<Entry> entries;
@@ -331,6 +360,7 @@ void LogoProvider::loadIndex()
         m_index.setPaths(paths);
         m_indexTime = QDateTime::fromString(o.value(u"fetched"_s).toString(), Qt::ISODate);
         m_resolved.clear();
+        updateListCountry();
         emit readyChanged();
     }
     if (m_index.isEmpty() || !m_indexTime.isValid()
@@ -382,6 +412,7 @@ void LogoProvider::fetchIndex()
             f.commit();
         }
         qCInfo(lcLogos) << "logo list:" << m_index.size() << "logos";
+        updateListCountry();
         emit readyChanged();
         emit logosChanged();
     });
@@ -397,7 +428,7 @@ QString LogoProvider::resolve(const Channel &channel) const
     const auto it = m_resolved.constFind(id);
     if (it != m_resolved.constEnd())
         return *it;
-    const LogoIndex::Hints hints = LogoIndex::hintsFor(channel, m_localCountry);
+    const LogoIndex::Hints hints = LogoIndex::hintsFor(channel, m_localCountry, m_listCountry);
     auto path = m_index.match(channel.originalName, hints);
     if (!path && channel.renamed())
         path = m_index.match(channel.name, hints);
@@ -422,7 +453,7 @@ QString LogoProvider::logoFor(const Channel &channel)
 QVariantList LogoProvider::candidatesFor(const Channel &channel) const
 {
     QVariantList list;
-    const LogoIndex::Hints hints = LogoIndex::hintsFor(channel, m_localCountry);
+    const LogoIndex::Hints hints = LogoIndex::hintsFor(channel, m_localCountry, m_listCountry);
     for (const LogoIndex::Candidate &c : m_index.candidates(channel.originalName, hints))
         list << QVariantMap{{u"path"_s, c.path}, {u"url"_s, remoteUrl(c.path)}, {u"country"_s, c.country}};
     return list;
@@ -448,6 +479,26 @@ void LogoProvider::clearCache()
     emit logosChanged();
     if (m_enabled)
         fetchIndex();
+}
+
+void LogoProvider::setChannelNames(const QStringList &names)
+{
+    if (names == m_channelNames)
+        return;
+    m_channelNames = names;
+    updateListCountry();
+}
+
+void LogoProvider::updateListCountry()
+{
+    const QString country = m_index.dominantCountry(m_channelNames);
+    if (country == m_listCountry)
+        return;
+    m_listCountry = country;
+    qCInfo(lcLogos) << "channel list country:" << (country.isEmpty() ? u"unclear"_s : country);
+    m_resolved.clear();
+    if (!m_changedTimer.isActive())
+        m_changedTimer.start();
 }
 
 void LogoProvider::download(const QString &path)
