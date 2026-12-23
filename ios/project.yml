@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: 2026 Baris Altuncay
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The iOS app. Generate the Xcode project with: xcodegen --spec ios/project.yml
+# First build the core: ios/build-core.sh <Qt for iOS folder>
+name: qsatip
+options:
+  bundleIdPrefix: io.github.issue
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+packages:
+  MPVKit:
+    url: https://github.com/mpvkit/MPVKit
+    exactVersion: 1.1.1
+targets:
+  qsatip:
+    type: application
+    platform: iOS
+    sources:
+      - App
+    dependencies:
+      - framework: ../build-ios-core/QSatipCore.xcframework
+        embed: false
+      # The LGPL build, not MPVKit-GPL.
+      - package: MPVKit
+        product: MPVKit
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: qsatip
+        CFBundleShortVersionString: "0.1.1"
+        CFBundleVersion: "1"
+        NSHumanReadableCopyright: Copyright 2026 Baris Altuncay, GPL-3.0-or-later
+        NSLocalNetworkUsageDescription: qsatip finds SAT>IP servers on your network and streams TV from them.
+        UIBackgroundModes: [audio]
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.issue.qsatip
+        SWIFT_VERSION: "5.0"
+        SWIFT_OBJC_INTEROP_MODE: objcxx
+        CLANG_CXX_LANGUAGE_STANDARD: c++17
+        TARGETED_DEVICE_FAMILY: "1,2"
+        # Qt for iOS has no arm64 simulator build.
+        EXCLUDED_ARCHS[sdk=iphonesimulator*]: arm64
+        # From build-ios-core/linker-flags.txt.
+        OTHER_LDFLAGS: >-
+          -framework CFNetwork -framework SystemConfiguration -framework Security -lz
+          -framework IOKit -framework CoreFoundation -framework Foundation
+          -framework UniformTypeIdentifiers -lm -framework MobileCoreServices -framework UIKit

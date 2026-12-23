@@ -1,0 +1,152 @@
+// SPDX-FileCopyrightText: 2026 Baris Altuncay
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QSatipCore
+import SwiftUI
+
+struct ServerItem: Identifiable, Hashable {
+    let id: Int
+    let name: String
+    let host: String
+    let tuners: String
+    let manual: Bool
+}
+
+struct ChannelItem: Identifiable, Hashable {
+    let id: Int
+    let number: Int
+    let name: String
+    let initials: String
+    let radio: Bool
+    let hd: Bool
+    let scrambled: Bool
+    let favourite: Bool
+    let playable: Bool
+    let nowTitle: String
+    let nowProgress: Double
+    let nextTitle: String
+    let logo: URL?
+}
+
+struct StatusItem {
+    var currentServer = -1
+    var currentChannel = -1
+    var channelName = ""
+    var channelNumber = 0
+    var loadingChannels = false
+    var message = ""
+    var streaming = false
+    var videoRunning = false
+    var paused = false
+    var hasSignal = false
+    var locked = false
+    var signalLevel = 0
+    var signalQuality = 0
+    var nowTitle = ""
+    var nowTime = ""
+    var nowProgress = 0.0
+    var nextTitle = ""
+    var nextTime = ""
+}
+
+/// The C++ core for SwiftUI. Everything runs on the main thread.
+@MainActor
+final class TvCore: ObservableObject {
+    static let shared = TvCore()
+
+    @Published private(set) var servers: [ServerItem] = []
+    @Published private(set) var channels: [ChannelItem] = []
+    @Published private(set) var status = StatusItem()
+
+    /// mpv draws into this; it lives as long as the app.
+    let videoView = VideoLayerView()
+
+    private var started = false
+
+    private init() {}
+
+    func start() {
+        guard !started else { return }
+        started = true
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        qsatip.start({ context, changes in
+            let core = Unmanaged<TvCore>.fromOpaque(context!).takeUnretainedValue()
+            MainActor.assumeIsolated { core.refresh(Int(changes)) }
+        }, context)
+        qsatip.setVideoLayer(Unmanaged.passUnretained(videoView.metalLayer).toOpaque())
+    }
+
+    var currentServer: ServerItem? {
+        servers.first { $0.id == status.currentServer }
+    }
+
+    func selectServer(_ server: ServerItem) { qsatip.selectServer(Int32(server.id)) }
+    func addServer(_ address: String) { qsatip.addServer(std.string(address)) }
+    func setFilter(_ text: String) { qsatip.setChannelFilter(std.string(text)) }
+    func play(_ channel: ChannelItem) { qsatip.play(Int32(channel.id)) }
+    func stop() { qsatip.stop() }
+    func setPaused(_ paused: Bool) { qsatip.setPaused(paused) }
+
+    private func refresh(_ changes: Int) {
+        if changes & Int(qsatip.ServersChanged.rawValue) != 0 {
+            var list: [ServerItem] = []
+            for (row, s) in qsatip.servers().enumerated() {
+                list.append(ServerItem(id: row, name: String(s.name), host: String(s.host),
+                                       tuners: String(s.tuners), manual: s.manual))
+            }
+            servers = list
+        }
+        if changes & Int(qsatip.ChannelsChanged.rawValue) != 0 {
+            var list: [ChannelItem] = []
+            for c in qsatip.channels() {
+                let logo = String(c.logo)
+                list.append(ChannelItem(
+                    id: Int(c.index), number: Int(c.number), name: String(c.name),
+                    initials: String(c.initials), radio: c.radio, hd: c.hd, scrambled: c.scrambled,
+                    favourite: c.favourite, playable: c.playable, nowTitle: String(c.nowTitle),
+                    nowProgress: c.nowProgress, nextTitle: String(c.nextTitle),
+                    logo: logo.isEmpty ? nil : URL(string: logo)))
+            }
+            channels = list
+        }
+        if changes & Int(qsatip.StatusChanged.rawValue) != 0 {
+            let s = qsatip.status()
+            status = StatusItem(
+                currentServer: Int(s.currentServer), currentChannel: Int(s.currentChannel),
+                channelName: String(s.channelName), channelNumber: Int(s.channelNumber),
+                loadingChannels: s.loadingChannels, message: String(s.message),
+                streaming: s.streaming, videoRunning: s.videoRunning, paused: s.paused,
+                hasSignal: s.hasSignal, locked: s.locked, signalLevel: Int(s.signalLevel),
+                signalQuality: Int(s.signalQuality), nowTitle: String(s.nowTitle),
+                nowTime: String(s.nowTime), nowProgress: s.nowProgress,
+                nextTitle: String(s.nextTitle), nextTime: String(s.nextTime))
+        }
+    }
+}
+
+/// A view backed by a CAMetalLayer that mpv draws into.
+final class VideoLayerView: UIView {
+    override class var layerClass: AnyClass { CAMetalLayer.self }
+    var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .black
+        metalLayer.pixelFormat = .bgra8Unorm
+        metalLayer.framebufferOnly = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let scale = window?.screen.scale ?? UIScreen.main.scale
+        metalLayer.contentsScale = scale
+        metalLayer.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+    }
+}
+
+/// Shows the one video view wherever the player is.
+struct VideoView: UIViewRepresentable {
+    func makeUIView(context: Context) -> VideoLayerView { TvCore.shared.videoView }
+    func updateUIView(_ view: VideoLayerView, context: Context) {}
+}
