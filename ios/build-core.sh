@@ -11,20 +11,8 @@ src=$(dirname "$here")
 out=${2:-$src/build-ios-core}
 host=$(dirname "$qt")/macos
 
-# mpv's headers, from the MPVKit release the app links (LGPL build).
-mpv_url=https://github.com/mpvkit/MPVKit/releases/download/1.1.1/Libmpv.xcframework.zip
-mpv_sum=260b538f948e077afc1516b44ae3a4849651ceb4ee501392c54108b748398305
-if [ ! -f "$out/mpv/include/mpv/client.h" ]; then
-    mkdir -p "$out/mpv"
-    curl -fsSL -o "$out/mpv/libmpv.zip" "$mpv_url"
-    echo "$mpv_sum  $out/mpv/libmpv.zip" | shasum -a 256 -c - >/dev/null
-    unzip -q -o "$out/mpv/libmpv.zip" -d "$out/mpv"
-    mkdir -p "$out/mpv/include"
-    cp -R "$out/mpv/Libmpv.xcframework/ios-arm64/Libmpv.framework/Headers/mpv" "$out/mpv/include/"
-    rm -rf "$out/mpv/libmpv.zip" "$out/mpv/Libmpv.xcframework"
-fi
-
-# FFmpeg's headers for the app's own player, from the same release.
+# FFmpeg's headers for the app's own player, from the MPVKit release the
+# app links (LGPL build).
 ffmpeg_base=https://github.com/mpvkit/MPVKit/releases/download/1.1.1
 ffmpeg_libs="
 avcodec e597b100ea857e45dacad62672009a6370b0964ce1c39d0af79863708934b985
@@ -56,8 +44,7 @@ for target in device:iphoneos:arm64 simulator:iphonesimulator:x86_64; do
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_OSX_SYSROOT="$sysroot" -DCMAKE_OSX_ARCHITECTURES="$arch" \
         -DQT_HOST_PATH="$host" \
-        -DSATIP_BUILD_CLI=OFF -DSATIP_BUILD_TESTS=OFF \
-        -DMPV_INCLUDE_DIR="$out/mpv/include" >/dev/null
+        -DSATIP_BUILD_CLI=OFF -DSATIP_BUILD_TESTS=OFF >/dev/null
     cmake --build "$out/$name" -j "$(sysctl -n hw.ncpu)" --target qsatip_bridge
 
     # Everything the bridge needs, as listed on the link line of a test

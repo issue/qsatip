@@ -1,12 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Baris Altuncay
 # SPDX-License-Identifier: GPL-3.0-or-later
-if(IOS)
-    # Only the core: the iOS app is SwiftUI and links libmpv from MPVKit, so
-    # only mpv's headers are needed here.
+if(IOS OR ANDROID)
+    # Only the core: the iOS and Android apps have their own UI and player.
     find_package(Qt6 6.5 REQUIRED COMPONENTS Core Network Sql)
-    find_path(MPV_INCLUDE_DIR mpv/client.h REQUIRED)
-    add_library(qsatip_mpv INTERFACE)
-    target_include_directories(qsatip_mpv INTERFACE ${MPV_INCLUDE_DIR})
 else()
     find_package(Qt6 6.5 REQUIRED COMPONENTS Gui Qml Quick QuickControls2 OpenGL Sql LinguistTools)
     find_package(PkgConfig)
@@ -49,8 +45,8 @@ if(UNIX AND NOT APPLE)
     find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
 endif()
 
-# Everything but the GUI: channels, EPG, recordings, streams, channel search
-# and playback. The desktop app and the iOS app both build on it.
+# Everything but the GUI and the player: channels, EPG, recordings, streams
+# and channel search. The desktop, iOS and Android apps build on it.
 qt_add_library(qsatip_core STATIC
     src/channelmodel.cpp src/channelmodel.h
     src/channelstore.cpp src/channelstore.h
@@ -61,13 +57,12 @@ qt_add_library(qsatip_core STATIC
     src/teletextmodel.cpp src/teletextmodel.h
     src/logos.cpp src/logos.h
     src/scancontroller.cpp src/scancontroller.h
-    src/mpvplayer.cpp src/mpvplayer.h
-    src/mpvsource.cpp src/mpvsource.h
+    src/player.h
     src/servermodel.cpp src/servermodel.h
     src/tvcontroller.cpp src/tvcontroller.h
 )
 target_include_directories(qsatip_core PUBLIC src)
-target_link_libraries(qsatip_core PUBLIC satip::satip Qt6::Core Qt6::Network Qt6::Sql qsatip_mpv)
+target_link_libraries(qsatip_core PUBLIC satip::satip Qt6::Core Qt6::Network Qt6::Sql)
 # Lets the app's QML registrations see the core's types.
 qt_extract_metatypes(qsatip_core)
 
@@ -82,7 +77,7 @@ qt_add_resources(qsatip_core scan_tables
     BASE ${scan_tables_dir}
     FILES ${scan_table_files} ${scan_tables_dir}/COPYING ${scan_tables_dir}/COPYING.LGPL ${scan_tables_dir}/SOURCE)
 
-if(IOS)
+if(IOS OR ANDROID)
     return()
 endif()
 
@@ -92,6 +87,8 @@ qt_add_executable(qsatip
     src/teletextview.cpp src/teletextview.h
     src/theme.cpp src/theme.h
     src/mpvview.cpp src/mpvview.h
+    src/mpvplayer.cpp src/mpvplayer.h
+    src/mpvsource.cpp src/mpvsource.h
 )
 
 if(QT_KNOWN_POLICY_QTP0004)
@@ -132,6 +129,7 @@ qt_add_resources(qsatip icons
 
 target_link_libraries(qsatip PRIVATE
     qsatip_core
+    qsatip_mpv
     Qt6::Gui
     Qt6::Qml
     Qt6::Quick

@@ -10,6 +10,7 @@
 #include <QLoggingCategory>
 #include <QStandardPaths>
 #include <QStorageInfo>
+#include <QUrl>
 
 #include <mpv/client.h>
 
@@ -91,7 +92,7 @@ QString trackLabel(const QVariantMap &t)
 
 }
 
-MpvPlayer::MpvPlayer(QObject *parent) : QObject(parent)
+MpvPlayer::MpvPlayer(QObject *parent) : Player(parent)
 {
     m_mpv = mpv_create();
     if (!m_mpv)
@@ -295,6 +296,16 @@ void MpvPlayer::load(const QString &url)
     setPaused(false);
     m_live = url.startsWith(u"satip://");
     command({QStringLiteral("loadfile"), url});
+}
+
+void MpvPlayer::playFile(const QString &path)
+{
+    load(QUrl::fromLocalFile(path).toString());
+}
+
+void MpvPlayer::playBuffer(std::shared_ptr<satip::TsBuffer> buffer)
+{
+    load(MpvSource::add(std::move(buffer)));
 }
 
 void MpvPlayer::stop()

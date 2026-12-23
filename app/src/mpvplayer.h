@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include <QObject>
+#include "player.h"
+
 #include <QTimer>
 #include <QVariantList>
 
@@ -10,7 +11,7 @@ struct mpv_handle;
 
 // libmpv: playback, tracks, picture settings and the timeshift buffer. The
 // picture is drawn by a view: MpvView on the desktop, a Metal layer on iOS.
-class MpvPlayer : public QObject
+class MpvPlayer : public Player
 {
     Q_OBJECT
     Q_PROPERTY(bool videoRunning READ videoRunning NOTIFY videoRunningChanged)
@@ -59,13 +60,15 @@ public:
     mpv_handle *handle() const { return m_mpv; }
 
     Q_INVOKABLE void load(const QString &url);
-    Q_INVOKABLE void stop();
+    Q_INVOKABLE void stop() override;
+    void playFile(const QString &path) override;
+    void playBuffer(std::shared_ptr<satip::TsBuffer> buffer) override;
     Q_INVOKABLE void command(const QStringList &args);
     Q_INVOKABLE void setMpvProperty(const QString &name, const QString &value);
     Q_INVOKABLE QString mpvProperty(const QString &name) const;
 
-    bool videoRunning() const { return m_videoRunning; }
-    QString videoInfo() const { return m_videoInfo; }
+    bool videoRunning() const override { return m_videoRunning; }
+    QString videoInfo() const override { return m_videoInfo; }
     QVariantList audioTracks() const { return m_audioTracks; }
     QVariantList subtitleTracks() const { return m_subtitleTracks; }
     int volume() const { return m_volume; }
@@ -118,14 +121,11 @@ public:
     Q_INVOKABLE void goLive();
 
 signals:
-    void videoRunningChanged();
-    void videoInfoChanged();
     void tracksChanged();
     void volumeChanged();
     void pictureChanged();
     void languagesChanged();
     void audioDeviceChanged();
-    void playbackError(const QString &message);
     void timeshiftChanged();
     void playStateChanged();
     void positionChanged();

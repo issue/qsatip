@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "tvcontroller.h"
 
-#include "mpvplayer.h"
-#include "mpvsource.h"
+#include "player.h"
 
 #include <QCoreApplication>
 #include <QLoggingCategory>
@@ -159,19 +158,19 @@ TvController::~TvController()
     m_player.clear();
 }
 
-void TvController::setPlayer(MpvPlayer *player)
+void TvController::setPlayer(Player *player)
 {
     if (player == m_player)
         return;
     m_player = player;
     if (m_player) {
-        connect(m_player, &MpvPlayer::playbackError, this,
+        connect(m_player, &Player::playbackError, this,
                 [this](const QString &message) { setMessage(tr("Playback failed: %1").arg(message)); });
-        connect(m_player, &MpvPlayer::videoRunningChanged, this, [this] {
+        connect(m_player, &Player::videoRunningChanged, this, [this] {
             if (m_player->videoRunning())
                 videoStarted();
         });
-        connect(m_player, &MpvPlayer::videoInfoChanged, this,
+        connect(m_player, &Player::videoInfoChanged, this,
                 [this] { qCInfo(lcTv) << "video" << m_player->videoInfo(); });
     }
     emit playerChanged();
@@ -801,7 +800,7 @@ void TvController::playFile(const QString &path)
     emit currentChannelChanged();
     m_playingFile = path;
     emit playingFileChanged();
-    m_player->load(QUrl::fromLocalFile(path).toString());
+    m_player->playFile(path);
     setMessage({});
 }
 
@@ -1198,7 +1197,7 @@ void TvController::loadIntoPlayer()
     m_lease->buffer()->clear();
     emit streamReady();
     if (m_player)
-        m_player->load(MpvSource::add(m_lease->bufferHandle()));
+        m_player->playBuffer(m_lease->bufferHandle());
 }
 
 void TvController::zap(int delta)

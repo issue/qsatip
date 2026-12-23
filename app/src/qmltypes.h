@@ -9,6 +9,7 @@
 #include "epgupdater.h"
 #include "logos.h"
 #include "mpvplayer.h"
+#include "player.h"
 #include "scancontroller.h"
 #include "servermodel.h"
 #include "teletextmodel.h"
@@ -27,6 +28,13 @@ struct TvForeign
     QML_SINGLETON
 public:
     static TvController *create(QQmlEngine *, QJSEngine *) { return new TvController; }
+};
+
+struct PlayerForeign
+{
+    Q_GADGET
+    QML_FOREIGN(Player)
+    QML_ANONYMOUS
 };
 
 struct MpvPlayerForeign

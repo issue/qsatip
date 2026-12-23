@@ -21,7 +21,7 @@
 #include <QPointer>
 #include <QTimer>
 
-class MpvPlayer;
+class Player;
 class QNetworkAccessManager;
 
 // Servers, their channels and the stream that is playing.
@@ -47,7 +47,7 @@ class TvController : public QObject
     Q_PROPERTY(QStringList manualServers READ manualServers NOTIFY manualServersChanged)
     // A server was picked in an earlier run.
     Q_PROPERTY(bool hadServer READ hadServer CONSTANT)
-    Q_PROPERTY(MpvPlayer *player READ player WRITE setPlayer NOTIFY playerChanged)
+    Q_PROPERTY(Player *player READ player WRITE setPlayer NOTIFY playerChanged)
     Q_PROPERTY(int currentServer READ currentServer NOTIFY currentServerChanged)
     Q_PROPERTY(int currentChannel READ currentChannel NOTIFY currentChannelChanged)
     Q_PROPERTY(QString channelName READ channelName NOTIFY currentChannelChanged)
@@ -96,8 +96,8 @@ public:
     QString channelLogo() const;
     // The logo URL of any channel, empty when there is none (yet).
     Q_INVOKABLE QString logoOf(int channelIndex) const;
-    MpvPlayer *player() const { return m_player; }
-    void setPlayer(MpvPlayer *player);
+    Player *player() const { return m_player; }
+    void setPlayer(Player *player);
     // Whether the last channel plays again on start; on by default. Off on
     // iOS, where the picture only has a place once the player is open.
     void setResumeLastChannel(bool on) { m_resumeLastChannel = on; }
@@ -244,7 +244,7 @@ private:
     std::optional<quint16> m_learnedSid;
     std::optional<QPair<quint16, quint16>> m_learnedStream; // onid, tsid
     QNetworkAccessManager *m_nam;
-    QPointer<MpvPlayer> m_player;
+    QPointer<Player> m_player;
     bool m_resumeLastChannel = true;
     StreamBroker *m_broker;
     QPointer<StreamLease> m_lease; // live TV
