@@ -1,9 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Baris Altuncay
 # SPDX-License-Identifier: GPL-3.0-or-later
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Network Sql)
-
-qt_add_library(qsatip_bridge STATIC QSatipBridge.cpp QSatipBridge.h)
-target_link_libraries(qsatip_bridge PUBLIC qsatip_core)
+# The plugins' targets are known only where their module is found.
+find_package(Qt6 6.5 REQUIRED COMPONENTS Network Sql)
 qt_import_plugins(qsatip_bridge INCLUDE Qt6::QSQLiteDriverPlugin Qt6::QSecureTransportBackendPlugin)
 
 # Never built: its link line lists everything the app has to link, for

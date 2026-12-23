@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// The app core for Swift. Only standard C++ types, so Swift's C++ interop can
-// use it directly. Everything runs on the main thread.
+// The app core for the iOS and Android apps. Only standard C++ types, so
+// Swift's C++ interop can use it directly, and JNI with little code. Every
+// call runs on Qt's thread: the main thread on iOS, a thread of its own on
+// Android. Stream and TeletextSubtitles work on any thread.
 
 #include <memory>
 #include <string>
@@ -215,11 +217,11 @@ struct ScanOptions
 enum Change : int { ServersChanged = 1, ChannelsChanged = 2, StatusChanged = 4, GuideChanged = 8, ScanChanged = 16,
                     RecordingsChanged = 32, LogosChanged = 64 };
 
-// Called on the main thread with the Change flags that are new since the
+// Called on Qt's thread with the Change flags that are new since the
 // last call.
 using ChangeHandler = void (*)(void *context, int changes);
 
-// Starts Qt and the core. Call once, on the main thread.
+// Starts Qt and the core. Call once, on the thread Qt is to run on.
 void start(ChangeHandler handler, void *context);
 
 std::vector<Server> servers();
@@ -345,7 +347,7 @@ private:
     std::shared_ptr<void> m_buffer;
 };
 
-// Called on the main thread whenever a stream starts, after a zap or a
+// Called on Qt's thread whenever a stream starts, after a zap or a
 // reconnect too. The player then starts over with currentStream().
 using StreamHandler = void (*)(void *context);
 void setStreamHandler(StreamHandler handler, void *context);

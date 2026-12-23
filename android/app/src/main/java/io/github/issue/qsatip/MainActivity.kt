@@ -29,9 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
-    private var servers by mutableStateOf(listOf<List<String>>())
-    private var channels by mutableStateOf(listOf<List<String>>())
-    private var status by mutableStateOf("")
+    private var servers by mutableStateOf(listOf<Server>())
+    private var channels by mutableStateOf(listOf<Channel>())
+    private var status by mutableStateOf(Status())
     private var multicast: WifiManager.MulticastLock? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,28 +44,29 @@ class MainActivity : ComponentActivity() {
         }
         Core.start(this) { what -> refresh(what) }
         // For testing where discovery can't reach the servers, as in the emulator.
-        intent.getStringExtra("server")?.let { Core.nativeAddServer(it) }
-        refresh(Core.SERVERS_CHANGED or Core.CHANNELS_CHANGED or Core.STATUS_CHANGED)
+        intent.getStringExtra("server")?.let { Core.addServer(it) }
+        refresh(Core.ALL_CHANGED)
 
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 Scaffold { padding ->
                     Column(Modifier.fillMaxSize().padding(padding)) {
-                        Text(status, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                        Text(status.message, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                         LazyColumn {
                             items(servers.size) { row ->
                                 val s = servers[row]
                                 ListItem(
-                                    headlineContent = { Text(s[0]) },
-                                    supportingContent = { Text("${s[1]} · ${s[2]}") },
-                                    modifier = Modifier.clickable { Core.nativeSelectServer(row) },
+                                    headlineContent = { Text(s.name) },
+                                    supportingContent = { Text("${s.host} · ${s.tuners}") },
+                                    modifier = Modifier.clickable { Core.selectServer(row) },
                                 )
                             }
                             item { HorizontalDivider() }
                             items(channels) { c ->
                                 ListItem(
-                                    leadingContent = { Text(c[0]) },
-                                    headlineContent = { Text(c[1]) },
+                                    leadingContent = { Text(c.number.toString()) },
+                                    headlineContent = { Text(c.name) },
+                                    supportingContent = { Text(c.nowTitle) },
                                 )
                             }
                         }
@@ -82,10 +83,10 @@ class MainActivity : ComponentActivity() {
 
     private fun refresh(what: Int) {
         if (what and Core.SERVERS_CHANGED != 0)
-            servers = Core.nativeServers().map { it.split('\n') }
+            servers = Core.servers()
         if (what and Core.CHANNELS_CHANGED != 0)
-            channels = Core.nativeChannels().map { it.split('\n') }
+            channels = Core.channels()
         if (what and Core.STATUS_CHANGED != 0)
-            status = Core.nativeStatus()
+            status = Core.status()
     }
 }
