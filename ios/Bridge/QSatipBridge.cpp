@@ -189,6 +189,10 @@ void start(ChangeHandler handler, void *context)
     static char name[] = "qsatip";
     static char *argv[] = {name, nullptr};
     c.app = new QCoreApplication(argc, argv);
+    // Only for the main thread. Other threads, as the one of each stream,
+    // get Qt's usual dispatcher: on a device, queued calls never reached a
+    // stream's thread with the Core Foundation one.
+    qunsetenv("QT_EVENT_DISPATCHER_CORE_FOUNDATION");
     QCoreApplication::setApplicationName(QStringLiteral("qsatip"));
     QCoreApplication::setOrganizationName(QStringLiteral("qsatip"));
 
