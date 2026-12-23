@@ -78,6 +78,10 @@ void selectServer(int row);
 void addServer(const std::string &address);
 // Merges the server's own channel list into the saved one.
 void importServerList();
+// How RTSP channels are received: 0 RTP over UDP, 1 RTP over TCP, 2 HTTP.
+// Applies from the next channel.
+int transport();
+void setTransport(int transport);
 
 // The channels of the current server, without hidden ones.
 std::vector<Channel> channels();

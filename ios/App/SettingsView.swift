@@ -43,6 +43,18 @@ struct SettingsView: View {
                     Text("Servers on the network are found by themselves. Others can be added by address.")
                 }
 
+                Section {
+                    Picker("Receive via", selection: $core.transport) {
+                        Text("RTP over UDP").tag(0)
+                        Text("RTP over TCP").tag(1)
+                        Text("HTTP").tag(2)
+                    }
+                } header: {
+                    Text("Streaming")
+                } footer: {
+                    Text("TCP and HTTP get through networks that drop UDP, but react later to a weak signal. Applies from the next channel.")
+                }
+
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                     LabeledContent("License", value: "GPL-3.0-or-later")

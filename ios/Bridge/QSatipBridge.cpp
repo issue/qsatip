@@ -158,6 +158,17 @@ void importServerList()
         core().tv->importServerList();
 }
 
+int transport()
+{
+    return core().tv ? core().tv->transport() : 0;
+}
+
+void setTransport(int transport)
+{
+    if (core().tv)
+        core().tv->setTransport(transport);
+}
+
 std::vector<Channel> channels()
 {
     std::vector<Channel> list;

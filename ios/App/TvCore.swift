@@ -119,6 +119,15 @@ final class TvCore: ObservableObject {
         }
     }
 
+    /// 0 RTP over UDP, 1 RTP over TCP, 2 HTTP; from the next channel on.
+    var transport: Int {
+        get { Int(qsatip.transport()) }
+        set {
+            objectWillChange.send()
+            qsatip.setTransport(Int32(newValue))
+        }
+    }
+
     func setFilter(_ text: String) { qsatip.setChannelFilter(std.string(text)) }
     func play(_ channel: ChannelItem) {
         try? AVAudioSession.sharedInstance().setActive(true)
