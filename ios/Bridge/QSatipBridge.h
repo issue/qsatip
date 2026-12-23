@@ -276,6 +276,10 @@ int recordingPadBefore();
 int recordingPadAfter();
 void setRecordingPadding(int before, int after);
 
+// The last lines of the log, with debug output of the core, for bug reports.
+std::string logText();
+void clearLog();
+
 void play(int channelIndex);
 void stop();
 void setPaused(bool paused);

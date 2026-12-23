@@ -11,6 +11,8 @@
 #include "tvcontroller.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
+#include <QLoggingCategory>
 #include <QPointer>
 #include <QTimer>
 #include <QtPlugin>
@@ -18,6 +20,8 @@
 #include <satip/teletext.h>
 #include <satip/tsbuffer.h>
 
+#include <deque>
+#include <mutex>
 #include <utility>
 
 Q_IMPORT_PLUGIN(QSQLiteDriverPlugin)
@@ -69,12 +73,54 @@ std::string str(const QString &s)
 
 }
 
+namespace {
+
+std::mutex logMutex;
+std::deque<std::string> logLines;
+QtMessageHandler defaultHandler = nullptr;
+
+void keepLog(QtMsgType type, const QMessageLogContext &context, const QString &message)
+{
+    static const char *const names[] = {"debug", "warning", "critical", "fatal", "info"};
+    const QString line = QStringLiteral("%1 %2 %3: %4")
+                             .arg(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz")),
+                                  QLatin1String(names[qBound(0, int(type), 4)]),
+                                  QLatin1String(context.category ? context.category : "default"), message);
+    {
+        std::lock_guard lock(logMutex);
+        logLines.push_back(line.toStdString());
+        while (logLines.size() > 2000)
+            logLines.pop_front();
+    }
+    if (defaultHandler)
+        defaultHandler(type, context, message);
+}
+
+}
+
+std::string logText()
+{
+    std::lock_guard lock(logMutex);
+    std::string text;
+    for (const std::string &line : logLines)
+        text += line + '\n';
+    return text;
+}
+
+void clearLog()
+{
+    std::lock_guard lock(logMutex);
+    logLines.clear();
+}
+
 void start(ChangeHandler handler, void *context)
 {
     Core &c = core();
     if (c.app)
         return;
     initResources();
+    defaultHandler = qInstallMessageHandler(keepLog);
+    QLoggingCategory::setFilterRules(QStringLiteral("satip.*.debug=true\nqsatip.*.debug=true"));
     c.handler = handler;
     c.context = context;
 

@@ -86,6 +86,12 @@ struct SettingsView: View {
                     Text("For programmes planned in the Guide, as broadcasts rarely keep to the minute.")
                 }
 
+                Section {
+                    NavigationLink("Log") { LogView() }
+                } footer: {
+                    Text("What the app did, to send along when something goes wrong.")
+                }
+
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                     LabeledContent("License", value: "GPL-3.0-or-later")
