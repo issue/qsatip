@@ -15,7 +15,7 @@ ToolWindow {
     minimumWidth: 700
     minimumHeight: 440
 
-    required property MpvItem player
+    required property MpvPlayer player
     signal serverDetailsRequested(int row)
 
     property var languages: player.languageChoices()

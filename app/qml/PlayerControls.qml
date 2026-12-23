@@ -8,7 +8,7 @@ import QSatip
 // Audio, subtitles, volume and full screen; shown while the mouse moves.
 Rectangle {
     id: controls
-    required property MpvItem player
+    required property MpvPlayer player
     signal fullScreenClicked()
     signal guideClicked()
     signal infoClicked()

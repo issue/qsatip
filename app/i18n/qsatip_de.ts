@@ -602,7 +602,7 @@
     </message>
 </context>
 <context>
-    <name>MpvItem</name>
+    <name>MpvPlayer</name>
     <message>
         <source>Audio description</source>
         <translation>Audiodeskription</translation>

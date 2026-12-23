@@ -296,10 +296,13 @@ ApplicationWindow {
                 event.accepted = true
             }
 
-            MpvItem {
+            MpvPlayer {
                 id: player
-                anchors.fill: parent
                 Component.onCompleted: Tv.player = player
+            }
+            MpvView {
+                anchors.fill: parent
+                player: player
             }
 
             MouseArea {

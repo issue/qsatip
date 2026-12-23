@@ -53,7 +53,8 @@ qt_add_executable(qsatip
     src/logos.cpp src/logos.h
     src/theme.cpp src/theme.h
     src/scancontroller.cpp src/scancontroller.h
-    src/mpvitem.cpp src/mpvitem.h
+    src/mpvplayer.cpp src/mpvplayer.h
+    src/mpvview.cpp src/mpvview.h
     src/mpvsource.cpp src/mpvsource.h
     src/servermodel.cpp src/servermodel.h
     src/tvcontroller.cpp src/tvcontroller.h

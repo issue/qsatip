@@ -22,7 +22,7 @@
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
-class MpvItem;
+class MpvPlayer;
 class QNetworkAccessManager;
 
 // Servers, their channels and the stream that is playing.
@@ -50,7 +50,7 @@ class TvController : public QObject
     Q_PROPERTY(QStringList manualServers READ manualServers NOTIFY manualServersChanged)
     // A server was picked in an earlier run.
     Q_PROPERTY(bool hadServer READ hadServer CONSTANT)
-    Q_PROPERTY(MpvItem *player READ player WRITE setPlayer NOTIFY playerChanged)
+    Q_PROPERTY(MpvPlayer *player READ player WRITE setPlayer NOTIFY playerChanged)
     Q_PROPERTY(int currentServer READ currentServer NOTIFY currentServerChanged)
     Q_PROPERTY(int currentChannel READ currentChannel NOTIFY currentChannelChanged)
     Q_PROPERTY(QString channelName READ channelName NOTIFY currentChannelChanged)
@@ -99,8 +99,8 @@ public:
     QString channelLogo() const;
     // The logo URL of any channel, empty when there is none (yet).
     Q_INVOKABLE QString logoOf(int channelIndex) const;
-    MpvItem *player() const { return m_player; }
-    void setPlayer(MpvItem *player);
+    MpvPlayer *player() const { return m_player; }
+    void setPlayer(MpvPlayer *player);
 
     int currentServer() const { return m_currentServer; }
     int currentChannel() const { return m_channels->indexOfKey(m_currentKey); }
@@ -238,7 +238,7 @@ private:
     std::optional<quint16> m_learnedSid;
     std::optional<QPair<quint16, quint16>> m_learnedStream; // onid, tsid
     QNetworkAccessManager *m_nam;
-    QPointer<MpvItem> m_player;
+    QPointer<MpvPlayer> m_player;
     StreamBroker *m_broker;
     QPointer<StreamLease> m_lease; // live TV
     QPointer<satip::Stream> m_stream; // the session of m_lease

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Baris Altuncay
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "mpvitem.h"
+#include "mpvplayer.h"
 
 #include "mpvsource.h"
 
@@ -8,15 +8,10 @@
 #include <QFile>
 #include <QLocale>
 #include <QLoggingCategory>
-#include <QOpenGLContext>
-#include <QOpenGLFramebufferObject>
-#include <QQuickOpenGLUtils>
-#include <QQuickWindow>
 #include <QStandardPaths>
 #include <QStorageInfo>
 
 #include <mpv/client.h>
-#include <mpv/render_gl.h>
 
 #include <cmath>
 
@@ -50,11 +45,11 @@ QString languageName(const QString &codes)
         const QString code = raw.trimmed().toLower();
         QString name;
         if (code == u"nar")
-            name = MpvItem::tr("Audio description");
+            name = MpvPlayer::tr("Audio description");
         else if (code == u"qaa")
-            name = MpvItem::tr("Original language");
+            name = MpvPlayer::tr("Original language");
         else if (code == u"mul")
-            name = MpvItem::tr("Several languages");
+            name = MpvPlayer::tr("Several languages");
         else {
             const QLocale::Language lang = QLocale::codeToLanguage(code, QLocale::AnyLanguageCode);
             name = lang == QLocale::AnyLanguage ? raw.trimmed() : QLocale::languageToString(lang);
@@ -94,70 +89,9 @@ QString trackLabel(const QVariantMap &t)
     return parts.join(u' ');
 }
 
-void *getProcAddress(void *, const char *name)
-{
-    QOpenGLContext *ctx = QOpenGLContext::currentContext();
-    return ctx ? reinterpret_cast<void *>(ctx->getProcAddress(QByteArray(name))) : nullptr;
 }
 
-}
-
-class MpvRenderer : public QQuickFramebufferObject::Renderer
-{
-public:
-    explicit MpvRenderer(MpvItem *item) : m_item(item) {}
-
-    ~MpvRenderer() override
-    {
-        if (m_ctx)
-            mpv_render_context_free(m_ctx);
-    }
-
-    QOpenGLFramebufferObject *createFramebufferObject(const QSize &size) override
-    {
-        if (!m_ctx) {
-            mpv_opengl_init_params gl{&getProcAddress, nullptr};
-            mpv_render_param params[] = {
-                {MPV_RENDER_PARAM_API_TYPE, const_cast<char *>(MPV_RENDER_API_TYPE_OPENGL)},
-                {MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &gl},
-                {MPV_RENDER_PARAM_INVALID, nullptr},
-            };
-            if (mpv_render_context_create(&m_ctx, m_item->m_mpv, params) < 0)
-                qFatal("mpv_render_context_create failed");
-            mpv_render_context_set_update_callback(
-                m_ctx,
-                [](void *item) {
-                    QMetaObject::invokeMethod(static_cast<MpvItem *>(item), &QQuickItem::update, Qt::QueuedConnection);
-                },
-                m_item);
-            // mpv times frames by when they reach the screen.
-            mpv_render_context *ctx = m_ctx;
-            QObject::connect(m_item->window(), &QQuickWindow::frameSwapped, m_item->window(),
-                             [ctx] { mpv_render_context_report_swap(ctx); }, Qt::DirectConnection);
-        }
-        return QQuickFramebufferObject::Renderer::createFramebufferObject(size);
-    }
-
-    void render() override
-    {
-        QOpenGLFramebufferObject *fbo = framebufferObject();
-        mpv_opengl_fbo target{static_cast<int>(fbo->handle()), fbo->width(), fbo->height(), 0};
-        int flip = 0;
-        mpv_render_param params[] = {
-            {MPV_RENDER_PARAM_OPENGL_FBO, &target},
-            {MPV_RENDER_PARAM_FLIP_Y, &flip},
-            {MPV_RENDER_PARAM_INVALID, nullptr},
-        };
-        mpv_render_context_render(m_ctx, params);
-        QQuickOpenGLUtils::resetOpenGLState();
-    }
-
-private:
-    MpvItem *m_item;
-    mpv_render_context *m_ctx = nullptr;
-};
-
-MpvItem::MpvItem(QQuickItem *parent) : QQuickFramebufferObject(parent)
+MpvPlayer::MpvPlayer(QObject *parent) : QObject(parent)
 {
     m_mpv = mpv_create();
     if (!m_mpv)
@@ -187,8 +121,24 @@ MpvItem::MpvItem(QQuickItem *parent) : QQuickFramebufferObject(parent)
     // Do not stop to fill the cache at the live edge.
     mpv_set_option_string(m_mpv, "cache-pause", "no");
     applyCache();
-    mpv_request_log_messages(m_mpv, "error");
+    m_positionTimer = new QTimer(this);
+    m_positionTimer->setInterval(500);
+    connect(m_positionTimer, &QTimer::timeout, this, &MpvPlayer::refreshPosition);
+}
 
+void MpvPlayer::setOption(const char *name, const char *value)
+{
+    if (m_initialized)
+        qCWarning(lcMpv) << "option" << name << "set after mpv started";
+    mpv_set_option_string(m_mpv, name, value);
+}
+
+void MpvPlayer::initialize()
+{
+    if (m_initialized)
+        return;
+    m_initialized = true;
+    mpv_request_log_messages(m_mpv, "error");
     if (mpv_initialize(m_mpv) < 0)
         qFatal("mpv_initialize failed");
 
@@ -196,9 +146,6 @@ MpvItem::MpvItem(QQuickItem *parent) : QQuickFramebufferObject(parent)
     for (const char *name : {"video-params", "hwdec-current"})
         mpv_observe_property(m_mpv, 0, name, MPV_FORMAT_NONE);
     mpv_observe_property(m_mpv, 2, "pause", MPV_FORMAT_FLAG);
-    m_positionTimer = new QTimer(this);
-    m_positionTimer->setInterval(500);
-    connect(m_positionTimer, &QTimer::timeout, this, &MpvItem::refreshPosition);
     m_positionTimer->start();
     // Userdata 1: the track lists.
     for (const char *name : {"track-list", "aid", "sid"})
@@ -207,25 +154,18 @@ MpvItem::MpvItem(QQuickItem *parent) : QQuickFramebufferObject(parent)
     mpv_set_wakeup_callback(
         m_mpv,
         [](void *item) {
-            QMetaObject::invokeMethod(static_cast<MpvItem *>(item), &MpvItem::handleEvents, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(static_cast<MpvPlayer *>(item), &MpvPlayer::handleEvents, Qt::QueuedConnection);
         },
         this);
 }
 
-MpvItem::~MpvItem()
+MpvPlayer::~MpvPlayer()
 {
     mpv_set_wakeup_callback(m_mpv, nullptr, nullptr);
     mpv_terminate_destroy(m_mpv);
 }
 
-QQuickFramebufferObject::Renderer *MpvItem::createRenderer() const
-{
-    window()->setPersistentGraphics(true);
-    window()->setPersistentSceneGraph(true);
-    return new MpvRenderer(const_cast<MpvItem *>(this));
-}
-
-void MpvItem::applyCache()
+void MpvPlayer::applyCache()
 {
     QByteArray bytes = "150MiB";
     QByteArray back = "100MiB";
@@ -247,7 +187,7 @@ void MpvItem::applyCache()
     mpv_set_option_string(m_mpv, "demuxer-max-back-bytes", back.constData());
 }
 
-void MpvItem::setTimeshiftMinutes(int minutes)
+void MpvPlayer::setTimeshiftMinutes(int minutes)
 {
     minutes = qBound(0, minutes, 240);
     if (minutes == m_timeshiftMinutes)
@@ -257,13 +197,13 @@ void MpvItem::setTimeshiftMinutes(int minutes)
     emit timeshiftChanged();
 }
 
-void MpvItem::setPaused(bool paused)
+void MpvPlayer::setPaused(bool paused)
 {
     int flag = paused ? 1 : 0;
     mpv_set_property(m_mpv, "pause", MPV_FORMAT_FLAG, &flag);
 }
 
-void MpvItem::seekBy(double seconds)
+void MpvPlayer::seekBy(double seconds)
 {
     if (m_live) {
         seekTo(m_position + seconds);
@@ -272,7 +212,7 @@ void MpvItem::seekBy(double seconds)
     command({u"seek"_s, QString::number(seconds), u"relative"_s});
 }
 
-void MpvItem::seekTo(double seconds)
+void MpvPlayer::seekTo(double seconds)
 {
     double target = seconds;
     if (m_live) {
@@ -286,14 +226,14 @@ void MpvItem::seekTo(double seconds)
     emit positionChanged();
 }
 
-void MpvItem::goLive()
+void MpvPlayer::goLive()
 {
     if (m_live && m_bufferEnd > m_bufferStart)
         seekTo(m_bufferEnd);
     setPaused(false);
 }
 
-void MpvItem::refreshPosition()
+void MpvPlayer::refreshPosition()
 {
     if (!m_videoRunning) {
         if (m_position != 0 || m_bufferEnd != 0 || m_duration != 0) {
@@ -347,21 +287,24 @@ void MpvItem::refreshPosition()
     }
 }
 
-void MpvItem::load(const QString &url)
+void MpvPlayer::load(const QString &url)
 {
+    initialize();
     setVideoRunning(false);
     setPaused(false);
     m_live = url.startsWith(u"satip://");
     command({QStringLiteral("loadfile"), url});
 }
 
-void MpvItem::stop()
+void MpvPlayer::stop()
 {
     setVideoRunning(false);
+    if (!m_initialized)
+        return;
     command({QStringLiteral("stop")});
 }
 
-void MpvItem::command(const QStringList &args)
+void MpvPlayer::command(const QStringList &args)
 {
     QList<QByteArray> utf8;
     for (const QString &a : args)
@@ -375,12 +318,12 @@ void MpvItem::command(const QStringList &args)
         qCWarning(lcMpv) << "command" << args << "failed:" << mpv_error_string(err);
 }
 
-void MpvItem::setMpvProperty(const QString &name, const QString &value)
+void MpvPlayer::setMpvProperty(const QString &name, const QString &value)
 {
     mpv_set_property_string(m_mpv, name.toUtf8().constData(), value.toUtf8().constData());
 }
 
-QString MpvItem::mpvProperty(const QString &name) const
+QString MpvPlayer::mpvProperty(const QString &name) const
 {
     char *s = mpv_get_property_string(m_mpv, name.toUtf8().constData());
     const QString result = s ? QString::fromUtf8(s) : QString();
@@ -388,7 +331,7 @@ QString MpvItem::mpvProperty(const QString &name) const
     return result;
 }
 
-void MpvItem::setVideoRunning(bool running)
+void MpvPlayer::setVideoRunning(bool running)
 {
     if (running == m_videoRunning)
         return;
@@ -396,7 +339,7 @@ void MpvItem::setVideoRunning(bool running)
     emit videoRunningChanged();
 }
 
-void MpvItem::refreshInfo()
+void MpvPlayer::refreshInfo()
 {
     const QString w = mpvProperty(QStringLiteral("video-params/w"));
     const QString h = mpvProperty(QStringLiteral("video-params/h"));
@@ -413,7 +356,7 @@ void MpvItem::refreshInfo()
     }
 }
 
-void MpvItem::handleEvents()
+void MpvPlayer::handleEvents()
 {
     while (m_mpv) {
         mpv_event *event = mpv_wait_event(m_mpv, 0);
@@ -453,7 +396,7 @@ void MpvItem::handleEvents()
     }
 }
 
-void MpvItem::refreshTracks()
+void MpvPlayer::refreshTracks()
 {
     QVariantList audio;
     QVariantList subs;
@@ -487,27 +430,27 @@ void MpvItem::refreshTracks()
     }
 }
 
-void MpvItem::selectAudio(int id)
+void MpvPlayer::selectAudio(int id)
 {
     setMpvProperty(QStringLiteral("aid"), QString::number(id));
 }
 
-void MpvItem::selectSubtitle(int id)
+void MpvPlayer::selectSubtitle(int id)
 {
     setMpvProperty(QStringLiteral("sid"), id > 0 ? QString::number(id) : QStringLiteral("no"));
 }
 
-void MpvItem::cycleAudio()
+void MpvPlayer::cycleAudio()
 {
     command({QStringLiteral("cycle"), QStringLiteral("aid")});
 }
 
-void MpvItem::cycleSubtitle()
+void MpvPlayer::cycleSubtitle()
 {
     command({QStringLiteral("cycle"), QStringLiteral("sid")});
 }
 
-void MpvItem::setAspect(const QString &aspect)
+void MpvPlayer::setAspect(const QString &aspect)
 {
     static const QStringList known{u"auto"_s, u"16:9"_s, u"4:3"_s, u"21:9"_s, u"stretch"_s};
     const QString value = known.contains(aspect) ? aspect : u"auto"_s;
@@ -521,7 +464,7 @@ void MpvItem::setAspect(const QString &aspect)
     emit pictureChanged();
 }
 
-void MpvItem::setFill(bool fill)
+void MpvPlayer::setFill(bool fill)
 {
     if (fill == m_fill)
         return;
@@ -530,7 +473,7 @@ void MpvItem::setFill(bool fill)
     emit pictureChanged();
 }
 
-void MpvItem::setZoom(int zoom)
+void MpvPlayer::setZoom(int zoom)
 {
     zoom = qBound(0, zoom, 10);
     if (zoom == m_zoom)
@@ -541,7 +484,7 @@ void MpvItem::setZoom(int zoom)
     emit pictureChanged();
 }
 
-void MpvItem::setDeinterlace(const QString &mode)
+void MpvPlayer::setDeinterlace(const QString &mode)
 {
     const QString value = mode == u"yes" || mode == u"no" ? mode : u"auto"_s;
     if (value == m_deinterlace)
@@ -551,7 +494,7 @@ void MpvItem::setDeinterlace(const QString &mode)
     emit pictureChanged();
 }
 
-void MpvItem::setHardwareDecoding(bool on)
+void MpvPlayer::setHardwareDecoding(bool on)
 {
     if (on == m_hwdec)
         return;
@@ -582,7 +525,7 @@ QStringList languageCodes(const QString &code)
 
 }
 
-void MpvItem::applyLanguages()
+void MpvPlayer::applyLanguages()
 {
     QString audio = m_audioLanguage;
     if (audio.isEmpty())
@@ -595,7 +538,7 @@ void MpvItem::applyLanguages()
     mpv_set_option_string(m_mpv, "slang", slang.join(u',').toUtf8().constData());
 }
 
-void MpvItem::setAudioLanguage(const QString &code)
+void MpvPlayer::setAudioLanguage(const QString &code)
 {
     if (code == m_audioLanguage)
         return;
@@ -604,7 +547,7 @@ void MpvItem::setAudioLanguage(const QString &code)
     emit languagesChanged();
 }
 
-void MpvItem::setSubtitleLanguage(const QString &code)
+void MpvPlayer::setSubtitleLanguage(const QString &code)
 {
     if (code == m_subtitleLanguage)
         return;
@@ -613,7 +556,7 @@ void MpvItem::setSubtitleLanguage(const QString &code)
     emit languagesChanged();
 }
 
-void MpvItem::setAudioDevice(const QString &device)
+void MpvPlayer::setAudioDevice(const QString &device)
 {
     const QString value = device.isEmpty() ? u"auto"_s : device;
     if (value == m_audioDevice)
@@ -623,8 +566,9 @@ void MpvItem::setAudioDevice(const QString &device)
     emit audioDeviceChanged();
 }
 
-QVariantList MpvItem::audioDevices() const
+QVariantList MpvPlayer::audioDevices() const
 {
+    const_cast<MpvPlayer *>(this)->initialize();
     QVariantList result;
     mpv_node list;
     if (mpv_get_property(m_mpv, "audio-device-list", MPV_FORMAT_NODE, &list) < 0)
@@ -644,7 +588,7 @@ QVariantList MpvItem::audioDevices() const
     return result;
 }
 
-QVariantList MpvItem::languageChoices() const
+QVariantList MpvPlayer::languageChoices() const
 {
     static const char *codes[] = {"deu", "eng", "fra", "ita", "spa", "por", "nld", "pol", "ces", "slk", "hun",
                                   "ron", "bul", "hrv", "srp", "slv", "ell", "tur", "rus", "ukr", "dan", "swe",
@@ -666,14 +610,14 @@ QVariantList MpvItem::languageChoices() const
     return list;
 }
 
-void MpvItem::resetPicture()
+void MpvPlayer::resetPicture()
 {
     setAspect(u"auto"_s);
     setFill(false);
     setZoom(0);
 }
 
-void MpvItem::setVolume(int volume)
+void MpvPlayer::setVolume(int volume)
 {
     volume = qBound(0, volume, 130);
     if (volume == m_volume)
@@ -683,7 +627,7 @@ void MpvItem::setVolume(int volume)
     emit volumeChanged();
 }
 
-void MpvItem::setMuted(bool muted)
+void MpvPlayer::setMuted(bool muted)
 {
     if (muted == m_muted)
         return;

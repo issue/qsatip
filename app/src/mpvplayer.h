@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include <QQuickFramebufferObject>
+#include <QObject>
 #include <QTimer>
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
 struct mpv_handle;
 
-// libmpv rendering into a Qt Quick item (OpenGL).
-class MpvItem : public QQuickFramebufferObject
+// libmpv: playback, tracks, picture settings and the timeshift buffer. The
+// picture is drawn by a view: MpvView on the desktop, a Metal layer on iOS.
+class MpvPlayer : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
@@ -50,10 +51,14 @@ class MpvItem : public QQuickFramebufferObject
     Q_PROPERTY(double behindLive READ behindLive NOTIFY positionChanged)
 
 public:
-    explicit MpvItem(QQuickItem *parent = nullptr);
-    ~MpvItem() override;
+    explicit MpvPlayer(QObject *parent = nullptr);
+    ~MpvPlayer() override;
 
-    Renderer *createRenderer() const override;
+    // Options that must be set before mpv starts, such as "vo" and "wid".
+    void setOption(const char *name, const char *value);
+    // Starts mpv; done on first use. Views call it before they draw.
+    void initialize();
+    mpv_handle *handle() const { return m_mpv; }
 
     Q_INVOKABLE void load(const QString &url);
     Q_INVOKABLE void stop();
@@ -159,6 +164,5 @@ private:
     double m_duration = 0;
     bool m_live = false;
     QTimer *m_positionTimer = nullptr;
-
-    friend class MpvRenderer;
+    bool m_initialized = false;
 };

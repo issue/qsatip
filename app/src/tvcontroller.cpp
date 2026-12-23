@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "tvcontroller.h"
 
-#include "mpvitem.h"
+#include "mpvplayer.h"
 #include "mpvsource.h"
 
 #include <QCoreApplication>
@@ -159,21 +159,21 @@ TvController::~TvController()
     m_player.clear();
 }
 
-void TvController::setPlayer(MpvItem *player)
+void TvController::setPlayer(MpvPlayer *player)
 {
     if (player == m_player)
         return;
     m_player = player;
     if (m_player) {
-        connect(m_player, &MpvItem::playbackError, this,
+        connect(m_player, &MpvPlayer::playbackError, this,
                 [this](const QString &message) { setMessage(tr("Playback failed: %1").arg(message)); });
-        connect(m_player, &MpvItem::videoRunningChanged, this, [this] {
+        connect(m_player, &MpvPlayer::videoRunningChanged, this, [this] {
             if (m_player->videoRunning()) {
                 qCInfo(lcTv) << "video running";
                 setMessage({});
             }
         });
-        connect(m_player, &MpvItem::videoInfoChanged, this,
+        connect(m_player, &MpvPlayer::videoInfoChanged, this,
                 [this] { qCInfo(lcTv) << "video" << m_player->videoInfo(); });
     }
     emit playerChanged();
