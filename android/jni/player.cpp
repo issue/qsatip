@@ -879,7 +879,7 @@ void Session::run()
                 decodeVideo(packet);
             else if (m_hardware)
                 pumpHardware();
-            else if (packet->stream_index == m_audioIndex)
+            if (packet->stream_index == m_audioIndex)
                 decodeAudio(packet);
             av_packet_unref(packet);
         }
