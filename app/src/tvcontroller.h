@@ -202,7 +202,7 @@ private:
     QList<satip::Stream::Options> fallbacksFor(const satip::Stream::Options &options, const satip::TuneRequest &tune) const;
     void applyPins();
     satip::M3uEntry entryFor(int channelIndex) const;
-    void fetchServerList(bool merge);
+    void fetchServerList(bool merge, int attempt = 0);
     void saveStore();
     void startEpgCollection(const satip::TuneRequest &tune);
     void drainEpg();

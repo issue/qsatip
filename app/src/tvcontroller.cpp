@@ -349,7 +349,7 @@ void TvController::importServerList()
     fetchServerList(true);
 }
 
-void TvController::fetchServerList(bool merge)
+void TvController::fetchServerList(bool merge, int attempt)
 {
     const ServerInfo *server = m_servers->server(m_currentServer);
     if (!server)
@@ -362,16 +362,28 @@ void TvController::fetchServerList(bool merge)
     }
     m_loadingChannels = true;
     emit loadingChannelsChanged();
-    QNetworkReply *reply = m_nam->get(QNetworkRequest(url));
+    QNetworkRequest request(url);
+    request.setTransferTimeout(10000);
+    QNetworkReply *reply = m_nam->get(request);
     const QString uuid = server->uuid;
     const QUrl serverUrl = server->location;
-    connect(reply, &QNetworkReply::finished, this, [this, reply, uuid, serverUrl, merge] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, uuid, serverUrl, merge, attempt] {
         reply->deleteLater();
         if (uuid != m_serverUuid)
             return;
+        // The first request can fail while iOS or macOS still asks for
+        // local network access.
+        const auto error = reply->error();
+        if (error != QNetworkReply::NoError && error < QNetworkReply::ContentAccessDenied && attempt < 2) {
+            QTimer::singleShot(2000, this, [this, uuid, merge, attempt] {
+                if (uuid == m_serverUuid)
+                    fetchServerList(merge, attempt + 1);
+            });
+            return;
+        }
         m_loadingChannels = false;
         emit loadingChannelsChanged();
-        if (reply->error() != QNetworkReply::NoError) {
+        if (error != QNetworkReply::NoError) {
             setMessage(tr("Could not load the channel list: %1").arg(reply->errorString()));
             return;
         }
