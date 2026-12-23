@@ -72,6 +72,8 @@ struct Status
     double nowProgress = 0;
     std::string nextTitle;
     std::string nextTime;
+    // The channel that plays is being recorded.
+    bool recordingCurrent = false;
 };
 
 struct GuideEvent
@@ -93,6 +95,24 @@ struct GuideEvent
     double progress = -1;
     double startMs = 0;
     double endMs = 0;
+};
+
+struct RecordingItem
+{
+    std::string id;
+    std::string channelName;
+    std::string title;
+    std::string description;
+    // Without padding, in milliseconds since 1970.
+    double startMs = 0;
+    double endMs = 0;
+    // "scheduled", "recording", "done", "failed" or "missed"
+    std::string state;
+    std::string file;
+    std::string error;
+    double bytes = 0;
+    // Recording, but no data yet (waiting for a tuner or the signal).
+    bool waiting = false;
 };
 
 struct GuideUpdate
@@ -161,7 +181,8 @@ struct ScanOptions
     std::string polarization;
 };
 
-enum Change : int { ServersChanged = 1, ChannelsChanged = 2, StatusChanged = 4, GuideChanged = 8, ScanChanged = 16 };
+enum Change : int { ServersChanged = 1, ChannelsChanged = 2, StatusChanged = 4, GuideChanged = 8, ScanChanged = 16,
+                    RecordingsChanged = 32 };
 
 // Called on the main thread with the Change flags that are new since the
 // last call.
@@ -238,6 +259,22 @@ void setAntenna(int src, AntennaInput input);
 void setInputCount(int count);
 // Tries each input; what is found goes into the antenna setup.
 bool detectSatellites();
+
+// Running first, then planned by time, then the finished ones newest first.
+std::vector<RecordingItem> recordings();
+// Records the channel that plays until its programme ends, or stops that.
+void toggleRecording();
+// Plans a guide event; false when it ended or is planned already.
+bool recordEvent(const GuideEvent &event);
+bool isPlanned(int channelIndex, double startMs);
+void stopRecording(const std::string &id);
+void removeRecording(const std::string &id, bool deleteFile);
+bool renameRecording(const std::string &id, const std::string &name);
+void retryRecording(const std::string &id);
+// Minutes added before and after a planned programme.
+int recordingPadBefore();
+int recordingPadAfter();
+void setRecordingPadding(int before, int after);
 
 void play(int channelIndex);
 void stop();

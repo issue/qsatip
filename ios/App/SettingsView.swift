@@ -66,6 +66,26 @@ struct SettingsView: View {
                     Text("TCP and HTTP get through networks that drop UDP, but react later to a weak signal. Applies from the next channel.")
                 }
 
+                Section {
+                    Picker("Timeshift", selection: $core.timeshiftMinutes) {
+                        Text("Off").tag(0)
+                        Text("15 min").tag(15)
+                        Text("30 min").tag(30)
+                        Text("60 min").tag(60)
+                    }
+                } footer: {
+                    Text("Keeps the last minutes of live TV on the device, so you can pause and go back. Takes up to about 120 MB a minute, never more than a quarter of the free space. Applies from the next channel.")
+                }
+
+                Section {
+                    Stepper("Start \(core.padBefore) min early", value: $core.padBefore, in: 0...30)
+                    Stepper("End \(core.padAfter) min late", value: $core.padAfter, in: 0...60)
+                } header: {
+                    Text("Recording")
+                } footer: {
+                    Text("For programmes planned in the Guide, as broadcasts rarely keep to the minute.")
+                }
+
                 Section("About") {
                     LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
                     LabeledContent("License", value: "GPL-3.0-or-later")
@@ -84,16 +104,5 @@ struct SettingsView: View {
         guard !text.isEmpty else { return }
         core.addServer(text)
         address = ""
-    }
-}
-
-// Not built yet: recordings need more of the core in the bridge.
-struct RecordingsView: View {
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView("Recordings", systemImage: "record.circle",
-                                   description: Text("Not in the iOS app yet."))
-                .navigationTitle("Recordings")
-        }
     }
 }

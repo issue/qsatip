@@ -20,9 +20,18 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) NSString *language;
 @end
 
-/// Plays the core's live stream: FFmpeg reads and decodes it (with
-/// VideoToolbox where it can), AVFoundation shows the picture in the layer
-/// and plays the sound in sync with it.
+typedef NS_ENUM(NSInteger, TsPlayerMode) {
+    TsPlayerModeNone,
+    /// The live stream, as it comes.
+    TsPlayerModeLive,
+    /// The live stream through the timeshift ring: it can pause and go back.
+    TsPlayerModeTimeshift,
+    TsPlayerModeFile,
+};
+
+/// Plays the core's live stream or a recording: FFmpeg reads and decodes it
+/// (with VideoToolbox where it can), AVFoundation shows the picture in the
+/// layer and plays the sound in sync with it.
 @interface TsPlayer : NSObject
 
 - (instancetype)initWithLayer:(AVSampleBufferDisplayLayer *)layer NS_DESIGNATED_INITIALIZER;
@@ -30,9 +39,32 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// Starts over with the stream that plays now.
 - (void)restart;
+/// A TS file; growing for a recording that still runs.
+- (void)playFile:(NSString *)path growing:(BOOL)growing;
 - (void)stop;
 
 @property (nonatomic) BOOL paused;
+
+/// How many minutes of live TV are kept to go back in; 0 turns timeshift
+/// off. Applies from the next restart.
+@property (nonatomic) NSInteger timeshiftMinutes;
+
+@property (nonatomic, readonly) TsPlayerMode mode;
+/// On a timeline in seconds: a file from its start; timeshift from the oldest
+/// second kept, with the live edge at the end.
+@property (nonatomic, readonly) double position;
+@property (nonatomic, readonly) double duration;
+/// Timeshift is at most a few seconds behind live.
+@property (nonatomic, readonly) BOOL live;
+/// A file played to its end.
+@property (nonatomic, readonly) BOOL ended;
+/// Called on the main thread about twice a second while something plays.
+@property (nonatomic, copy, nullable) void (^progressChanged)(void);
+
+- (void)seekTo:(double)position;
+- (void)skip:(double)seconds;
+/// Timeshift: back to the live edge.
+- (void)goLive;
 
 /// The language to pick, like "de"; nil for the system's languages.
 @property (nonatomic, copy, nullable) NSString *preferredAudioLanguage;

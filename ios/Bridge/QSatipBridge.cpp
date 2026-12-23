@@ -4,6 +4,7 @@
 
 #include "channelmodel.h"
 #include "epgupdater.h"
+#include "recorder.h"
 #include "scancontroller.h"
 #include "mpvplayer.h" // for TvController's QPointer
 #include "servermodel.h"
@@ -133,6 +134,8 @@ void start(ChangeHandler handler, void *context)
     QObject::connect(cm, &ChannelModel::viewNamesChanged, channels);
     QObject::connect(cm, &ChannelModel::reorderChanged, channels);
     QObject::connect(cm, &ChannelModel::changed, channels);
+    QObject::connect(tv, &TvController::recordingCurrentChanged, [] { core().changed(RecordingsChanged | StatusChanged); });
+    QObject::connect(tv->recorder(), &Recorder::folderChanged, [] { core().changed(RecordingsChanged); });
     auto guide = [] { core().changed(GuideChanged); };
     QObject::connect(tv, &TvController::guideChanged, guide);
     EpgUpdater *up = tv->guideUpdate();
@@ -149,7 +152,7 @@ void start(ChangeHandler handler, void *context)
         for (auto it = found.begin(); it != found.end(); ++it)
             scan->setAntenna(it.key().toInt(), it.value());
     });
-    c.changed(ServersChanged | ChannelsChanged | StatusChanged | GuideChanged | ScanChanged);
+    c.changed(ServersChanged | ChannelsChanged | StatusChanged | GuideChanged | ScanChanged | RecordingsChanged);
 }
 
 std::vector<Server> servers()
@@ -587,6 +590,93 @@ bool detectSatellites()
     return scan->detectSatellites(inputs);
 }
 
+std::vector<RecordingItem> recordings()
+{
+    std::vector<RecordingItem> list;
+    if (!core().tv)
+        return list;
+    for (const QVariant &v : core().tv->recorder()->recordings()) {
+        const QVariantMap m = v.toMap();
+        RecordingItem r;
+        r.id = str(m.value(QStringLiteral("id")).toString());
+        r.channelName = str(m.value(QStringLiteral("channel")).toString());
+        r.title = str(m.value(QStringLiteral("title")).toString());
+        r.description = str(m.value(QStringLiteral("description")).toString());
+        r.startMs = m.value(QStringLiteral("startMs")).toDouble();
+        r.endMs = m.value(QStringLiteral("endMs")).toDouble();
+        r.state = str(m.value(QStringLiteral("state")).toString());
+        r.file = str(m.value(QStringLiteral("file")).toString());
+        r.error = str(m.value(QStringLiteral("error")).toString());
+        r.bytes = m.value(QStringLiteral("bytes")).toDouble();
+        r.waiting = m.value(QStringLiteral("waiting")).toBool();
+        list.push_back(std::move(r));
+    }
+    return list;
+}
+
+void toggleRecording()
+{
+    if (core().tv)
+        core().tv->toggleRecording();
+}
+
+bool recordEvent(const GuideEvent &e)
+{
+    if (!core().tv)
+        return false;
+    const QVariantMap event{{QStringLiteral("title"), QString::fromStdString(e.title)},
+                            {QStringLiteral("shortText"), QString::fromStdString(e.shortText)},
+                            {QStringLiteral("startMs"), e.startMs},
+                            {QStringLiteral("endMs"), e.endMs}};
+    return core().tv->recordEvent(e.channelIndex, event);
+}
+
+bool isPlanned(int channelIndex, double startMs)
+{
+    return core().tv && core().tv->isPlanned(channelIndex, startMs);
+}
+
+void stopRecording(const std::string &id)
+{
+    if (core().tv)
+        core().tv->recorder()->stop(QString::fromStdString(id));
+}
+
+void removeRecording(const std::string &id, bool deleteFile)
+{
+    if (core().tv)
+        core().tv->recorder()->remove(QString::fromStdString(id), deleteFile);
+}
+
+bool renameRecording(const std::string &id, const std::string &name)
+{
+    return core().tv && core().tv->recorder()->rename(QString::fromStdString(id), QString::fromStdString(name));
+}
+
+void retryRecording(const std::string &id)
+{
+    if (core().tv)
+        core().tv->recorder()->retry(QString::fromStdString(id));
+}
+
+int recordingPadBefore()
+{
+    return core().tv ? core().tv->recorder()->padBeforeMinutes() : 0;
+}
+
+int recordingPadAfter()
+{
+    return core().tv ? core().tv->recorder()->padAfterMinutes() : 0;
+}
+
+void setRecordingPadding(int before, int after)
+{
+    if (!core().tv)
+        return;
+    core().tv->recorder()->setPadBeforeMinutes(before);
+    core().tv->recorder()->setPadAfterMinutes(after);
+}
+
 void play(int channelIndex)
 {
     if (core().tv)
@@ -716,6 +806,7 @@ Status status()
     s.nowProgress = tv->nowProgress();
     s.nextTitle = str(tv->nextTitle());
     s.nextTime = str(tv->nextTime());
+    s.recordingCurrent = tv->recordingCurrent();
     return s;
 }
 

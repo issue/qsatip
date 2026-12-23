@@ -87,6 +87,23 @@ struct SatellitePositionItem: Identifiable, Hashable {
     let satellites: String
 }
 
+struct RecordingEntry: Identifiable, Hashable {
+    enum State: String { case scheduled, recording, done, failed, missed }
+    let id: String
+    let channelName: String
+    let title: String
+    let description: String
+    let start: Date
+    let end: Date
+    let state: State
+    let file: String
+    let error: String
+    let bytes: Double
+    let waiting: Bool
+
+    var playable: Bool { !file.isEmpty && (state == .recording || state == .done || bytes > 0) }
+}
+
 struct StatusItem {
     var currentServer = -1
     var currentChannel = -1
@@ -106,6 +123,7 @@ struct StatusItem {
     var nowProgress = 0.0
     var nextTitle = ""
     var nextTime = ""
+    var recordingCurrent = false
 }
 
 /// The C++ core for SwiftUI. Everything runs on the main thread.
@@ -132,6 +150,23 @@ final class TvCore: ObservableObject {
     @Published private(set) var selectedSubtitles = -1
     /// The channel the player shows; nil while it is closed.
     @Published var presented: ChannelItem?
+    /// The recording the player shows instead.
+    @Published var presentedRecording: RecordingEntry?
+    @Published private(set) var recordings: [RecordingEntry] = []
+
+    /// Where the player is: for timeshift and recordings, a timeline in seconds.
+    @Published private(set) var playerMode = TsPlayerMode.none
+    @Published private(set) var position = 0.0
+    @Published private(set) var duration = 0.0
+    @Published private(set) var atLiveEdge = true
+    @Published private(set) var ended = false
+    /// Minutes of live TV kept to go back in; 0 is off. From the next channel on.
+    @Published var timeshiftMinutes = UserDefaults.standard.object(forKey: "timeshiftMinutes") as? Int ?? 30 {
+        didSet {
+            UserDefaults.standard.set(timeshiftMinutes, forKey: "timeshiftMinutes")
+            player.timeshiftMinutes = timeshiftMinutes
+        }
+    }
     @Published var pipActive = false
     @Published var pipPossible = false
 
@@ -164,6 +199,15 @@ final class TvCore: ObservableObject {
             self?.selectedSubtitles = selected
         }
         videoView.subtitleLayer = player.subtitleLayer
+        player.timeshiftMinutes = timeshiftMinutes
+        player.progressChanged = { [weak self] in
+            guard let self else { return }
+            playerMode = player.mode
+            position = player.position
+            duration = player.duration
+            atLiveEdge = player.live
+            ended = player.ended
+        }
         player.videoSizeChanged = { [weak self] size in
             self?.videoView.videoSize = size
         }
@@ -281,8 +325,50 @@ final class TvCore: ObservableObject {
     func renameFavouriteList(_ list: Int, to name: String) { qsatip.renameFavouriteList(Int32(list), std.string(name)) }
     func removeFavouriteList(_ list: Int) { qsatip.removeFavouriteList(Int32(list)) }
 
+    func toggleRecording() { qsatip.toggleRecording() }
+    @discardableResult
+    func record(_ event: GuideEventItem) -> Bool {
+        var e = qsatip.GuideEvent()
+        e.channelIndex = Int32(event.channelIndex)
+        e.title = std.string(event.title)
+        e.shortText = std.string(event.shortText)
+        e.startMs = event.startMs
+        e.endMs = event.endMs
+        return qsatip.recordEvent(e)
+    }
+    func isPlanned(_ event: GuideEventItem) -> Bool {
+        _ = recordings // read again when the list changes
+        return qsatip.isPlanned(Int32(event.channelIndex), event.startMs)
+    }
+    func stopRecording(_ r: RecordingEntry) { qsatip.stopRecording(std.string(r.id)) }
+    func removeRecording(_ r: RecordingEntry, deleteFile: Bool) { qsatip.removeRecording(std.string(r.id), deleteFile) }
+    func renameRecording(_ r: RecordingEntry, to name: String) { _ = qsatip.renameRecording(std.string(r.id), std.string(name)) }
+    func retryRecording(_ r: RecordingEntry) { qsatip.retryRecording(std.string(r.id)) }
+    var padBefore: Int {
+        get { Int(qsatip.recordingPadBefore()) }
+        set { objectWillChange.send(); qsatip.setRecordingPadding(Int32(newValue), Int32(padAfter)) }
+    }
+    var padAfter: Int {
+        get { Int(qsatip.recordingPadAfter()) }
+        set { objectWillChange.send(); qsatip.setRecordingPadding(Int32(padBefore), Int32(newValue)) }
+    }
+
+    /// Live TV stops; the recording plays in the player.
+    func play(_ recording: RecordingEntry) {
+        guard recording.playable else { return }
+        qsatip.stop()
+        try? AVAudioSession.sharedInstance().setActive(true)
+        presented = nil
+        presentedRecording = recording
+        player.playFile(recording.file, growing: recording.state == .recording)
+    }
+    func seek(to position: Double) { player.seek(to: position) }
+    func skip(_ seconds: Double) { player.skip(seconds) }
+    func goLive() { player.goLive() }
+
     func setFilter(_ text: String) { qsatip.setChannelFilter(std.string(text)) }
     func play(_ channel: ChannelItem) {
+        presentedRecording = nil
         try? AVAudioSession.sharedInstance().setActive(true)
         qsatip.play(Int32(channel.id))
     }
@@ -356,6 +442,17 @@ final class TvCore: ObservableObject {
                 locked: s.locked)
             antenna = qsatip.antenna().map { $0.used ? Int($0.orbital) : nil }
         }
+        if changes & Int(qsatip.RecordingsChanged.rawValue) != 0 {
+            recordings = qsatip.recordings().map { r in
+                RecordingEntry(
+                    id: String(r.id), channelName: String(r.channelName), title: String(r.title),
+                    description: String(r.description),
+                    start: Date(timeIntervalSince1970: r.startMs / 1000),
+                    end: Date(timeIntervalSince1970: r.endMs / 1000),
+                    state: RecordingEntry.State(rawValue: String(r.state)) ?? .failed,
+                    file: String(r.file), error: String(r.error), bytes: r.bytes, waiting: r.waiting)
+            }
+        }
         if changes & Int(qsatip.StatusChanged.rawValue) != 0 {
             let s = qsatip.status()
             status = StatusItem(
@@ -366,7 +463,8 @@ final class TvCore: ObservableObject {
                 hasSignal: s.hasSignal, locked: s.locked, signalLevel: Int(s.signalLevel),
                 signalQuality: Int(s.signalQuality), nowTitle: String(s.nowTitle),
                 nowTime: String(s.nowTime), nowProgress: s.nowProgress,
-                nextTitle: String(s.nextTitle), nextTime: String(s.nextTime))
+                nextTitle: String(s.nextTitle), nextTime: String(s.nextTime),
+                recordingCurrent: s.recordingCurrent)
         }
     }
 }

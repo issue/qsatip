@@ -21,8 +21,34 @@ struct QSatipApp: App {
     }
 }
 
+/// What the full-screen player shows.
+enum PlayerTarget: Identifiable {
+    case channel(ChannelItem)
+    case recording(RecordingEntry)
+
+    var id: String {
+        switch self {
+        case .channel(let c): return "channel-\(c.id)"
+        case .recording(let r): return "recording-\(r.id)"
+        }
+    }
+}
+
 struct RootView: View {
     @EnvironmentObject private var core: TvCore
+
+    private var target: Binding<PlayerTarget?> {
+        Binding {
+            if let r = core.presentedRecording { return .recording(r) }
+            if let c = core.presented { return .channel(c) }
+            return nil
+        } set: { value in
+            if value == nil {
+                core.presented = nil
+                core.presentedRecording = nil
+            }
+        }
+    }
 
     var body: some View {
         TabView {
@@ -39,8 +65,11 @@ struct RootView: View {
                 SettingsView()
             }
         }
-        .fullScreenCover(item: $core.presented) { channel in
-            PlayerView(channel: channel)
+        .fullScreenCover(item: target) { target in
+            switch target {
+            case .channel(let channel): PlayerView(channel: channel)
+            case .recording(let recording): PlayerView(recording: recording)
+            }
         }
     }
 }

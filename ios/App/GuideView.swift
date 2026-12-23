@@ -233,6 +233,23 @@ struct EventView: View {
                     .controlSize(.large)
                     .padding(.vertical, 4)
                 }
+                if event.endMs > Date.now.timeIntervalSince1970 * 1000 {
+                    if core.isPlanned(event) {
+                        Label(event.running ? "Being recorded" : "Recording planned", systemImage: "record.circle")
+                            .foregroundStyle(.red)
+                            .font(.subheadline.weight(.semibold))
+                    } else {
+                        Button {
+                            core.record(event)
+                        } label: {
+                            Label("Record", systemImage: "record.circle")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(.red)
+                        .controlSize(.large)
+                    }
+                }
                 if !event.longText.isEmpty {
                     Text(event.longText)
                         .font(.body)

@@ -5,6 +5,7 @@
 #import <UIKit/UIKit.h>
 
 #include "QSatipBridge.h"
+#include "TsSource.h"
 
 // AVFoundation has an AVMediaType of its own.
 #define AVMediaType FFMediaType
@@ -24,7 +25,9 @@ extern "C" {
 
 #include <algorithm>
 #include <atomic>
+#include <deque>
 #include <memory>
+#include <mutex>
 #include <vector>
 #include <cmath>
 #include <string>
@@ -225,9 +228,9 @@ NSString *trackTitle(const AVStream *st, NSUInteger number)
 class Session
 {
 public:
-    Session(qsatip::Stream stream, AVSampleBufferVideoRenderer *video, AVSampleBufferAudioRenderer *audio,
+    Session(std::shared_ptr<TsSource> source, AVSampleBufferVideoRenderer *video, AVSampleBufferAudioRenderer *audio,
             AVSampleBufferRenderSynchronizer *sync, const Setup &setup)
-        : m_stream(std::move(stream)), m_video(video), m_audio(audio), m_sync(sync), m_paused(setup.paused),
+        : m_input(std::move(source)), m_video(video), m_audio(audio), m_sync(sync), m_paused(setup.paused),
           m_setup(setup)
     {
         m_thread = std::thread([this] { run(); });
@@ -236,8 +239,40 @@ public:
     ~Session()
     {
         m_stop = true;
-        m_stream.wake();
+        m_input->wake();
         m_thread.join();
+    }
+
+    TsSource &source() const { return *m_input; }
+    // Done on the session's thread, before the next packet.
+    void seekTo(int64_t offset)
+    {
+        m_seekOffset = offset;
+        m_input->wake();
+    }
+    // The end of a file was reached.
+    bool ended() const { return m_ended; }
+    // From the stream: the first timestamp and the length, in seconds; NAN
+    // when unknown.
+    double startTime() const { return m_startTime; }
+    double duration() const { return m_duration; }
+    // What plays now: its timestamp, and the byte offset it came from.
+    double clock() const { return m_clockStarted ? CMTimeGetSeconds(m_sync.currentTime) : NAN; }
+    int64_t playingOffset() const
+    {
+        const double now = clock();
+        std::lock_guard lock(m_positionMutex);
+        if (m_positions.empty())
+            return -1;
+        if (std::isnan(now))
+            return m_positions.front().offset;
+        int64_t offset = m_positions.front().offset;
+        for (const Position &p : m_positions) {
+            if (p.time > now)
+                break;
+            offset = p.offset;
+        }
+        return offset;
     }
 
     void selectAudio(int streamIndex) { m_wantAudio = streamIndex; }
@@ -275,9 +310,23 @@ private:
     void startOver();
 
     static int readPacket(void *opaque, uint8_t *data, int size);
+    static int64_t seekPacket(void *opaque, int64_t offset, int whence);
     static int interrupted(void *opaque);
+    void seekBytes(int64_t offset);
+    void notePosition(const AVPacket *packet);
 
-    qsatip::Stream m_stream;
+    std::shared_ptr<TsSource> m_input;
+    std::atomic<int64_t> m_seekOffset{-1};
+    std::atomic<bool> m_ended{false};
+    std::atomic<double> m_startTime{NAN};
+    std::atomic<double> m_duration{NAN};
+    struct Position
+    {
+        double time;
+        int64_t offset;
+    };
+    mutable std::mutex m_positionMutex;
+    std::deque<Position> m_positions;
     AVSampleBufferVideoRenderer *m_video;
     AVSampleBufferAudioRenderer *m_audio;
     AVSampleBufferRenderSynchronizer *m_sync;
@@ -327,6 +376,8 @@ private:
     // The clock, in stream seconds.
     std::atomic<bool> m_clockStarted{false};
     double m_start = NAN;
+    // The first sound queued since the last start; for when no picture comes.
+    double m_firstAudio = NAN;
     double m_last = NAN;
     bool m_reported = false;
 };
@@ -334,12 +385,74 @@ private:
 int Session::readPacket(void *opaque, uint8_t *data, int size)
 {
     auto *s = static_cast<Session *>(opaque);
-    while (!s->m_stop) {
-        const int n = s->m_stream.read(reinterpret_cast<char *>(data), size, 100);
+    // A seek waits for no data: it is done before the next packet.
+    while (!s->m_stop && s->m_seekOffset < 0) {
+        const int n = s->m_input->read(data, size, 100);
         if (n > 0)
             return n;
+        if (n < 0)
+            break;
     }
     return AVERROR_EOF;
+}
+
+int64_t Session::seekPacket(void *opaque, int64_t offset, int whence)
+{
+    TsSource &source = *static_cast<Session *>(opaque)->m_input;
+    const int64_t size = source.size();
+    switch (whence & ~AVSEEK_FORCE) {
+    case AVSEEK_SIZE:
+        return size;
+    case SEEK_SET:
+        break;
+    case SEEK_CUR:
+        offset += source.position();
+        break;
+    case SEEK_END:
+        if (size < 0)
+            return -1;
+        offset += size;
+        break;
+    default:
+        return -1;
+    }
+    return source.seek(offset) ? source.position() : -1;
+}
+
+void Session::seekBytes(int64_t offset)
+{
+    // The I/O stopped at the request; it can go on now.
+    if (avformat_seek_file(m_format, -1, INT64_MIN, offset, INT64_MAX, AVSEEK_FLAG_BYTE) < 0) {
+        avio_seek(m_format->pb, offset, SEEK_SET);
+        avformat_flush(m_format);
+    }
+    m_format->pb->eof_reached = 0;
+    m_format->pb->error = 0;
+    m_ended = false;
+    if (m_videoCtx)
+        avcodec_flush_buffers(m_videoCtx);
+    if (m_audioCtx)
+        avcodec_flush_buffers(m_audioCtx);
+    if (m_subtitleCtx)
+        avcodec_flush_buffers(m_subtitleCtx);
+    avfilter_graph_free(&m_graph);
+    startOver();
+    postSubtitle(-1, nil);
+    std::lock_guard lock(m_positionMutex);
+    m_positions.clear();
+}
+
+void Session::notePosition(const AVPacket *packet)
+{
+    if (packet->pts == AV_NOPTS_VALUE || packet->pos < 0)
+        return;
+    const double time = seconds(packet->pts, m_format->streams[packet->stream_index]->time_base);
+    std::lock_guard lock(m_positionMutex);
+    if (!m_positions.empty() && time - m_positions.back().time < 0.2 && time >= m_positions.back().time)
+        return;
+    m_positions.push_back({time, packet->pos});
+    while (m_positions.size() > 600)
+        m_positions.pop_front();
 }
 
 int Session::interrupted(void *opaque)
@@ -351,13 +464,33 @@ void Session::run()
 {
     if (open()) {
         AVPacket *packet = av_packet_alloc();
-        while (!m_stop && av_read_frame(m_format, packet) >= 0) {
+        for (;;) {
+            const int64_t seekTo = m_seekOffset.exchange(-1);
+            if (seekTo >= 0)
+                seekBytes(seekTo);
+            if (m_stop)
+                break;
+            if (av_read_frame(m_format, packet) < 0) {
+                if (m_seekOffset >= 0)
+                    continue;
+                if (m_stop)
+                    break;
+                m_ended = true;
+                if (!m_input->canSeek())
+                    break;
+                // At the end of a file: it can still go back.
+                while (!m_stop && m_seekOffset < 0)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                continue;
+            }
             const int wantSubtitles = m_wantSubtitles.exchange(-2);
             if (wantSubtitles != -2 && wantSubtitles != m_subtitleId)
                 switchSubtitles(wantSubtitles);
             const int want = m_wantAudio.exchange(-1);
             if (want >= 0 && want != m_audioIndex)
                 switchAudio(want);
+            if (packet->stream_index == (m_videoIndex >= 0 ? m_videoIndex : m_audioIndex))
+                notePosition(packet);
             if (packet->stream_index == m_videoIndex)
                 decode(m_videoCtx, packet);
             else if (packet->stream_index == m_audioIndex)
@@ -375,7 +508,8 @@ bool Session::open()
 {
     constexpr int ioSize = 64 * 1024;
     auto *ioBuffer = static_cast<unsigned char *>(av_malloc(ioSize));
-    AVIOContext *io = avio_alloc_context(ioBuffer, ioSize, 0, this, readPacket, nullptr, nullptr);
+    AVIOContext *io = avio_alloc_context(ioBuffer, ioSize, 0, this, readPacket, nullptr,
+                                         m_input->canSeek() ? seekPacket : nullptr);
     m_format = avformat_alloc_context();
     m_format->pb = io;
     m_format->flags |= AVFMT_FLAG_CUSTOM_IO;
@@ -383,6 +517,9 @@ bool Session::open()
 
     AVDictionary *options = nullptr;
     av_dict_set(&options, "analyzeduration", "1500000", 0);
+    // The timeshift ring has no end to find a length at.
+    if (dynamic_cast<RingSource *>(m_input.get()))
+        av_dict_set(&options, "skip_estimate_duration_from_pts", "1", 0);
     if (avformat_open_input(&m_format, nullptr, av_find_input_format("mpegts"), &options) < 0) {
         av_dict_free(&options);
         // avformat_open_input frees the context on failure, not the I/O.
@@ -393,6 +530,10 @@ bool Session::open()
     av_dict_free(&options);
     if (avformat_find_stream_info(m_format, nullptr) < 0)
         return false;
+    if (m_format->start_time != AV_NOPTS_VALUE)
+        m_startTime = double(m_format->start_time) / AV_TIME_BASE;
+    if (m_format->duration > 0)
+        m_duration = double(m_format->duration) / AV_TIME_BASE;
 
     m_videoIndex = av_find_best_stream(m_format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     m_audioIndex = pickAudio();
@@ -773,6 +914,10 @@ bool Session::waitFor(id<AVQueuedSampleBufferRendering> renderer)
 {
     while (!m_stop && !renderer.readyForMoreMediaData) {
         // A stopped clock lets only a few frames in; that is the preroll then.
+        // Sound can fill up before the first picture, as after a seek, where
+        // it waits on the clock and the picture on the sound.
+        if (!m_clockStarted && std::isnan(m_start))
+            m_start = m_firstAudio;
         if (!m_clockStarted && !std::isnan(m_start))
             startClock();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -787,6 +932,7 @@ void Session::startOver()
     [m_audio flush];
     m_clockStarted = false;
     m_start = NAN;
+    m_firstAudio = NAN;
     m_last = NAN;
 }
 
@@ -1042,6 +1188,8 @@ void Session::playAudio(AVFrame *frame)
         // With a picture, the video sets the clock.
         if (m_videoIndex < 0)
             queued(seconds(ts, tb));
+        else if (std::isnan(m_firstAudio))
+            m_firstAudio = seconds(ts, tb);
         [m_audio enqueueSampleBuffer:sample];
     }
     CFRelease(sample);
@@ -1076,6 +1224,7 @@ void Session::playAudio(AVFrame *frame)
     NSInteger _generation;
     NSMutableArray<TsSubtitleEvent *> *_subtitles;
     id _clockObserver;
+    NSTimer *_progressTimer;
 }
 
 - (instancetype)initWithLayer:(AVSampleBufferDisplayLayer *)layer
@@ -1097,12 +1246,114 @@ void Session::playAudio(AVFrame *frame)
                                                         usingBlock:^(CMTime time) {
                                                             [weakSelf showSubtitlesAt:CMTimeGetSeconds(time)];
                                                         }];
+        _progressTimer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *) {
+            [weakSelf updateProgress];
+        }];
     }
     return self;
 }
 
+// Reads where the session is on its queue, then reports on the main thread.
+- (void)updateProgress
+{
+    if (_mode == TsPlayerModeNone || _mode == TsPlayerModeLive)
+        return;
+    const NSInteger generation = _generation;
+    dispatch_async(_queue, ^{
+        Session *s = self->_session;
+        if (!s)
+            return;
+        double position = 0, duration = 0;
+        BOOL live = NO;
+        const BOOL ended = s->ended();
+        if (auto *ring = dynamic_cast<RingSource *>(&s->source())) {
+            const double oldest = ring->oldestTime();
+            const double newest = ring->newestTime();
+            const int64_t offset = s->playingOffset();
+            const double at = offset >= 0 ? ring->timeOf(offset) : newest;
+            duration = std::max(0.0, newest - oldest);
+            position = std::clamp(at - oldest, 0.0, duration);
+            live = newest - at < 4;
+        } else {
+            const double start = s->startTime();
+            const double clock = s->clock();
+            position = !std::isnan(clock) && !std::isnan(start) ? std::max(0.0, clock - start) : 0;
+            duration = std::isnan(s->duration()) ? 0 : s->duration();
+            // A recording that runs grows past the length found at the start.
+            const int64_t offset = s->playingOffset();
+            const int64_t size = s->source().size();
+            if (s->source().growing() && offset > 0 && size > 0 && position > 10)
+                duration = std::max(duration, position * double(size) / double(offset));
+            if (ended)
+                position = duration;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (self->_generation != generation)
+                return;
+            self->_position = position;
+            self->_duration = duration;
+            self->_live = live;
+            self->_ended = ended;
+            if (self.progressChanged)
+                self.progressChanged();
+        });
+    });
+}
+
+- (void)seekTo:(double)position
+{
+    dispatch_async(_queue, ^{
+        Session *s = self->_session;
+        if (!s || !s->source().canSeek())
+            return;
+        int64_t offset;
+        if (auto *ring = dynamic_cast<RingSource *>(&s->source())) {
+            offset = ring->offsetAt(ring->oldestTime() + std::max(0.0, position));
+        } else {
+            const double duration = self->_duration;
+            const int64_t size = s->source().size();
+            if (duration <= 0 || size <= 0)
+                return;
+            offset = int64_t(std::clamp(position / duration, 0.0, 1.0) * double(size));
+            offset -= offset % 188;
+        }
+        s->seekTo(offset);
+    });
+    _position = position;
+    _ended = NO;
+}
+
+- (void)skip:(double)seconds
+{
+    [self seekTo:std::clamp(_position + seconds, 0.0, std::max(0.0, _duration))];
+}
+
+- (void)goLive
+{
+    dispatch_async(_queue, ^{
+        Session *s = self->_session;
+        if (s && dynamic_cast<RingSource *>(&s->source()))
+            s->seekTo(s->source().size());
+    });
+    _position = _duration;
+    _live = YES;
+}
+
+// For the timeshift ring: about 16 Mbit/s, at most a quarter of the free space.
+- (int64_t)ringCapacity
+{
+    if (_timeshiftMinutes <= 0)
+        return 0;
+    const int64_t wanted = int64_t(_timeshiftMinutes) * 60 * 2 * 1024 * 1024;
+    NSDictionary *attributes = [NSFileManager.defaultManager attributesOfFileSystemForPath:NSTemporaryDirectory() error:nil];
+    const int64_t free = [attributes[NSFileSystemFreeSize] longLongValue];
+    const int64_t capacity = std::min(wanted, free / 4);
+    return capacity >= 64 * 1024 * 1024 ? capacity : 0;
+}
+
 - (void)dealloc
 {
+    [_progressTimer invalidate];
     [_sync removeTimeObserver:_clockObserver];
     dispatch_sync(_queue, ^{
         delete _session;
@@ -1153,6 +1404,30 @@ void Session::playAudio(AVFrame *frame)
 - (void)restart
 {
     qsatip::Stream stream = qsatip::currentStream();
+    std::shared_ptr<TsSource> source;
+    if (stream.valid()) {
+        const int64_t capacity = [self ringCapacity];
+        NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"timeshift.ts"];
+        source = std::make_shared<LiveSource>(stream);
+        if (capacity > 0)
+            source = std::make_shared<RingSource>(source, path.UTF8String, capacity);
+    }
+    [self startSession:source mode:dynamic_cast<RingSource *>(source.get()) ? TsPlayerModeTimeshift : TsPlayerModeLive];
+}
+
+- (void)playFile:(NSString *)path growing:(BOOL)growing
+{
+    auto file = std::make_shared<FileSource>(path.UTF8String, growing);
+    [self startSession:file->isOpen() ? file : nullptr mode:TsPlayerModeFile];
+}
+
+- (void)startSession:(std::shared_ptr<TsSource>)source mode:(TsPlayerMode)mode
+{
+    _mode = source ? mode : TsPlayerModeNone;
+    _position = 0;
+    _duration = 0;
+    _live = mode == TsPlayerModeTimeshift;
+    _ended = NO;
     NSMutableArray<NSString *> *languages = [NSMutableArray array];
     if (_preferredAudioLanguage.length)
         [languages addObject:_preferredAudioLanguage];
@@ -1193,9 +1468,11 @@ void Session::playAudio(AVFrame *frame)
     [self clearReports];
     dispatch_async(_queue, ^{
         [self endSession];
-        if (stream.valid())
-            self->_session = new Session(stream, self->_layer.sampleBufferRenderer, self->_audio, self->_sync, setup);
+        if (source)
+            self->_session = new Session(source, self->_layer.sampleBufferRenderer, self->_audio, self->_sync, setup);
     });
+    if (_progressChanged)
+        _progressChanged();
 }
 
 - (void)clearReports
@@ -1225,6 +1502,9 @@ void Session::playAudio(AVFrame *frame)
 - (void)stop
 {
     ++_generation;
+    _mode = TsPlayerModeNone;
+    if (_progressChanged)
+        _progressChanged();
     [self clearReports];
     dispatch_async(_queue, ^{
         [self endSession];
