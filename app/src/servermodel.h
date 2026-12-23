@@ -5,14 +5,11 @@
 #include <satip/discovery.h>
 
 #include <QAbstractListModel>
-#include <QtQml/qqmlregistration.h>
 
 // The servers Discovery knows, sorted by name.
 class ServerModel : public QAbstractListModel
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_UNCREATABLE("Owned by TvController")
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
 
 public:

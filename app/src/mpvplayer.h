@@ -5,7 +5,6 @@
 #include <QObject>
 #include <QTimer>
 #include <QVariantList>
-#include <QtQml/qqmlregistration.h>
 
 struct mpv_handle;
 
@@ -14,7 +13,6 @@ struct mpv_handle;
 class MpvPlayer : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
     Q_PROPERTY(bool videoRunning READ videoRunning NOTIFY videoRunningChanged)
     Q_PROPERTY(QString videoInfo READ videoInfo NOTIFY videoInfoChanged)
     // Lists of {id, label, selected}.

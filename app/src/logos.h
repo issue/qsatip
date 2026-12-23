@@ -8,7 +8,6 @@
 #include <QSet>
 #include <QStringList>
 #include <QTimer>
-#include <QtQml/qqmlregistration.h>
 
 #include <optional>
 
@@ -76,8 +75,6 @@ private:
 class LogoProvider : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_UNCREATABLE("Owned by TvController")
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
     Q_PROPERTY(int logoCount READ logoCount NOTIFY readyChanged)

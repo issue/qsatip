@@ -5,14 +5,11 @@
 #include <satip/teletext.h>
 
 #include <QObject>
-#include <QtQml/qqmlregistration.h>
 
 // Teletext of the channel that plays, for TeletextView.
 class TeletextModel : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_UNCREATABLE("from Tv.teletext")
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
     Q_PROPERTY(int pageCount READ pageCount NOTIFY changed)
 

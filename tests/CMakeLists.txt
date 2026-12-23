@@ -37,24 +37,14 @@ satip_add_test(tst_scanner)
 satip_add_test(tst_teletext)
 
 # The app's channel list logic, without the GUI.
-if(TARGET qsatip)
-    find_package(Qt6 6.5 REQUIRED COMPONENTS Qml Sql)
-    qt_add_executable(tst_channelstore tst_channelstore.cpp
-        ${PROJECT_SOURCE_DIR}/app/src/channelstore.cpp ${PROJECT_SOURCE_DIR}/app/src/channelstore.h
-        ${PROJECT_SOURCE_DIR}/app/src/channelmodel.cpp ${PROJECT_SOURCE_DIR}/app/src/channelmodel.h
-        ${PROJECT_SOURCE_DIR}/app/src/epgstore.cpp ${PROJECT_SOURCE_DIR}/app/src/epgstore.h
-        ${PROJECT_SOURCE_DIR}/app/src/epgupdater.cpp ${PROJECT_SOURCE_DIR}/app/src/epgupdater.h
-        ${PROJECT_SOURCE_DIR}/app/src/logos.cpp ${PROJECT_SOURCE_DIR}/app/src/logos.h)
-    target_include_directories(tst_channelstore PRIVATE ${PROJECT_SOURCE_DIR}/app/src)
-    target_link_libraries(tst_channelstore PRIVATE satip_testsupport Qt6::Qml Qt6::Sql)
+if(TARGET qsatip_core)
+    qt_add_executable(tst_channelstore tst_channelstore.cpp)
+    target_link_libraries(tst_channelstore PRIVATE satip_testsupport qsatip_core)
     set_target_properties(tst_channelstore PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
     add_test(NAME tst_channelstore COMMAND tst_channelstore)
 
-    qt_add_executable(tst_recording tst_recording.cpp
-        ${PROJECT_SOURCE_DIR}/app/src/streambroker.cpp ${PROJECT_SOURCE_DIR}/app/src/streambroker.h
-        ${PROJECT_SOURCE_DIR}/app/src/recorder.cpp ${PROJECT_SOURCE_DIR}/app/src/recorder.h)
-    target_include_directories(tst_recording PRIVATE ${PROJECT_SOURCE_DIR}/app/src)
-    target_link_libraries(tst_recording PRIVATE satip_testsupport)
+    qt_add_executable(tst_recording tst_recording.cpp)
+    target_link_libraries(tst_recording PRIVATE satip_testsupport qsatip_core)
     set_target_properties(tst_recording PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)
     add_test(NAME tst_recording COMMAND tst_recording)
 endif()

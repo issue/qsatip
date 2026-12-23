@@ -8,15 +8,12 @@ class EpgStore;
 class LogoProvider;
 
 #include <QAbstractListModel>
-#include <QtQml/qqmlregistration.h>
 
 // The channels of one server as rows of a view: all channels, TV, radio or a
 // favourites list, filtered by name. Channel indexes refer to the store.
 class ChannelModel : public QAbstractListModel
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_UNCREATABLE("Owned by TvController")
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
     Q_PROPERTY(int view READ view WRITE setView NOTIFY viewChanged)
     Q_PROPERTY(bool hdOnly READ hdOnly WRITE setHdOnly NOTIFY filterChanged)

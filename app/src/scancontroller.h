@@ -8,14 +8,11 @@
 #include <QObject>
 #include <QPointer>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
 
 // A channel scan on the current server, for the scan dialog.
 class ScanController : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_UNCREATABLE("Owned by TvController")
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
     Q_PROPERTY(bool hasResult READ hasResult NOTIFY stateChanged)
     Q_PROPERTY(QStringList systems READ systems NOTIFY systemsChanged)

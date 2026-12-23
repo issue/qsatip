@@ -20,7 +20,6 @@
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
-#include <QtQml/qqmlregistration.h>
 
 class MpvPlayer;
 class QNetworkAccessManager;
@@ -29,8 +28,6 @@ class QNetworkAccessManager;
 class TvController : public QObject
 {
     Q_OBJECT
-    QML_NAMED_ELEMENT(Tv)
-    QML_SINGLETON
     Q_PROPERTY(ServerModel *servers READ servers CONSTANT)
     Q_PROPERTY(StreamBroker *broker READ broker CONSTANT)
     Q_PROPERTY(Recorder *recorder READ recorder CONSTANT)

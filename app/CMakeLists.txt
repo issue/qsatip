@@ -40,8 +40,9 @@ if(UNIX AND NOT APPLE)
     find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
 endif()
 
-qt_add_executable(qsatip
-    src/main.cpp
+# Everything but the GUI: channels, EPG, recordings, streams, channel search
+# and playback. The desktop app and the iOS app both build on it.
+qt_add_library(qsatip_core STATIC
     src/channelmodel.cpp src/channelmodel.h
     src/channelstore.cpp src/channelstore.h
     src/epgstore.cpp src/epgstore.h
@@ -49,15 +50,24 @@ qt_add_executable(qsatip
     src/streambroker.cpp src/streambroker.h
     src/recorder.cpp src/recorder.h
     src/teletextmodel.cpp src/teletextmodel.h
-    src/teletextview.cpp src/teletextview.h
     src/logos.cpp src/logos.h
-    src/theme.cpp src/theme.h
     src/scancontroller.cpp src/scancontroller.h
     src/mpvplayer.cpp src/mpvplayer.h
-    src/mpvview.cpp src/mpvview.h
     src/mpvsource.cpp src/mpvsource.h
     src/servermodel.cpp src/servermodel.h
     src/tvcontroller.cpp src/tvcontroller.h
+)
+target_include_directories(qsatip_core PUBLIC src)
+target_link_libraries(qsatip_core PUBLIC satip::satip Qt6::Core Qt6::Network Qt6::Sql qsatip_mpv)
+# Lets the app's QML registrations see the core's types.
+qt_extract_metatypes(qsatip_core)
+
+qt_add_executable(qsatip
+    src/main.cpp
+    src/qmltypes.h
+    src/teletextview.cpp src/teletextview.h
+    src/theme.cpp src/theme.h
+    src/mpvview.cpp src/mpvview.h
 )
 
 if(QT_KNOWN_POLICY_QTP0004)
@@ -81,7 +91,7 @@ endif()
 # English is the source language; the German file holds the translations.
 qt_add_translations(qsatip
     TS_FILES ${CMAKE_CURRENT_SOURCE_DIR}/i18n/qsatip_de.ts
-    SOURCE_TARGETS qsatip
+    SOURCE_TARGETS qsatip qsatip_core
     RESOURCE_PREFIX /i18n
     LUPDATE_OPTIONS -no-obsolete -locations none
 )
@@ -96,16 +106,14 @@ qt_add_resources(qsatip icons
         ${PROJECT_SOURCE_DIR}/packaging/icons/qsatip-tray@2x.png
 )
 
-target_include_directories(qsatip PRIVATE src)
 target_link_libraries(qsatip PRIVATE
-    satip::satip
+    qsatip_core
     Qt6::Gui
     Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::OpenGL
     Qt6::Sql
-    qsatip_mpv
 )
 if(UNIX AND NOT APPLE)
     target_link_libraries(qsatip PRIVATE Qt6::Widgets)
