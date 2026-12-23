@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Baris Altuncay
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Downloads the libmpv dev package for Windows and makes an import library
 # for MSVC. Needs gh (GH_TOKEN), 7z and the MSVC tools (dumpbin, lib).

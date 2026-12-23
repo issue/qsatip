@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Baris Altuncay
 # SPDX-License-Identifier: GPL-3.0-or-later
 find_package(Qt6 6.5 REQUIRED COMPONENTS Gui Qml Quick QuickControls2 OpenGL Sql LinguistTools)
 find_package(PkgConfig)

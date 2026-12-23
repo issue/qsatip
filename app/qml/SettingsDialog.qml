@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2026 Baris Altuncay
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtCore
 import QtQuick
@@ -163,6 +164,7 @@ ToolWindow {
                         .arg("<a href=\"https://github.com/issue/qsatip\">github.com/issue/qsatip</a>")
                     onLinkActivated: (link) => Qt.openUrlExternally(link)
                 }
+                Label { text: "© 2026 Baris Altuncay" }
                 Item { Layout.fillHeight: true }
             }
 

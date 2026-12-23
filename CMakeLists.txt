@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Baris Altuncay
 # SPDX-License-Identifier: GPL-3.0-or-later
 cmake_minimum_required(VERSION 3.21)
 
@@ -47,7 +48,7 @@ endif()
 
 # Packages: a dmg on macOS, an installer on Windows, a deb on Linux.
 set(CPACK_PACKAGE_NAME qsatip)
-set(CPACK_PACKAGE_VENDOR qsatip)
+set(CPACK_PACKAGE_VENDOR "Baris Altuncay")
 set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/issue/qsatip")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "SAT>IP client: watch and record TV from SAT>IP servers")
 set(CPACK_RESOURCE_FILE_LICENSE ${PROJECT_SOURCE_DIR}/LICENSE)

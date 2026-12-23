@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Baris Altuncay
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Puts the 64-bit MSVC environment (cl, link, lib, dumpbin, the SDK paths)
 # into GITHUB_ENV, so later steps can use the compiler from any shell.

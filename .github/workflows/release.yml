@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Baris Altuncay
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Builds the packages: on a v* tag they go into a draft release, when run
 # by hand they are kept as workflow artifacts.

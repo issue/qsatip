@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Baris Altuncay -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <component type="desktop-application">
   <id>io.github.issue.qsatip</id>
@@ -14,6 +15,9 @@
       pauses live TV and records programmes.
     </p>
   </description>
+  <developer id="io.github.issue">
+    <name>Baris Altuncay</name>
+  </developer>
   <url type="homepage">https://github.com/issue/qsatip</url>
   <url type="bugtracker">https://github.com/issue/qsatip/issues</url>
   <launchable type="desktop-id">io.github.issue.qsatip.desktop</launchable>

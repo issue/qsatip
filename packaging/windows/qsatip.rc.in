@@ -1,3 +1,4 @@
+// SPDX-FileCopyrightText: 2026 Baris Altuncay
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <winver.h>
 
@@ -15,7 +16,7 @@ BEGIN
             VALUE "FileVersion", "@PROJECT_VERSION@"
             VALUE "ProductName", "qsatip"
             VALUE "ProductVersion", "@PROJECT_VERSION@"
-            VALUE "LegalCopyright", "GPL-3.0-or-later"
+            VALUE "LegalCopyright", "Copyright 2026 Baris Altuncay, GPL-3.0-or-later"
             VALUE "OriginalFilename", "qsatip.exe"
         END
     END

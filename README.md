@@ -34,7 +34,7 @@ On Windows without pkg-config, point `MPV_DIR` at the libmpv development files. 
 
 ## License
 
-GPL-3.0-or-later, see [LICENSE](LICENSE).
+Copyright 2026 Baris Altuncay. GPL-3.0-or-later, see [LICENSE](LICENSE).
 
 Tuning data comes from [dtv-scan-tables](https://git.linuxtv.org/dtv-scan-tables.git) (GPL-2.0 and
 LGPL-2.1), in `third_party/dtv-scan-tables`. Channel logos are optional and are loaded from
