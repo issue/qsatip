@@ -39,6 +39,9 @@ endif()
 
 if(SATIP_BUILD_APP)
     add_subdirectory(app)
+    if(IOS)
+        add_subdirectory(ios/Bridge)
+    endif()
 endif()
 
 if(SATIP_BUILD_TESTS)

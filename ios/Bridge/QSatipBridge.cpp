@@ -1,0 +1,241 @@
+// SPDX-FileCopyrightText: 2026 Baris Altuncay
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "QSatipBridge.h"
+
+#include "channelmodel.h"
+#include "mpvplayer.h"
+#include "servermodel.h"
+#include "tvcontroller.h"
+
+#include <QCoreApplication>
+#include <QPointer>
+#include <QTimer>
+#include <QtPlugin>
+
+#include <utility>
+
+Q_IMPORT_PLUGIN(QSQLiteDriverPlugin)
+Q_IMPORT_PLUGIN(QSecureTransportBackend)
+
+namespace qsatip {
+
+namespace {
+
+struct Core
+{
+    ChangeHandler handler = nullptr;
+    void *context = nullptr;
+    QCoreApplication *app = nullptr;
+    TvController *tv = nullptr;
+    MpvPlayer *player = nullptr;
+    QTimer notifyTimer;
+    int pending = 0;
+
+    // Several changes in one go become one call.
+    void changed(int what)
+    {
+        pending |= what;
+        if (!notifyTimer.isActive())
+            notifyTimer.start();
+    }
+};
+
+Core &core()
+{
+    static Core c;
+    return c;
+}
+
+std::string str(const QString &s)
+{
+    return s.toStdString();
+}
+
+}
+
+void start(ChangeHandler handler, void *context)
+{
+    Core &c = core();
+    if (c.app)
+        return;
+    c.handler = handler;
+    c.context = context;
+
+    // Qt's timers and sockets then run in the app's own run loop, so Qt
+    // needs no exec() and no thread of its own.
+    qputenv("QT_EVENT_DISPATCHER_CORE_FOUNDATION", "1");
+    static int argc = 1;
+    static char name[] = "qsatip";
+    static char *argv[] = {name, nullptr};
+    c.app = new QCoreApplication(argc, argv);
+    QCoreApplication::setApplicationName(QStringLiteral("qsatip"));
+    QCoreApplication::setOrganizationName(QStringLiteral("qsatip"));
+
+    c.notifyTimer.setSingleShot(true);
+    c.notifyTimer.setInterval(0);
+    QObject::connect(&c.notifyTimer, &QTimer::timeout, [] {
+        Core &c = core();
+        const int what = std::exchange(c.pending, 0);
+        if (what && c.handler)
+            c.handler(c.context, what);
+    });
+
+    c.player = new MpvPlayer(c.app);
+    c.tv = new TvController(c.app);
+    c.tv->setPlayer(c.player);
+
+    auto status = [] { core().changed(StatusChanged); };
+    auto channels = [] { core().changed(ChannelsChanged | StatusChanged); };
+    auto servers = [] { core().changed(ServersChanged | StatusChanged); };
+    TvController *tv = c.tv;
+    QObject::connect(tv, &TvController::currentServerChanged, servers);
+    QObject::connect(tv, &TvController::currentChannelChanged, status);
+    QObject::connect(tv, &TvController::loadingChannelsChanged, channels);
+    QObject::connect(tv, &TvController::messageChanged, status);
+    QObject::connect(tv, &TvController::statsChanged, status);
+    QObject::connect(tv, &TvController::nowNextChanged, status);
+    QObject::connect(c.player, &MpvPlayer::videoRunningChanged, status);
+    QObject::connect(c.player, &MpvPlayer::playStateChanged, status);
+    ServerModel *sm = tv->servers();
+    QObject::connect(sm, &QAbstractItemModel::modelReset, servers);
+    QObject::connect(sm, &QAbstractItemModel::rowsInserted, servers);
+    QObject::connect(sm, &QAbstractItemModel::rowsRemoved, servers);
+    QObject::connect(sm, &QAbstractItemModel::dataChanged, servers);
+    ChannelModel *cm = tv->channels();
+    QObject::connect(cm, &QAbstractItemModel::modelReset, channels);
+    QObject::connect(cm, &QAbstractItemModel::rowsInserted, channels);
+    QObject::connect(cm, &QAbstractItemModel::rowsRemoved, channels);
+    QObject::connect(cm, &QAbstractItemModel::dataChanged, channels);
+    QObject::connect(cm, &QAbstractItemModel::layoutChanged, channels);
+    c.changed(ServersChanged | ChannelsChanged | StatusChanged);
+}
+
+std::vector<Server> servers()
+{
+    std::vector<Server> list;
+    const Core &c = core();
+    if (!c.tv)
+        return list;
+    ServerModel *m = c.tv->servers();
+    for (int row = 0; row < m->rowCount(); ++row) {
+        const QModelIndex i = m->index(row);
+        Server s;
+        s.name = str(i.data(ServerModel::NameRole).toString());
+        s.host = str(i.data(ServerModel::HostRole).toString());
+        s.tuners = str(i.data(ServerModel::TunersRole).toString());
+        s.manual = i.data(ServerModel::ManualRole).toBool();
+        list.push_back(std::move(s));
+    }
+    return list;
+}
+
+void selectServer(int row)
+{
+    if (core().tv)
+        core().tv->selectServer(row);
+}
+
+void addServer(const std::string &address)
+{
+    if (core().tv)
+        core().tv->addServer(QString::fromStdString(address));
+}
+
+std::vector<Channel> channels()
+{
+    std::vector<Channel> list;
+    const Core &c = core();
+    if (!c.tv)
+        return list;
+    ChannelModel *m = c.tv->channels();
+    list.reserve(m->rowCount());
+    for (int row = 0; row < m->rowCount(); ++row) {
+        const QModelIndex i = m->index(row);
+        if (i.data(ChannelModel::HiddenRole).toBool())
+            continue;
+        Channel ch;
+        ch.index = i.data(ChannelModel::ChannelIndexRole).toInt();
+        ch.number = i.data(ChannelModel::NumberRole).toInt();
+        ch.name = str(i.data(ChannelModel::NameRole).toString());
+        ch.initials = str(i.data(ChannelModel::InitialsRole).toString());
+        ch.radio = i.data(ChannelModel::RadioRole).toBool();
+        ch.hd = i.data(ChannelModel::HdRole).toBool();
+        ch.scrambled = i.data(ChannelModel::ScrambledRole).toBool();
+        ch.favourite = i.data(ChannelModel::FavouriteRole).toBool();
+        ch.playable = i.data(ChannelModel::PlayableRole).toBool();
+        ch.nowTitle = str(i.data(ChannelModel::NowTitleRole).toString());
+        ch.nowProgress = i.data(ChannelModel::NowProgressRole).toDouble();
+        ch.nextTitle = str(i.data(ChannelModel::NextTitleRole).toString());
+        ch.logo = str(i.data(ChannelModel::LogoRole).toString());
+        list.push_back(std::move(ch));
+    }
+    return list;
+}
+
+void setChannelFilter(const std::string &text)
+{
+    if (core().tv)
+        core().tv->channels()->setFilter(QString::fromStdString(text));
+}
+
+void play(int channelIndex)
+{
+    if (core().tv)
+        core().tv->play(channelIndex);
+}
+
+void stop()
+{
+    if (core().tv)
+        core().tv->stop();
+}
+
+void setPaused(bool paused)
+{
+    if (core().player)
+        core().player->setPaused(paused);
+}
+
+Status status()
+{
+    Status s;
+    const Core &c = core();
+    if (!c.tv)
+        return s;
+    const TvController *tv = c.tv;
+    s.currentServer = tv->currentServer();
+    s.currentChannel = tv->currentChannel();
+    s.channelName = str(tv->channelName());
+    s.channelNumber = tv->channelNumber();
+    s.loadingChannels = tv->loadingChannels();
+    s.message = str(tv->message());
+    s.streaming = tv->streaming();
+    s.videoRunning = c.player->videoRunning();
+    s.paused = c.player->paused();
+    s.hasSignal = tv->hasSignal();
+    s.locked = tv->locked();
+    s.signalLevel = tv->signalLevel();
+    s.signalQuality = tv->signalQuality();
+    s.bitrate = tv->bitrate();
+    s.nowTitle = str(tv->nowTitle());
+    s.nowTime = str(tv->nowTime());
+    s.nowProgress = tv->nowProgress();
+    s.nextTitle = str(tv->nextTitle());
+    s.nextTime = str(tv->nextTime());
+    return s;
+}
+
+void setVideoLayer(void *metalLayer)
+{
+    MpvPlayer *player = core().player;
+    if (!player)
+        return;
+    // mpv draws with Vulkan on MoltenVK into the layer, as in MPVKit.
+    player->setOption("vo", "gpu-next");
+    player->setOption("gpu-api", "vulkan");
+    player->setOption("gpu-context", "moltenvk");
+    player->setOption("hwdec", "videotoolbox");
+    player->setOption("wid", QByteArray::number(qint64(reinterpret_cast<quintptr>(metalLayer))).constData());
+}
+
+}

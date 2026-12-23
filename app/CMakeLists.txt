@@ -1,38 +1,47 @@
 # SPDX-FileCopyrightText: 2026 Baris Altuncay
 # SPDX-License-Identifier: GPL-3.0-or-later
-find_package(Qt6 6.5 REQUIRED COMPONENTS Gui Qml Quick QuickControls2 OpenGL Sql LinguistTools)
-find_package(PkgConfig)
-
-# Homebrew keeps libarchive, which mpv's pkg-config file needs, out of the
-# default search path.
-if(APPLE)
-    execute_process(COMMAND brew --prefix libarchive OUTPUT_VARIABLE _libarchive
-                    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-    if(_libarchive)
-        set(ENV{PKG_CONFIG_PATH} "${_libarchive}/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}")
-    endif()
-endif()
-# libmpv: pkg-config where there is one, else an mpv dev package in MPV_DIR
-# (include/mpv/client.h and mpv.lib or libmpv.dll.a), as on Windows.
-if(NOT MPV_DIR AND DEFINED ENV{MPV_DIR})
-    set(MPV_DIR $ENV{MPV_DIR})
-endif()
-if(PkgConfig_FOUND)
-    pkg_check_modules(MPV IMPORTED_TARGET mpv)
-endif()
-if(TARGET PkgConfig::MPV)
-    add_library(qsatip_mpv ALIAS PkgConfig::MPV)
+if(IOS)
+    # Only the core: the iOS app is SwiftUI and links libmpv from MPVKit, so
+    # only mpv's headers are needed here.
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Core Network Sql)
+    find_path(MPV_INCLUDE_DIR mpv/client.h REQUIRED)
+    add_library(qsatip_mpv INTERFACE)
+    target_include_directories(qsatip_mpv INTERFACE ${MPV_INCLUDE_DIR})
 else()
-    find_path(MPV_INCLUDE_DIR mpv/client.h HINTS ${MPV_DIR} ${MPV_DIR}/include)
-    find_library(MPV_LIBRARY NAMES mpv libmpv.dll.a HINTS ${MPV_DIR} ${MPV_DIR}/lib)
-    if(NOT MPV_INCLUDE_DIR OR NOT MPV_LIBRARY)
-        message(FATAL_ERROR "libmpv not found: install its pkg-config file, or set MPV_DIR")
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Gui Qml Quick QuickControls2 OpenGL Sql LinguistTools)
+    find_package(PkgConfig)
+
+    # Homebrew keeps libarchive, which mpv's pkg-config file needs, out of the
+    # default search path.
+    if(APPLE)
+        execute_process(COMMAND brew --prefix libarchive OUTPUT_VARIABLE _libarchive
+                        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        if(_libarchive)
+            set(ENV{PKG_CONFIG_PATH} "${_libarchive}/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}")
+        endif()
     endif()
-    add_library(qsatip_mpv UNKNOWN IMPORTED)
-    set_target_properties(qsatip_mpv PROPERTIES
-        IMPORTED_LOCATION ${MPV_LIBRARY}
-        INTERFACE_INCLUDE_DIRECTORIES ${MPV_INCLUDE_DIR})
-    get_filename_component(MPV_LIBRARY_DIRS ${MPV_LIBRARY} DIRECTORY)
+    # libmpv: pkg-config where there is one, else an mpv dev package in MPV_DIR
+    # (include/mpv/client.h and mpv.lib or libmpv.dll.a), as on Windows.
+    if(NOT MPV_DIR AND DEFINED ENV{MPV_DIR})
+        set(MPV_DIR $ENV{MPV_DIR})
+    endif()
+    if(PkgConfig_FOUND)
+        pkg_check_modules(MPV IMPORTED_TARGET mpv)
+    endif()
+    if(TARGET PkgConfig::MPV)
+        add_library(qsatip_mpv ALIAS PkgConfig::MPV)
+    else()
+        find_path(MPV_INCLUDE_DIR mpv/client.h HINTS ${MPV_DIR} ${MPV_DIR}/include)
+        find_library(MPV_LIBRARY NAMES mpv libmpv.dll.a HINTS ${MPV_DIR} ${MPV_DIR}/lib)
+        if(NOT MPV_INCLUDE_DIR OR NOT MPV_LIBRARY)
+            message(FATAL_ERROR "libmpv not found: install its pkg-config file, or set MPV_DIR")
+        endif()
+        add_library(qsatip_mpv UNKNOWN IMPORTED)
+        set_target_properties(qsatip_mpv PROPERTIES
+            IMPORTED_LOCATION ${MPV_LIBRARY}
+            INTERFACE_INCLUDE_DIRECTORIES ${MPV_INCLUDE_DIR})
+        get_filename_component(MPV_LIBRARY_DIRS ${MPV_LIBRARY} DIRECTORY)
+    endif()
 endif()
 
 # The tray icon needs Qt Widgets on Linux.
@@ -61,6 +70,10 @@ target_include_directories(qsatip_core PUBLIC src)
 target_link_libraries(qsatip_core PUBLIC satip::satip Qt6::Core Qt6::Network Qt6::Sql qsatip_mpv)
 # Lets the app's QML registrations see the core's types.
 qt_extract_metatypes(qsatip_core)
+
+if(IOS)
+    return()
+endif()
 
 qt_add_executable(qsatip
     src/main.cpp
