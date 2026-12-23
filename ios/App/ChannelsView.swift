@@ -17,6 +17,7 @@ struct ChannelsView: View {
     @State private var text = ""
     @State private var deleting: ChannelItem?
     @State private var deletingList = false
+    @State private var choosingLogo: ChannelItem?
 
     private var editing: Bool { editMode.isEditing }
     /// The favourites list shown, if one is.
@@ -55,6 +56,7 @@ struct ChannelsView: View {
                 }
             }
             .sheet(isPresented: $scanning) { ScanView() }
+            .sheet(item: $choosingLogo) { LogoPickerView(channel: $0) }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, prompt: "Search channels")
@@ -212,6 +214,13 @@ struct ChannelsView: View {
         } label: {
             Label("Rename…", systemImage: "pencil")
         }
+        if core.logos.enabled {
+            Button {
+                choosingLogo = channel
+            } label: {
+                Label("Choose Logo…", systemImage: "photo")
+            }
+        }
         Button {
             core.setHidden(channel, !channel.hidden)
         } label: {
@@ -358,19 +367,29 @@ struct ChannelBadge: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(color.gradient)
-            if let logo = channel.logo {
-                AsyncImage(url: logo) { image in
-                    image.resizable().scaledToFit().padding(4)
-                } placeholder: {
-                    initials
-                }
+            if let logo = channel.logo, let image = Self.image(logo.path) {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(LogoTile.background)
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(4)
             } else {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(color.gradient)
                 initials
             }
         }
         .frame(width: 48, height: 36)
+    }
+
+    private static let images = NSCache<NSString, UIImage>()
+
+    private static func image(_ path: String) -> UIImage? {
+        if let image = images.object(forKey: path as NSString) { return image }
+        guard let image = UIImage(contentsOfFile: path) else { return nil }
+        images.setObject(image, forKey: path as NSString)
+        return image
     }
 
     private var initials: some View {

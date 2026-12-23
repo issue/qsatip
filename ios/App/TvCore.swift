@@ -87,6 +87,23 @@ struct SatellitePositionItem: Identifiable, Hashable {
     let satellites: String
 }
 
+struct LogoStateItem {
+    var enabled = false
+    var ready = false
+    var count = 0
+    var status = ""
+}
+
+struct LogoChoiceItem: Identifiable {
+    let path: String
+    let url: String
+    let country: String
+
+    var id: String { path }
+    /// "zdf-de.png" without its extension.
+    var name: String { String((path.split(separator: "/").last ?? "").dropLast(4)) }
+}
+
 struct RecordingEntry: Identifiable, Hashable {
     enum State: String { case scheduled, recording, done, failed, missed }
     let id: String
@@ -153,6 +170,7 @@ final class TvCore: ObservableObject {
     /// The recording the player shows instead.
     @Published var presentedRecording: RecordingEntry?
     @Published private(set) var recordings: [RecordingEntry] = []
+    @Published private(set) var logos = LogoStateItem()
 
     /// Where the player is: for timeshift and recordings, a timeline in seconds.
     @Published private(set) var playerMode = TsPlayerMode.none
@@ -325,6 +343,22 @@ final class TvCore: ObservableObject {
     func renameFavouriteList(_ list: Int, to name: String) { qsatip.renameFavouriteList(Int32(list), std.string(name)) }
     func removeFavouriteList(_ list: Int) { qsatip.removeFavouriteList(Int32(list)) }
 
+    func setLogosEnabled(_ on: Bool) { qsatip.setLogosEnabled(on) }
+    func reloadLogos() { qsatip.reloadLogos() }
+    func logoCandidates(_ channel: ChannelItem) -> [LogoChoiceItem] {
+        qsatip.logoCandidates(Int32(channel.id)).map(Self.logoChoice)
+    }
+    func searchLogos(_ text: String) -> [LogoChoiceItem] {
+        qsatip.searchLogos(std.string(text)).map(Self.logoChoice)
+    }
+    func channelLogo(_ channel: ChannelItem) -> String { String(qsatip.channelLogo(Int32(channel.id))) }
+    func setChannelLogo(_ channel: ChannelItem, _ path: String) {
+        qsatip.setChannelLogo(Int32(channel.id), std.string(path))
+    }
+    private static func logoChoice(_ c: qsatip.LogoChoice) -> LogoChoiceItem {
+        LogoChoiceItem(path: String(c.path), url: String(c.url), country: String(c.country))
+    }
+
     func toggleRecording() { qsatip.toggleRecording() }
     @discardableResult
     func record(_ event: GuideEventItem) -> Bool {
@@ -441,6 +475,10 @@ final class TvCore: ObservableObject {
                 transponderCount: Int(s.transponderCount), found: s.found.map { String($0) },
                 locked: s.locked)
             antenna = qsatip.antenna().map { $0.used ? Int($0.orbital) : nil }
+        }
+        if changes & Int(qsatip.LogosChanged.rawValue) != 0 {
+            let l = qsatip.logoState()
+            logos = LogoStateItem(enabled: l.enabled, ready: l.ready, count: Int(l.count), status: String(l.status))
         }
         if changes & Int(qsatip.RecordingsChanged.rawValue) != 0 {
             recordings = qsatip.recordings().map { r in

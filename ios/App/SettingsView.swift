@@ -87,6 +87,22 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Channel Logos", isOn: Binding(get: { core.logos.enabled },
+                                                          set: { core.setLogosEnabled($0) }))
+                    if core.logos.enabled {
+                        HStack {
+                            Text(logoStatus)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Reload") { core.reloadLogos() }
+                        }
+                    }
+                } footer: {
+                    Text("Logos come from [github.com/tv-logo/tv-logos](https://github.com/tv-logo/tv-logos) and are kept on this device. They are not part of this app: the collection is free for personal use, and the logos are trademarks of their owners. Only GitHub sees which logos are loaded. A channel's logo can be chosen in its menu in the channel list.")
+                }
+
+                Section {
                     NavigationLink("Log") { LogView() }
                 } footer: {
                     Text("What the app did, to send along when something goes wrong.")
@@ -104,6 +120,11 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .sheet(isPresented: $scanning) { ScanView() }
         }
+    }
+
+    private var logoStatus: String {
+        if !core.logos.status.isEmpty { return core.logos.status }
+        return core.logos.ready ? String(localized: "\(core.logos.count) logos in the list") : ""
     }
 
     private func add() {

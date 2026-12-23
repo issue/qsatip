@@ -4,6 +4,7 @@
 
 #include "channelmodel.h"
 #include "epgupdater.h"
+#include "logos.h"
 #include "recorder.h"
 #include "scancontroller.h"
 #include "mpvplayer.h" // for TvController's QPointer
@@ -98,6 +99,63 @@ void keepLog(QtMsgType type, const QMessageLogContext &context, const QString &m
 
 }
 
+LogoState logoState()
+{
+    LogoState s;
+    if (!core().tv)
+        return s;
+    LogoProvider *l = core().tv->logos();
+    s.enabled = l->enabled();
+    s.ready = l->ready();
+    s.count = l->logoCount();
+    s.status = str(l->status());
+    return s;
+}
+
+void setLogosEnabled(bool enabled)
+{
+    if (core().tv)
+        core().tv->logos()->setEnabled(enabled);
+}
+
+void reloadLogos()
+{
+    if (core().tv)
+        core().tv->logos()->clearCache();
+}
+
+static std::vector<LogoChoice> logoChoices(const QVariantList &items)
+{
+    std::vector<LogoChoice> list;
+    for (const QVariant &v : items) {
+        const QVariantMap m = v.toMap();
+        list.push_back({str(m.value(QStringLiteral("path")).toString()), str(m.value(QStringLiteral("url")).toString()),
+                        str(m.value(QStringLiteral("country")).toString())});
+    }
+    return list;
+}
+
+std::vector<LogoChoice> logoCandidates(int channelIndex)
+{
+    return core().tv ? logoChoices(core().tv->channels()->logoCandidates(channelIndex)) : std::vector<LogoChoice>{};
+}
+
+std::vector<LogoChoice> searchLogos(const std::string &text)
+{
+    return core().tv ? logoChoices(core().tv->logos()->search(QString::fromStdString(text))) : std::vector<LogoChoice>{};
+}
+
+std::string channelLogo(int channelIndex)
+{
+    return core().tv ? str(core().tv->channels()->logoChoice(channelIndex)) : std::string();
+}
+
+void setChannelLogo(int channelIndex, const std::string &path)
+{
+    if (core().tv)
+        core().tv->channels()->setLogo(channelIndex, QString::fromStdString(path));
+}
+
 std::string logText()
 {
     std::lock_guard lock(logMutex);
@@ -182,6 +240,9 @@ void start(ChangeHandler handler, void *context)
     QObject::connect(cm, &ChannelModel::changed, channels);
     QObject::connect(tv, &TvController::recordingCurrentChanged, [] { core().changed(RecordingsChanged | StatusChanged); });
     QObject::connect(tv->recorder(), &Recorder::folderChanged, [] { core().changed(RecordingsChanged); });
+    auto logos = [] { core().changed(LogosChanged); };
+    QObject::connect(tv->logos(), &LogoProvider::enabledChanged, logos);
+    QObject::connect(tv->logos(), &LogoProvider::readyChanged, logos);
     auto guide = [] { core().changed(GuideChanged); };
     QObject::connect(tv, &TvController::guideChanged, guide);
     EpgUpdater *up = tv->guideUpdate();
@@ -198,7 +259,7 @@ void start(ChangeHandler handler, void *context)
         for (auto it = found.begin(); it != found.end(); ++it)
             scan->setAntenna(it.key().toInt(), it.value());
     });
-    c.changed(ServersChanged | ChannelsChanged | StatusChanged | GuideChanged | ScanChanged | RecordingsChanged);
+    c.changed(ServersChanged | ChannelsChanged | StatusChanged | GuideChanged | ScanChanged | RecordingsChanged | LogosChanged);
 }
 
 std::vector<Server> servers()

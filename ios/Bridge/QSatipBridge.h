@@ -115,6 +115,26 @@ struct RecordingItem
     bool waiting = false;
 };
 
+// Channel logos from the tv-logos collection, off by default.
+struct LogoState
+{
+    bool enabled = false;
+    // The file list of the collection is loaded.
+    bool ready = false;
+    int count = 0;
+    // What it does or what went wrong, empty when all is well.
+    std::string status;
+};
+
+struct LogoChoice
+{
+    // In the collection, "countries/germany/zdf-de.png"; for setChannelLogo().
+    std::string path;
+    // On GitHub, for a preview.
+    std::string url;
+    std::string country;
+};
+
 struct GuideUpdate
 {
     bool running = false;
@@ -182,7 +202,7 @@ struct ScanOptions
 };
 
 enum Change : int { ServersChanged = 1, ChannelsChanged = 2, StatusChanged = 4, GuideChanged = 8, ScanChanged = 16,
-                    RecordingsChanged = 32 };
+                    RecordingsChanged = 32, LogosChanged = 64 };
 
 // Called on the main thread with the Change flags that are new since the
 // last call.
@@ -275,6 +295,17 @@ void retryRecording(const std::string &id);
 int recordingPadBefore();
 int recordingPadAfter();
 void setRecordingPadding(int before, int after);
+
+LogoState logoState();
+void setLogosEnabled(bool enabled);
+// Drops the downloaded logos and loads the file list again.
+void reloadLogos();
+// Good matches for the channel first; searchLogos() looks through all.
+std::vector<LogoChoice> logoCandidates(int channelIndex);
+std::vector<LogoChoice> searchLogos(const std::string &text);
+// "" for automatic, "none" for no logo, or a path from a LogoChoice.
+std::string channelLogo(int channelIndex);
+void setChannelLogo(int channelIndex, const std::string &path);
 
 // The last lines of the log, with debug output of the core, for bug reports.
 std::string logText();
