@@ -1,0 +1,138 @@
+// SPDX-FileCopyrightText: 2026 Baris Altuncay
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.issue.qsatip
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/** What the core reports, as Compose state. Read and changed on the main thread. */
+class TvState(private val player: TvPlayer) {
+    var servers by mutableStateOf(listOf<Server>())
+        private set
+    var channels by mutableStateOf(listOf<Channel>())
+        private set
+    /** "All channels", "TV", "Radio", then the favourites lists. */
+    var channelViews by mutableStateOf(listOf<String>())
+        private set
+    var channelView by mutableIntStateOf(0)
+        private set
+    var status by mutableStateOf(Status())
+        private set
+    var guideUpdate by mutableStateOf(GuideUpdate())
+        private set
+    /** Goes up whenever the guide has new data, for screens to fetch again. */
+    var guideVersion by mutableIntStateOf(0)
+        private set
+    var scan by mutableStateOf(ScanState())
+        private set
+    var recordings by mutableStateOf(listOf<Recording>())
+        private set
+    var logos by mutableStateOf(LogoState())
+        private set
+    var transport by mutableIntStateOf(0)
+        private set
+    var padBefore by mutableIntStateOf(0)
+        private set
+    var padAfter by mutableIntStateOf(0)
+        private set
+
+    /** What the full-screen player shows; null while it is closed. */
+    var playing by mutableStateOf<PlayerTarget?>(null)
+
+    val currentServer get() = servers.getOrNull(status.currentServer)
+    val favouriteLists get() = channelViews.drop(Core.FIRST_FAVOURITE_VIEW)
+    /** The favourites list shown, if one is. */
+    val shownList get() = (channelView - Core.FIRST_FAVOURITE_VIEW).takeIf { it >= 0 && it < favouriteLists.size }
+
+    fun channel(index: Int) = channels.firstOrNull { it.index == index }
+
+    fun refresh(what: Int) {
+        if (what and Core.SERVERS_CHANGED != 0)
+            servers = Core.servers()
+        if (what and Core.CHANNELS_CHANGED != 0) {
+            channels = Core.channels()
+            channelViews = Core.channelViews()
+            channelView = Core.channelView()
+        }
+        if (what and Core.GUIDE_CHANGED != 0) {
+            guideUpdate = Core.guideUpdate()
+            guideVersion++
+        }
+        if (what and Core.SCAN_CHANGED != 0)
+            scan = Core.scanState()
+        if (what and Core.RECORDINGS_CHANGED != 0)
+            recordings = Core.recordings()
+        if (what and Core.LOGOS_CHANGED != 0)
+            logos = Core.logoState()
+        if (what and Core.STATUS_CHANGED != 0)
+            status = Core.status()
+        if (what == Core.ALL_CHANGED)
+            settingsChanged()
+    }
+
+    private fun settingsChanged() {
+        transport = Core.transport()
+        padBefore = Core.recordingPadBefore()
+        padAfter = Core.recordingPadAfter()
+    }
+
+    fun play(channel: Channel) {
+        Core.play(channel.index)
+        playing = PlayerTarget.Live(channel)
+    }
+
+    /** Live TV stops; the recording plays in the player. */
+    fun play(recording: Recording) {
+        if (!recording.playable)
+            return
+        Core.stop()
+        player.playFile(recording.file, growing = recording.state == "recording")
+        playing = PlayerTarget.File(recording)
+    }
+
+    fun closePlayer() {
+        player.stop()
+        Core.stop()
+        playing = null
+    }
+
+    fun pause(paused: Boolean) {
+        player.pause(paused)
+        Core.setPaused(paused)
+    }
+
+    fun changeTransport(value: Int) {
+        Core.setTransport(value)
+        settingsChanged()
+    }
+
+    fun setPadding(before: Int, after: Int) {
+        Core.setRecordingPadding(before, after)
+        settingsChanged()
+    }
+
+    /** The guide update visits every transponder, so TV stops. */
+    fun updateGuide() {
+        closePlayer()
+        Core.updateGuide()
+    }
+
+    /** Adds it to the first favourites list, made when there is none. */
+    fun toggleFavourite(channel: Channel) {
+        if (favouriteLists.isEmpty()) {
+            val list = Core.addFavouriteList("Favourites") - Core.FIRST_FAVOURITE_VIEW
+            Core.setFavourite(channel.index, list, true)
+        } else {
+            Core.setFavourite(channel.index, 0, 0 !in channel.favouriteLists)
+        }
+    }
+}
+
+sealed interface PlayerTarget {
+    data class Live(val channel: Channel) : PlayerTarget
+    data class File(val recording: Recording) : PlayerTarget
+}
+
+val Recording.playable get() = file.isNotEmpty() && (state == "recording" || state == "done" || bytes > 0)

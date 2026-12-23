@@ -1,0 +1,147 @@
+// SPDX-FileCopyrightText: 2026 Baris Altuncay
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.issue.qsatip
+
+import android.text.format.Formatter
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+fun RecordingsScreen(tv: TvState) {
+    var menuFor by remember { mutableStateOf<Recording?>(null) }
+    var renaming by remember { mutableStateOf<Recording?>(null) }
+    var deleting by remember { mutableStateOf<Recording?>(null) }
+    val running = tv.recordings.filter { it.state == "recording" }
+    val planned = tv.recordings.filter { it.state == "scheduled" }
+    val finished = tv.recordings.filter { it.state != "recording" && it.state != "scheduled" }
+
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(title = { Text("Recordings") })
+        if (tv.recordings.isEmpty()) {
+            EmptyState(
+                "No recordings",
+                "Record what plays with the button in the player, or plan a programme in the Guide.",
+            )
+            return@Column
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            for ((title, list) in listOf("Recording now" to running, "Planned" to planned, "Recordings" to finished)) {
+                if (list.isEmpty())
+                    continue
+                item(key = "header-$title") { SectionHeader(title) }
+                items(list, key = { it.id }) { r ->
+                    Box {
+                        RecordingRow(r, Modifier.combinedClickable(
+                            onClick = { tv.play(r) },
+                            onLongClick = { menuFor = r },
+                        ))
+                        DropdownMenu(menuFor == r, { menuFor = null }) {
+                            RecordingMenu(tv, r, close = { menuFor = null }, rename = { renaming = it }, delete = { deleting = it })
+                        }
+                    }
+                }
+            }
+            item {
+                Footnote(
+                    "Recordings run only while qsatip is open, or while it plays in the background. " +
+                        "Keep the app open for planned ones.",
+                    Modifier.padding(vertical = 12.dp),
+                )
+            }
+        }
+    }
+
+    renaming?.let { r ->
+        TextPrompt("Rename recording", r.title, "Rename", { Core.renameRecording(r.id, it) }, { renaming = null })
+    }
+    deleting?.let { r ->
+        Confirm("Delete “${r.title}”?", "The file is deleted as well.", "Delete recording",
+            { Core.removeRecording(r.id, true) }, { deleting = null })
+    }
+}
+
+@Composable
+private fun RecordingMenu(tv: TvState, r: Recording, close: () -> Unit, rename: (Recording) -> Unit, delete: (Recording) -> Unit) {
+    if (r.playable)
+        DropdownMenuItem(text = { Text("Play") }, onClick = { close(); tv.play(r) })
+    if (r.state != "scheduled")
+        DropdownMenuItem(text = { Text("Rename…") }, onClick = { close(); rename(r) })
+    when (r.state) {
+        "recording" -> DropdownMenuItem(text = { Text("Stop") }, onClick = { Core.stopRecording(r.id); close() })
+        "scheduled" -> DropdownMenuItem(text = { Text("Cancel recording") },
+            onClick = { Core.removeRecording(r.id, false); close() })
+        else -> {
+            if ((r.state == "failed" || r.state == "missed") && r.endMs > System.currentTimeMillis())
+                DropdownMenuItem(text = { Text("Try again") }, onClick = { Core.retryRecording(r.id); close() })
+            DropdownMenuItem(text = { Text("Delete…", color = MaterialTheme.colorScheme.error) }, onClick = { close(); delete(r) })
+        }
+    }
+}
+
+@Composable
+private fun RecordingRow(r: Recording, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        val (icon, tint) = when (r.state) {
+            "recording" -> (if (r.waiting) Icons.Filled.HourglassEmpty else Icons.Filled.FiberManualRecord) to MaterialTheme.colorScheme.error
+            "scheduled" -> Icons.Filled.Schedule to MaterialTheme.colorScheme.onSurfaceVariant
+            "done" -> Icons.Filled.PlayCircle to MaterialTheme.colorScheme.primary
+            else -> Icons.Filled.Warning to Color(0xFFE08A00)
+        }
+        Icon(icon, null, Modifier.size(28.dp), tint = tint)
+        Column(Modifier.weight(1f)) {
+            Text(r.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val details = buildList {
+                add(r.channelName)
+                add(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(r.startMs.toLong())))
+                val minutes = ((r.endMs - r.startMs) / 60000).toInt()
+                if (minutes > 0) add("$minutes min")
+                if (r.bytes > 0) add(Formatter.formatShortFileSize(context, r.bytes.toLong()))
+            }.joinToString(" · ")
+            Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+            if (r.error.isNotEmpty() && r.state != "done")
+                Text(r.error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 2)
+        }
+    }
+}
