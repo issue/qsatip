@@ -1,5 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Baris Altuncay
 // SPDX-License-Identifier: GPL-3.0-or-later
+// The version comes from CMakeLists.txt, as for the other apps.
+val appVersion = Regex("""project\(qsatip VERSION ([0-9.]+)""")
+    .find(rootDir.resolve("../CMakeLists.txt").readText())!!.groupValues[1]
+val appVersionCode = appVersion.split(".").map(String::toInt).let { (a, b, c) -> a * 10000 + b * 100 + c }
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -16,16 +21,30 @@ android {
         // Qt 6.12 needs Android 9.
         minSdk = 28
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.1"
+        versionCode = appVersionCode
+        versionName = appVersion
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
     }
 
+    // The release key, from the environment; without it the release APK is unsigned.
+    val keystore = System.getenv("QSATIP_KEYSTORE")
+    signingConfigs {
+        if (keystore != null) {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("QSATIP_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("QSATIP_KEY_ALIAS")
+                keyPassword = System.getenv("QSATIP_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (keystore != null)
+                signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
