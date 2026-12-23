@@ -138,7 +138,8 @@ void MpvPlayer::initialize()
     if (m_initialized)
         return;
     m_initialized = true;
-    mpv_request_log_messages(m_mpv, "error");
+    // QSATIP_MPV_LOG=v (or warn, info, debug) shows more of mpv's log.
+    mpv_request_log_messages(m_mpv, qEnvironmentVariable("QSATIP_MPV_LOG", u"error"_s).toUtf8().constData());
     if (mpv_initialize(m_mpv) < 0)
         qFatal("mpv_initialize failed");
 
