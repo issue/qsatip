@@ -110,6 +110,26 @@ struct PlayerView: View {
                     .glassButton()
                 }
 
+                if !core.subtitleTracks.isEmpty {
+                    Menu {
+                        Picker("Subtitles", selection: Binding(
+                            get: { core.selectedSubtitles },
+                            set: { id in
+                                core.selectSubtitles(core.subtitleTracks.first { $0.trackId == id })
+                            })) {
+                            Text("Off").tag(-1)
+                            ForEach(core.subtitleTracks, id: \.trackId) { track in
+                                Text(track.title).tag(track.trackId)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: core.selectedSubtitles >= 0 ? "captions.bubble.fill" : "captions.bubble")
+                            .font(.title2)
+                            .frame(width: 56, height: 56)
+                    }
+                    .glassButton()
+                }
+
                 if core.status.hasSignal {
                     Label("\(core.status.signalLevel) %", systemImage: "antenna.radiowaves.left.and.right")
                         .font(.footnote.monospacedDigit())

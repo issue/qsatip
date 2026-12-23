@@ -59,6 +59,8 @@ final class TvCore: ObservableObject {
     @Published private(set) var status = StatusItem()
     @Published private(set) var audioTracks: [TsAudioTrack] = []
     @Published private(set) var selectedAudio = -1
+    @Published private(set) var subtitleTracks: [TsSubtitleTrack] = []
+    @Published private(set) var selectedSubtitles = -1
     /// The channel the player shows; nil while it is closed.
     @Published var presented: ChannelItem?
     @Published var pipActive = false
@@ -86,6 +88,15 @@ final class TvCore: ObservableObject {
         player.tracksChanged = { [weak self] tracks, selected in
             self?.audioTracks = tracks
             self?.selectedAudio = selected
+        }
+        player.preferredSubtitleLanguage = UserDefaults.standard.string(forKey: "subtitleLanguage")
+        player.subtitleTracksChanged = { [weak self] tracks, selected in
+            self?.subtitleTracks = tracks
+            self?.selectedSubtitles = selected
+        }
+        videoView.subtitleLayer = player.subtitleLayer
+        player.videoSizeChanged = { [weak self] size in
+            self?.videoView.videoSize = size
         }
         qsatip.setStreamHandler({ context in
             let core = Unmanaged<TvCore>.fromOpaque(context!).takeUnretainedValue()
@@ -125,6 +136,14 @@ final class TvCore: ObservableObject {
             UserDefaults.standard.set(track.language, forKey: "audioLanguage")
             player.preferredAudioLanguage = track.language
         }
+    }
+
+    /// nil turns them off. The choice is kept for the next channels too.
+    func selectSubtitles(_ track: TsSubtitleTrack?) {
+        player.selectSubtitleTrack(track?.trackId ?? -1)
+        let language = track?.language ?? ""
+        UserDefaults.standard.set(language, forKey: "subtitleLanguage")
+        player.preferredSubtitleLanguage = language.isEmpty ? nil : language
     }
 
     func setPaused(_ paused: Bool) {
@@ -182,6 +201,25 @@ final class VideoLayerView: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    var subtitleLayer: CALayer? {
+        didSet {
+            oldValue?.removeFromSuperlayer()
+            if let subtitleLayer { layer.addSublayer(subtitleLayer) }
+            setNeedsLayout()
+        }
+    }
+
+    var videoSize = CGSize.zero {
+        didSet { setNeedsLayout() }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // Subtitles cover the picture, not the bars around it.
+        subtitleLayer?.frame = videoSize.width > 0 && videoSize.height > 0
+            ? AVMakeRect(aspectRatio: videoSize, insideRect: bounds) : bounds
+    }
 }
 
 /// Shows the one video view wherever the player is.

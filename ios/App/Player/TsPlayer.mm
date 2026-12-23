@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import "TsPlayer.h"
 
+#import <UIKit/UIKit.h>
+
 #include "QSatipBridge.h"
 
 // AVFoundation has an AVMediaType of its own.
@@ -22,6 +24,8 @@ extern "C" {
 
 #include <algorithm>
 #include <atomic>
+#include <memory>
+#include <vector>
 #include <cmath>
 #include <string>
 #include <thread>
@@ -35,9 +39,40 @@ extern "C" {
 @implementation TsAudioTrack
 @end
 
+@interface TsSubtitleTrack ()
+@property (nonatomic, readwrite) NSInteger trackId;
+@property (nonatomic, readwrite) NSString *title;
+@property (nonatomic, readwrite) NSString *language;
+@end
+
+@implementation TsSubtitleTrack
+@end
+
 namespace {
 
 using TracksHandler = void (^)(NSArray<TsAudioTrack *> *tracks, NSInteger selected);
+using SubtitleTracksHandler = void (^)(NSArray<TsSubtitleTrack *> *tracks, NSInteger selected);
+// A subtitle to show from a stream time on; nil clears.
+using SubtitleHandler = void (^)(double at, id _Nullable image);
+using SizeHandler = void (^)(CGSize size);
+
+// What a session is told from outside, and whom it tells.
+struct Setup
+{
+    bool paused = false;
+    NSArray<NSString *> *languages;
+    NSString *subtitleLanguage;
+    TracksHandler tracksChanged;
+    SubtitleTracksHandler subtitleTracksChanged;
+    SubtitleHandler subtitle;
+    SizeHandler videoSizeChanged;
+};
+
+// Track ids: the stream, and for teletext the page.
+constexpr int trackId(int streamIndex, int page)
+{
+    return streamIndex << 16 | page;
+}
 
 // How much is queued before the clock starts, against network jitter.
 constexpr double Preroll = 0.5;
@@ -191,10 +226,9 @@ class Session
 {
 public:
     Session(qsatip::Stream stream, AVSampleBufferVideoRenderer *video, AVSampleBufferAudioRenderer *audio,
-            AVSampleBufferRenderSynchronizer *sync, bool paused, NSArray<NSString *> *languages,
-            TracksHandler tracksChanged)
-        : m_stream(std::move(stream)), m_video(video), m_audio(audio), m_sync(sync), m_paused(paused),
-          m_languages(languages), m_tracksChanged(tracksChanged)
+            AVSampleBufferRenderSynchronizer *sync, const Setup &setup)
+        : m_stream(std::move(stream)), m_video(video), m_audio(audio), m_sync(sync), m_paused(setup.paused),
+          m_setup(setup)
     {
         m_thread = std::thread([this] { run(); });
     }
@@ -207,6 +241,7 @@ public:
     }
 
     void selectAudio(int streamIndex) { m_wantAudio = streamIndex; }
+    void selectSubtitles(int id) { m_wantSubtitles = id; }
 
     void setPaused(bool paused)
     {
@@ -223,6 +258,11 @@ private:
     int pickAudio() const;
     void switchAudio(int index);
     void reportTracks();
+    void subtitleTracks(NSMutableArray<TsSubtitleTrack *> *tracks) const;
+    void reportSubtitleTracks();
+    void switchSubtitles(int id);
+    void subtitlePacket(const AVPacket *packet);
+    void postSubtitle(double at, id _Nullable image);
     void decode(AVCodecContext *ctx, const AVPacket *packet);
     void showVideo(AVFrame *frame);
     bool setUpDeinterlacer(const AVFrame *frame, AVRational tb);
@@ -242,9 +282,18 @@ private:
     AVSampleBufferAudioRenderer *m_audio;
     AVSampleBufferRenderSynchronizer *m_sync;
     std::atomic<bool> m_paused;
-    NSArray<NSString *> *m_languages;
-    TracksHandler m_tracksChanged;
+    Setup m_setup;
     std::atomic<int> m_wantAudio{-1};
+    // -2: no change wanted.
+    std::atomic<int> m_wantSubtitles{-2};
+
+    int m_subtitleId = -1;
+    int m_subtitleIndex = -1;
+    int m_teletextPage = 0;
+    AVCodecContext *m_subtitleCtx = nullptr;
+    std::unique_ptr<qsatip::TeletextSubtitles> m_teletext;
+    std::vector<qsatip::TeletextSubtitles::Line> m_teletextLines;
+    CGSize m_videoSize = CGSizeZero;
     std::atomic<bool> m_stop{false};
     std::thread m_thread;
 
@@ -303,6 +352,9 @@ void Session::run()
     if (open()) {
         AVPacket *packet = av_packet_alloc();
         while (!m_stop && av_read_frame(m_format, packet) >= 0) {
+            const int wantSubtitles = m_wantSubtitles.exchange(-2);
+            if (wantSubtitles != -2 && wantSubtitles != m_subtitleId)
+                switchSubtitles(wantSubtitles);
             const int want = m_wantAudio.exchange(-1);
             if (want >= 0 && want != m_audioIndex)
                 switchAudio(want);
@@ -310,6 +362,8 @@ void Session::run()
                 decode(m_videoCtx, packet);
             else if (packet->stream_index == m_audioIndex)
                 decode(m_audioCtx, packet);
+            else if (packet->stream_index == m_subtitleIndex)
+                subtitlePacket(packet);
             av_packet_unref(packet);
         }
         av_packet_free(&packet);
@@ -350,6 +404,23 @@ bool Session::open()
     if (!m_audioCtx)
         m_audioIndex = -1;
     reportTracks();
+
+    // Subtitles in the wanted language, if there are any.
+    int subtitles = -1;
+    if (m_setup.subtitleLanguage.length) {
+        NSMutableArray<TsSubtitleTrack *> *tracks = [NSMutableArray array];
+        subtitleTracks(tracks);
+        for (TsSubtitleTrack *track in tracks) {
+            if ([track.language isEqualToString:m_setup.subtitleLanguage]) {
+                subtitles = int(track.trackId);
+                break;
+            }
+        }
+    }
+    if (subtitles >= 0)
+        switchSubtitles(subtitles);
+    else
+        reportSubtitleTracks();
     return m_videoCtx || m_audioCtx;
 }
 
@@ -380,7 +451,7 @@ AVCodecContext *Session::openCodec(int index, bool video)
 int Session::pickAudio() const
 {
     const int best = av_find_best_stream(m_format, AVMEDIA_TYPE_AUDIO, -1, m_videoIndex, nullptr, 0);
-    for (NSString *wanted in m_languages) {
+    for (NSString *wanted in m_setup.languages) {
         int found = -1;
         for (unsigned i = 0; i < m_format->nb_streams; ++i) {
             const AVStream *st = m_format->streams[i];
@@ -428,15 +499,238 @@ void Session::reportTracks()
         [tracks addObject:track];
     }
     const NSInteger selected = m_audioIndex;
-    TracksHandler handler = m_tracksChanged;
+    TracksHandler handler = m_setup.tracksChanged;
     if (handler)
         dispatch_async(dispatch_get_main_queue(), ^{
             handler(tracks, selected);
         });
 }
 
+void Session::subtitleTracks(NSMutableArray<TsSubtitleTrack *> *tracks) const
+{
+    for (unsigned i = 0; i < m_format->nb_streams; ++i) {
+        const AVStream *st = m_format->streams[i];
+        const AVCodecParameters *par = st->codecpar;
+        const AVDictionaryEntry *tag = av_dict_get(st->metadata, "language", nullptr, 0);
+        NSArray<NSString *> *codes = tag ? [@(tag->value) componentsSeparatedByString:@","] : @[];
+        auto add = [&](int id, NSString *code, bool hearing, bool teletext) {
+            NSString *language = code.length ? [NSLocale canonicalLanguageIdentifierFromString:code] : @"";
+            NSString *name = language.length ? [NSLocale.currentLocale localizedStringForLanguageCode:language] : nil;
+            NSMutableArray<NSString *> *parts = [NSMutableArray array];
+            [parts addObject:name.length ? name.capitalizedString
+                                         : [NSString stringWithFormat:@"Subtitles %lu", (unsigned long)tracks.count + 1]];
+            if (hearing)
+                [parts addObject:@"for the hard of hearing"];
+            if (teletext)
+                [parts addObject:[NSString stringWithFormat:@"Teletext %03X", id & 0xffff]];
+            TsSubtitleTrack *track = [[TsSubtitleTrack alloc] init];
+            track.trackId = id;
+            track.language = language ?: @"";
+            track.title = [parts componentsJoinedByString:@" \u00b7 "];
+            [tracks addObject:track];
+        };
+        if (par->codec_id == AV_CODEC_ID_DVB_SUBTITLE) {
+            add(trackId(int(i), 0), codes.firstObject, st->disposition & AV_DISPOSITION_HEARING_IMPAIRED, false);
+        } else if (par->codec_id == AV_CODEC_ID_DVB_TELETEXT) {
+            // Two bytes a page, as in the teletext descriptor: type and
+            // magazine, then the page. Types 2 and 5 are subtitles.
+            for (int k = 0; k + 1 < par->extradata_size; k += 2) {
+                const int type = par->extradata[k] >> 3;
+                if (type != 2 && type != 5)
+                    continue;
+                const int magazine = par->extradata[k] & 7;
+                const int page = (magazine ? magazine : 8) << 8 | par->extradata[k + 1];
+                add(trackId(int(i), page), k / 2 < int(codes.count) ? codes[k / 2] : nil, type == 5, true);
+            }
+        }
+    }
+}
+
+void Session::reportSubtitleTracks()
+{
+    NSMutableArray<TsSubtitleTrack *> *tracks = [NSMutableArray array];
+    subtitleTracks(tracks);
+    const NSInteger selected = m_subtitleId;
+    SubtitleTracksHandler handler = m_setup.subtitleTracksChanged;
+    if (handler)
+        dispatch_async(dispatch_get_main_queue(), ^{
+            handler(tracks, selected);
+        });
+}
+
+void Session::switchSubtitles(int id)
+{
+    avcodec_free_context(&m_subtitleCtx);
+    m_teletext.reset();
+    m_teletextLines.clear();
+    m_subtitleId = -1;
+    m_subtitleIndex = -1;
+    postSubtitle(-1, nil);
+    const int index = id >> 16;
+    if (id >= 0 && unsigned(index) < m_format->nb_streams) {
+        const AVCodecParameters *par = m_format->streams[index]->codecpar;
+        if (par->codec_id == AV_CODEC_ID_DVB_SUBTITLE) {
+            m_subtitleCtx = openCodec(index, false);
+            if (m_subtitleCtx) {
+                m_subtitleId = id;
+                m_subtitleIndex = index;
+            }
+        } else if (par->codec_id == AV_CODEC_ID_DVB_TELETEXT) {
+            m_teletext = std::make_unique<qsatip::TeletextSubtitles>();
+            m_teletextPage = id & 0xffff;
+            m_subtitleId = id;
+            m_subtitleIndex = index;
+        }
+    }
+    reportSubtitleTracks();
+}
+
+void Session::postSubtitle(double at, id _Nullable image)
+{
+    SubtitleHandler handler = m_setup.subtitle;
+    if (handler)
+        dispatch_async(dispatch_get_main_queue(), ^{
+            handler(at, image);
+        });
+}
+
+// DVB subtitles: palette bitmaps on a canvas that covers the picture.
+id dvbImage(const AVSubtitle &sub, int width, int height)
+{
+    std::vector<uint32_t> pixels(size_t(width) * height, 0);
+    bool any = false;
+    for (unsigned r = 0; r < sub.num_rects; ++r) {
+        const AVSubtitleRect *rect = sub.rects[r];
+        if (rect->type != SUBTITLE_BITMAP || !rect->data[0] || !rect->data[1])
+            continue;
+        const auto *palette = reinterpret_cast<const uint32_t *>(rect->data[1]);
+        for (int y = 0; y < rect->h; ++y) {
+            const int cy = rect->y + y;
+            if (cy < 0 || cy >= height)
+                continue;
+            for (int x = 0; x < rect->w; ++x) {
+                const int cx = rect->x + x;
+                if (cx < 0 || cx >= width)
+                    continue;
+                // ARGB, not premultiplied; the bitmap wants it premultiplied.
+                const uint32_t c = palette[rect->data[0][y * rect->linesize[0] + x]];
+                const uint32_t a = c >> 24;
+                if (!a)
+                    continue;
+                const uint32_t red = ((c >> 16) & 0xff) * a / 255, green = ((c >> 8) & 0xff) * a / 255,
+                               blue = (c & 0xff) * a / 255;
+                pixels[size_t(cy) * width + cx] = a << 24 | red << 16 | green << 8 | blue;
+                any = true;
+            }
+        }
+    }
+    if (!any)
+        return nil;
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(pixels.data(), width, height, 8, size_t(width) * 4, space,
+                                             kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+    CGImageRef image = ctx ? CGBitmapContextCreateImage(ctx) : nullptr;
+    if (ctx)
+        CGContextRelease(ctx);
+    CGColorSpaceRelease(space);
+    return image ? (__bridge_transfer id)image : nil;
+}
+
+UIColor *teletextColour(int colour)
+{
+    switch (colour) {
+    case 1:
+        return UIColor.systemRedColor;
+    case 2:
+        return UIColor.systemGreenColor;
+    case 3:
+        return UIColor.systemYellowColor;
+    case 4:
+        return UIColor.systemBlueColor;
+    case 5:
+        return UIColor.systemPinkColor;
+    case 6:
+        return UIColor.systemCyanColor;
+    default:
+        return UIColor.whiteColor;
+    }
+}
+
+// Teletext subtitles drawn on a canvas of the picture's shape, at the bottom.
+id teletextImage(const std::vector<qsatip::TeletextSubtitles::Line> &lines, CGSize videoSize)
+{
+    const CGFloat width = 1280;
+    const CGFloat aspect = videoSize.width > 0 && videoSize.height > 0 ? videoSize.width / videoSize.height : 16.0 / 9;
+    const CGSize canvas = CGSizeMake(width, std::round(width / aspect));
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 1;
+    format.opaque = NO;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:canvas format:format];
+    UIImage *image = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        UIFont *font = [UIFont systemFontOfSize:canvas.height / 15 weight:UIFontWeightSemibold];
+        const CGFloat pad = font.pointSize * 0.3;
+        CGFloat bottom = canvas.height * 0.94;
+        for (auto it = lines.rbegin(); it != lines.rend(); ++it) {
+            NSString *text = @(it->text.c_str());
+            if (!text)
+                continue;
+            NSDictionary *attributes = @{NSFontAttributeName: font, NSForegroundColorAttributeName: teletextColour(it->colour)};
+            CGSize size = [text boundingRectWithSize:CGSizeMake(canvas.width * 0.9, CGFLOAT_MAX)
+                                             options:NSStringDrawingUsesLineFragmentOrigin
+                                          attributes:attributes
+                                             context:nil].size;
+            size = CGSizeMake(std::ceil(size.width), std::ceil(size.height));
+            const CGRect box = CGRectMake((canvas.width - size.width) / 2 - pad, bottom - size.height - pad,
+                                          size.width + 2 * pad, size.height + pad);
+            [[UIColor colorWithWhite:0 alpha:0.75] setFill];
+            [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:pad] fill];
+            [text drawWithRect:CGRectMake(box.origin.x + pad, box.origin.y + pad / 2, size.width, size.height)
+                       options:NSStringDrawingUsesLineFragmentOrigin
+                    attributes:attributes
+                       context:nil];
+            bottom = box.origin.y - pad / 2;
+        }
+        (void)context;
+    }];
+    return image.CGImage ? (__bridge id)image.CGImage : nil;
+}
+
+void Session::subtitlePacket(const AVPacket *packet)
+{
+    const AVRational tb = m_format->streams[m_subtitleIndex]->time_base;
+    const double at = packet->pts != AV_NOPTS_VALUE ? seconds(packet->pts, tb) : m_last;
+    if (m_teletext) {
+        m_teletext->feed(packet->data, packet->size);
+        auto lines = m_teletext->lines(m_teletextPage);
+        const bool same = lines.size() == m_teletextLines.size()
+            && std::equal(lines.begin(), lines.end(), m_teletextLines.begin(), [](const auto &a, const auto &b) {
+                   return a.text == b.text && a.colour == b.colour;
+               });
+        if (same)
+            return;
+        m_teletextLines = lines;
+        postSubtitle(at, lines.empty() ? nil : teletextImage(lines, m_videoSize));
+        return;
+    }
+    if (!m_subtitleCtx)
+        return;
+    AVSubtitle sub = {};
+    int got = 0;
+    if (avcodec_decode_subtitle2(m_subtitleCtx, &sub, &got, const_cast<AVPacket *>(packet)) < 0 || !got)
+        return;
+    const double start = at + sub.start_display_time / 1000.0;
+    const int width = m_subtitleCtx->width > 0 ? m_subtitleCtx->width : 720;
+    const int height = m_subtitleCtx->height > 0 ? m_subtitleCtx->height : 576;
+    id image = dvbImage(sub, width, height);
+    postSubtitle(start, image);
+    if (image && sub.end_display_time > sub.start_display_time && sub.end_display_time != UINT32_MAX)
+        postSubtitle(at + sub.end_display_time / 1000.0, nil);
+    avsubtitle_free(&sub);
+}
+
 void Session::close()
 {
+    avcodec_free_context(&m_subtitleCtx);
     avcodec_free_context(&m_videoCtx);
     avcodec_free_context(&m_audioCtx);
     if (m_format) {
@@ -639,6 +933,17 @@ void Session::present(const AVFrame *frame, AVRational tb)
     }
     setColours(pixels, frame);
 
+    const CGFloat ratio = sar.num > 0 && sar.den > 0 ? CGFloat(sar.num) / sar.den : 1;
+    const CGSize size = CGSizeMake(std::round(frame->width * ratio), frame->height);
+    if (!CGSizeEqualToSize(size, m_videoSize)) {
+        m_videoSize = size;
+        SizeHandler handler = m_setup.videoSizeChanged;
+        if (handler)
+            dispatch_async(dispatch_get_main_queue(), ^{
+                handler(size);
+            });
+    }
+
     CMVideoFormatDescriptionRef format = nullptr;
     CMSampleBufferRef sample = nullptr;
     CMSampleTimingInfo timing = {kCMTimeInvalid, cmTime(frame->pts, tb), kCMTimeInvalid};
@@ -751,6 +1056,15 @@ void Session::playAudio(AVFrame *frame)
 
 }
 
+// A subtitle waiting for its time.
+@interface TsSubtitleEvent : NSObject
+@property (nonatomic) double at;
+@property (nonatomic, nullable) id image;
+@end
+
+@implementation TsSubtitleEvent
+@end
+
 @implementation TsPlayer {
     AVSampleBufferDisplayLayer *_layer;
     AVSampleBufferAudioRenderer *_audio;
@@ -760,6 +1074,8 @@ void Session::playAudio(AVFrame *frame)
     Session *_session;
     // The session that reports, so an old one's late report is dropped.
     NSInteger _generation;
+    NSMutableArray<TsSubtitleEvent *> *_subtitles;
+    id _clockObserver;
 }
 
 - (instancetype)initWithLayer:(AVSampleBufferDisplayLayer *)layer
@@ -772,22 +1088,71 @@ void Session::playAudio(AVFrame *frame)
         [_sync addRenderer:layer.sampleBufferRenderer];
         [_sync addRenderer:_audio];
         _queue = dispatch_queue_create("qsatip.player", DISPATCH_QUEUE_SERIAL);
+        _subtitleLayer = [CALayer layer];
+        _subtitleLayer.contentsGravity = kCAGravityResize;
+        _subtitles = [NSMutableArray array];
+        __weak TsPlayer *weakSelf = self;
+        _clockObserver = [_sync addPeriodicTimeObserverForInterval:CMTimeMake(1, 10)
+                                                             queue:dispatch_get_main_queue()
+                                                        usingBlock:^(CMTime time) {
+                                                            [weakSelf showSubtitlesAt:CMTimeGetSeconds(time)];
+                                                        }];
     }
     return self;
 }
 
 - (void)dealloc
 {
+    [_sync removeTimeObserver:_clockObserver];
     dispatch_sync(_queue, ^{
         delete _session;
         _session = nullptr;
     });
 }
 
+// Shows the newest subtitle that is due.
+- (void)showSubtitlesAt:(double)now
+{
+    TsSubtitleEvent *due = nil;
+    while (_subtitles.count) {
+        TsSubtitleEvent *event = _subtitles.firstObject;
+        // Far ahead: the clock started over, so it would never come.
+        if (event.at > now && event.at - now < 30)
+            break;
+        due = event;
+        [_subtitles removeObjectAtIndex:0];
+    }
+    if (due)
+        [self setSubtitleImage:due.image];
+}
+
+- (void)setSubtitleImage:(nullable id)image
+{
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    _subtitleLayer.contents = image;
+    [CATransaction commit];
+}
+
+- (void)addSubtitle:(nullable id)image at:(double)at
+{
+    if (at < 0) {
+        [_subtitles removeAllObjects];
+        [self setSubtitleImage:nil];
+        return;
+    }
+    TsSubtitleEvent *event = [[TsSubtitleEvent alloc] init];
+    event.at = at;
+    event.image = image;
+    NSUInteger i = _subtitles.count;
+    while (i > 0 && _subtitles[i - 1].at > at)
+        --i;
+    [_subtitles insertObject:event atIndex:i];
+}
+
 - (void)restart
 {
     qsatip::Stream stream = qsatip::currentStream();
-    const bool paused = _paused;
     NSMutableArray<NSString *> *languages = [NSMutableArray array];
     if (_preferredAudioLanguage.length)
         [languages addObject:_preferredAudioLanguage];
@@ -798,21 +1163,57 @@ void Session::playAudio(AVFrame *frame)
     }
     const NSInteger generation = ++_generation;
     __weak TsPlayer *weakSelf = self;
-    TracksHandler tracksChanged = ^(NSArray<TsAudioTrack *> *tracks, NSInteger selected) {
+    Setup setup;
+    setup.paused = _paused;
+    setup.languages = languages;
+    setup.subtitleLanguage = _preferredSubtitleLanguage;
+    setup.tracksChanged = ^(NSArray<TsAudioTrack *> *tracks, NSInteger selected) {
         TsPlayer *player = weakSelf;
         if (player && player->_generation == generation && player.tracksChanged)
             player.tracksChanged(tracks, selected);
     };
-    if (_tracksChanged)
-        _tracksChanged(@[], -1);
+    setup.subtitleTracksChanged = ^(NSArray<TsSubtitleTrack *> *tracks, NSInteger selected) {
+        TsPlayer *player = weakSelf;
+        if (player && player->_generation == generation && player.subtitleTracksChanged)
+            player.subtitleTracksChanged(tracks, selected);
+    };
+    setup.subtitle = ^(double at, id image) {
+        TsPlayer *player = weakSelf;
+        if (player && player->_generation == generation)
+            [player addSubtitle:image at:at];
+    };
+    setup.videoSizeChanged = ^(CGSize size) {
+        TsPlayer *player = weakSelf;
+        if (!player || player->_generation != generation)
+            return;
+        player->_videoSize = size;
+        if (player.videoSizeChanged)
+            player.videoSizeChanged(size);
+    };
+    [self clearReports];
     dispatch_async(_queue, ^{
         [self endSession];
         if (stream.valid())
-            self->_session = new Session(stream, self->_layer.sampleBufferRenderer, self->_audio, self->_sync, paused,
-                                         languages, tracksChanged);
+            self->_session = new Session(stream, self->_layer.sampleBufferRenderer, self->_audio, self->_sync, setup);
     });
 }
 
+- (void)clearReports
+{
+    if (_tracksChanged)
+        _tracksChanged(@[], -1);
+    if (_subtitleTracksChanged)
+        _subtitleTracksChanged(@[], -1);
+    [self addSubtitle:nil at:-1];
+}
+
+- (void)selectSubtitleTrack:(NSInteger)trackId
+{
+    dispatch_async(_queue, ^{
+        if (self->_session)
+            self->_session->selectSubtitles(int(trackId));
+    });
+}
 - (void)selectAudioTrack:(NSInteger)streamIndex
 {
     dispatch_async(_queue, ^{
@@ -824,8 +1225,7 @@ void Session::playAudio(AVFrame *frame)
 - (void)stop
 {
     ++_generation;
-    if (_tracksChanged)
-        _tracksChanged(@[], -1);
+    [self clearReports];
     dispatch_async(_queue, ^{
         [self endSession];
     });

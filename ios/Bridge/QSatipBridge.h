@@ -109,6 +109,26 @@ using StreamHandler = void (*)(void *context);
 void setStreamHandler(StreamHandler handler, void *context);
 Stream currentStream();
 
+// Teletext subtitles, from the data of a teletext stream.
+class TeletextSubtitles
+{
+public:
+    struct Line
+    {
+        std::string text;
+        int colour = 7; // teletext colour: 0 black, 1 red ... 7 white
+    };
+
+    TeletextSubtitles();
+    // One PES payload from the data_identifier on.
+    void feed(const unsigned char *data, int size);
+    // What the page shows now, top to bottom; empty when nothing.
+    std::vector<Line> lines(int page) const;
+
+private:
+    std::shared_ptr<void> m_decoder;
+};
+
 // From the player: the picture shows. info is like "720×576 MPEG-2".
 void videoStarted(const std::string &info);
 

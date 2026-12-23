@@ -12,6 +12,7 @@
 #include <QTimer>
 #include <QtPlugin>
 
+#include <satip/teletext.h>
 #include <satip/tsbuffer.h>
 
 #include <utility>
@@ -230,6 +231,46 @@ void Stream::wake() const
 {
     if (m_buffer)
         static_cast<satip::TsBuffer *>(m_buffer.get())->wakeReaders();
+}
+
+TeletextSubtitles::TeletextSubtitles()
+    : m_decoder(std::make_shared<satip::TeletextDecoder>())
+{
+}
+
+void TeletextSubtitles::feed(const unsigned char *data, int size)
+{
+    static_cast<satip::TeletextDecoder *>(m_decoder.get())->feedPayload(reinterpret_cast<const char *>(data), size);
+}
+
+std::vector<TeletextSubtitles::Line> TeletextSubtitles::lines(int page) const
+{
+    std::vector<Line> lines;
+    const auto p = static_cast<satip::TeletextDecoder *>(m_decoder.get())->page(page);
+    if (!p)
+        return lines;
+    const auto cells = satip::renderTeletext(*p);
+    for (int row = 1; row < 24; ++row) {
+        if (!p->rowReceived[row])
+            continue;
+        QString text;
+        int colour = -1;
+        bool doubleHeight = false;
+        for (const satip::TeletextCell &cell : cells[row]) {
+            const QChar ch = cell.mosaic || cell.concealed ? QChar(u' ') : cell.ch;
+            if (colour < 0 && !ch.isSpace())
+                colour = cell.foreground;
+            doubleHeight = doubleHeight || cell.doubleHeight;
+            text += ch;
+        }
+        text = text.simplified();
+        if (!text.isEmpty())
+            lines.push_back({text.toStdString(), colour < 0 ? 7 : colour});
+        // The row below is the lower half of this one.
+        if (doubleHeight)
+            ++row;
+    }
+    return lines;
 }
 
 void setStreamHandler(StreamHandler handler, void *context)
