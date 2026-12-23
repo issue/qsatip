@@ -81,6 +81,11 @@ constexpr int trackId(int streamIndex, int page)
 constexpr double Preroll = 0.5;
 // A jump in the timestamps larger than this starts the clock over.
 constexpr double MaxJump = 3.0;
+// The longest the clock waits for sound while pictures come in.
+constexpr double SoundWait = 3.0;
+// How far pictures may be queued ahead of the clock, past what the renderer
+// asks for, so the sound behind them still comes in time.
+constexpr double VideoAhead = 1.5;
 
 CMTime cmTime(int64_t ts, AVRational tb)
 {
@@ -307,6 +312,7 @@ private:
     bool waitFor(id<AVQueuedSampleBufferRendering> renderer);
     void queued(double at);
     void startClock();
+    void maybeStartClock();
     void startOver();
 
     static int readPacket(void *opaque, uint8_t *data, int size);
@@ -378,6 +384,8 @@ private:
     double m_start = NAN;
     // The first sound queued since the last start; for when no picture comes.
     double m_firstAudio = NAN;
+    // The newest sound queued, while there is a picture too.
+    double m_lastAudio = NAN;
     double m_last = NAN;
     bool m_reported = false;
 };
@@ -913,6 +921,10 @@ void Session::decode(AVCodecContext *ctx, const AVPacket *packet)
 bool Session::waitFor(id<AVQueuedSampleBufferRendering> renderer)
 {
     while (!m_stop && !renderer.readyForMoreMediaData) {
+        // Pictures go on into the renderer until well ahead, which it takes.
+        if (renderer == (id)m_video && !std::isnan(m_last)
+            && (m_clockStarted ? m_last - CMTimeGetSeconds(m_sync.currentTime) < VideoAhead : m_last - m_start < SoundWait))
+            break;
         // A stopped clock lets only a few frames in; that is the preroll then.
         // Sound can fill up before the first picture, as after a seek, where
         // it waits on the clock and the picture on the sound.
@@ -933,6 +945,7 @@ void Session::startOver()
     m_clockStarted = false;
     m_start = NAN;
     m_firstAudio = NAN;
+    m_lastAudio = NAN;
     m_last = NAN;
 }
 
@@ -945,12 +958,26 @@ void Session::queued(double at)
     m_last = at;
     if (std::isnan(m_start))
         m_start = at;
-    if (!m_clockStarted && at - m_start >= Preroll)
+    maybeStartClock();
+}
+
+// Once the picture and the sound are both queued a little ahead.
+void Session::maybeStartClock()
+{
+    if (m_clockStarted || std::isnan(m_start) || std::isnan(m_last) || m_last - m_start < Preroll)
+        return;
+    const bool sound = m_videoIndex < 0 || m_audioIndex < 0
+        || (!std::isnan(m_lastAudio) && m_lastAudio - m_firstAudio >= Preroll);
+    if (sound || m_last - m_start >= SoundWait)
         startClock();
 }
 
 void Session::startClock()
 {
+    // On some channels the sound sent with a picture is for up to a few
+    // seconds earlier; the clock starts that much earlier, or all sound is late.
+    if (m_videoIndex >= 0 && !std::isnan(m_lastAudio))
+        m_start = std::min(m_start, m_lastAudio - Preroll);
     m_clockStarted = true;
     [m_sync setRate:m_paused ? 0 : 1 time:CMTimeMakeWithSeconds(m_start, 90000)];
 }
@@ -1191,6 +1218,10 @@ void Session::playAudio(AVFrame *frame)
         else if (std::isnan(m_firstAudio))
             m_firstAudio = seconds(ts, tb);
         [m_audio enqueueSampleBuffer:sample];
+        if (m_videoIndex >= 0) {
+            m_lastAudio = seconds(ts, tb);
+            maybeStartClock();
+        }
     }
     CFRelease(sample);
 
