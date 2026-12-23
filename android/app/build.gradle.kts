@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.issue.qsatip"
-        // Qt 6.9 needs Android 9.
+        // Qt 6.12 needs Android 9.
         minSdk = 28
         targetSdk = 36
         versionCode = 1

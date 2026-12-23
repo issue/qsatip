@@ -1,11 +1,11 @@
-TinyCBOR, version 0.6.1
+TinyCBOR, version 7.1
 
 Concise Binary Object Representation (CBOR) Library
 Used for QCborStreamReader and QCborStreamWriter.
 The sources can be found in qtbase/src/3rdparty/tinycbor.
-Project Homepage, upstream version: 0.6.1
+Project Homepage, upstream version: 7.1
 
- Copyright (C) 2015-2021 Intel Corporation
+ Copyright (C) 2015-2026 Intel Corporation
 
 MIT License.
 

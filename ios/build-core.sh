@@ -3,13 +3,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Builds libsatip and the app core for iOS with Qt for iOS, for the device
 # and the simulator.
-# Usage: ios/build-core.sh <Qt for iOS folder, e.g. ~/Qt/6.9.2/ios> [build folder]
+# Usage: ios/build-core.sh <Qt folder, e.g. ~/Qt/6.12.1> [build folder]
 set -eu
-qt=${1:?usage: build-core.sh <Qt for iOS folder> [build folder]}
+qt=${1:?usage: build-core.sh <Qt folder> [build folder]}
 here=$(cd "$(dirname "$0")" && pwd)
 src=$(dirname "$here")
 out=${2:-$src/build-ios-core}
-host=$(dirname "$qt")/macos
+host=$qt/macos
 
 # FFmpeg's headers for the app's own player, from the MPVKit release the
 # app links (LGPL build).
@@ -34,13 +34,15 @@ echo "$ffmpeg_libs" | while read -r lib sum; do
     rm -rf "$out/ffmpeg/$name.zip" "$out/ffmpeg/$name.xcframework"
 done
 
-# Qt's iOS kit has arm64 for devices and x86_64 for the simulator.
-for target in device:iphoneos:arm64 simulator:iphonesimulator:x86_64; do
-    name=${target%%:*}
+# Qt kit, build folder, SDK and architecture.
+for target in ios_device:device:iphoneos:arm64 ios_simulator_arm64:simulator:iphonesimulator:arm64; do
+    kit=$qt/${target%%:*}
     rest=${target#*:}
+    name=${rest%%:*}
+    rest=${rest#*:}
     sysroot=${rest%%:*}
     arch=${rest#*:}
-    "$qt/bin/qt-cmake" -S "$src" -B "$out/$name" -G "Unix Makefiles" \
+    "$kit/bin/qt-cmake" -S "$src" -B "$out/$name" -G "Unix Makefiles" \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_OSX_SYSROOT="$sysroot" -DCMAKE_OSX_ARCHITECTURES="$arch" \
         -DQT_HOST_PATH="$host" \

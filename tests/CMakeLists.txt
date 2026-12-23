@@ -38,6 +38,8 @@ satip_add_test(tst_teletext)
 
 # The app's channel list logic, without the GUI.
 if(TARGET qsatip_core)
+    # qsatip_core links Qt Sql, which Qt has to find here too.
+    find_package(Qt6 6.5 REQUIRED COMPONENTS Sql)
     qt_add_executable(tst_channelstore tst_channelstore.cpp)
     target_link_libraries(tst_channelstore PRIVATE satip_testsupport qsatip_core)
     set_target_properties(tst_channelstore PROPERTIES MACOSX_BUNDLE OFF WIN32_EXECUTABLE OFF)

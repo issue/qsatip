@@ -206,7 +206,7 @@ ApplicationWindow {
     Shortcut { sequence: "F10"; onActivated: window.tvMode = !window.tvMode }
     Shortcut { sequence: "PgUp"; onActivated: Tv.zap(-1) }
     Shortcut { sequence: "PgDown"; onActivated: Tv.zap(1) }
-    Shortcut { sequence: StandardKey.Preferences; onActivated: settingsDialog.open() }
+    Shortcut { sequences: [StandardKey.Preferences]; onActivated: settingsDialog.open() }
     Shortcut { sequence: "Ctrl+F"; onActivated: { sidebar.visible = true; sidebar.focusSearch() } }
 
     SplitView {

@@ -1,9 +1,9 @@
-SQLite, version 3.50.4
+SQLite, version 3.54.1
 
 SQLite is a small C library that implements a self-contained, embeddable, zero-configuration SQL database engine.
 Used in Qt SQL Lite plugin. Configure Qt with -system-sqlite or -no-sqlite to avoid.
 The sources can be found in qtbase/src/3rdparty/sqlite.
-Project Homepage, upstream version: 3.50.4
+Project Homepage, upstream version: 3.54.1
 
  The authors disclaim copyright to the source code. However, a license can be obtained if needed.
 

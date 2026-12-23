@@ -33,10 +33,11 @@ jobs:
             os: ubuntu-24.04
             qt: "6.8.*"
             cmake_args: "-DSATIP_SANITIZE=ON -DSATIP_BUILD_APP=OFF"
-          # Qt 6.8 links AGL, which the macOS 26 SDK no longer has.
+          # The Qt of the macOS app. 6.8 would not do: it links AGL, which the
+          # macOS 26 SDK no longer has.
           - name: macOS
             os: macos-26
-            qt: "6.9.*"
+            qt: "6.12.*"
             cmake_args: ""
           - name: Windows
             os: windows-2022

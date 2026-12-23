@@ -23,19 +23,19 @@ private let qtNote = """
 private let fromMPVKit = "from MPVKit 1.1.1"
 
 private let qtParts: [LicensedPart] = [
-    LicensedPart(name: "Qt Core, Qt Network, Qt SQL", version: "6.9.2", license: "LGPL-3.0-only",
-                 source: "https://download.qt.io/archive/qt/6.9/6.9.2/single/qt-everywhere-src-6.9.2.tar.xz",
+    LicensedPart(name: "Qt Core, Qt Network, Qt SQL", version: "6.12.1", license: "LGPL-3.0-only",
+                 source: "https://download.qt.io/archive/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz",
                  note: qtNote, files: ["LGPL-3.0", "GPL-3.0"]),
 ] + [
     ("BLAKE2", "blake2"), ("Double Conversion", "doubleconversion"), ("Easing Equations", "easing"),
     ("forkfd", "forkfd"), ("MD4", "md4"), ("MD5", "md5"), ("PCRE2", "pcre2"), ("PCRE2 sljit", "pcre2-sljit"),
     ("Core Foundation event dispatcher", "qeventdispatcher-cf"), ("SHA-384, SHA-512 (RFC 6234)", "rfc6234"),
     ("SHA-1", "sha1"), ("SHA-3 endian", "sha3-endian"), ("SHA-3 Keccak", "sha3-keccak"), ("SipHash", "siphash"),
-    ("Apache Tika MIME types", "tika-mimetypes"), ("TinyCBOR", "tinycbor"),
+    ("Apache Tika MIME types", "tika-mimetypes"), ("TinyCBOR", "tinycbor"), ("tl::expected", "tlexpected"),
     ("Unicode Character Database", "unicode-character-database"), ("Unicode CLDR", "unicode-cldr"),
     ("zlib", "zlib"), ("libpsl", "libpsl"), ("Public Suffix List", "psl-data"), ("SQLite", "sqlite"),
 ].map { name, file in
-    LicensedPart(name: name, version: "in Qt 6.9.2", license: "see text", source: "", files: ["qt-" + file])
+    LicensedPart(name: name, version: "in Qt 6.12.1", license: "see text", source: "", files: ["qt-" + file])
 }
 
 private let playbackParts: [LicensedPart] = [

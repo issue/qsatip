@@ -1,11 +1,11 @@
-Apache Tika MimeType Definitions, version 5101bc7fb090ed7deffe56837d7633c9485a1e5d
+Apache Tika MimeType Definitions, version c29724782854bb5a319f4a1940d0828a58ace3f9
 
 The Apache Tika MimeTypes list many known MIME types and how to match files (using globs and/or 'magic' rules for the file contents)
 Qt Core uses a copy of the Apache Tika MimeType Definitions if shared-mime-info isn't installed on the system.
 The sources can be found in qtbase/src/corelib/mimetypes/3rdparty/tika-mimetypes.xml.
-Project Homepage, upstream version: 5101bc7fb090ed7deffe56837d7633c9485a1e5d
+Project Homepage, upstream version: c29724782854bb5a319f4a1940d0828a58ace3f9
 
- Copyright 2024 The Apache Software Foundation
+ Copyright 2026 The Apache Software Foundation
 
 Apache License 2.0.
 

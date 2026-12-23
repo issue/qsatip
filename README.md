@@ -36,9 +36,9 @@ On Windows without pkg-config, point `MPV_DIR` at the libmpv development files. 
 
 The iOS app (in `ios/`) is SwiftUI on top of a static build of the app core, which uses Qt for iOS. It
 needs Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and Qt for iOS with its macOS host
-build, both of the same version (6.9.2 for the released app).
+build, both of the same version (6.12.1 for the released app).
 
-    ios/build-core.sh ~/Qt/6.9.2/ios
+    ios/build-core.sh ~/Qt/6.12.1
     xcodegen --spec ios/project.yml
     open ios/qsatip.xcodeproj
 
@@ -46,9 +46,11 @@ For a device build, put your team in `ios/Local.xcconfig` as `DEVELOPMENT_TEAM =
 mpv come from [MPVKit](https://github.com/mpvkit/MPVKit) (its LGPL build), which Xcode fetches.
 
 Qt is linked statically into the app, under the LGPL-3.0. To run the app with a changed Qt, build that
-Qt for iOS, pass its folder to `ios/build-core.sh` and build the app again as above. The source of Qt
-6.9.2 is at
-[download.qt.io](https://download.qt.io/archive/qt/6.9/6.9.2/single/qt-everywhere-src-6.9.2.tar.xz).
+Qt for macOS, for iOS devices and for the arm64 simulator, install the three into one folder as `macos`,
+`ios_device` and `ios_simulator_arm64` (the layout of Qt's installer), pass that folder to
+`ios/build-core.sh` and build the app again as above. The source of Qt
+6.12.1 is at
+[download.qt.io](https://download.qt.io/archive/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz).
 
 ## License
 

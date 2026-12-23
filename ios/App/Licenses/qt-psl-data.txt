@@ -1,4 +1,4 @@
-The Public Suffix List, version 2025-06-16_09-45-02_UTC
+The Public Suffix List, version 2026-05-14_08-35-31_UTC
 
 The Public Suffix List is an initiative of Mozilla, but is maintained as a community resource. It is available for use in any software, but was originally created to meet the needs of browser manufacturers. It allows browsers to, for example:
 - Avoid privacy-damaging "supercookies" being set for high-level domain name suffixes
@@ -6,7 +6,7 @@ The Public Suffix List is an initiative of Mozilla, but is maintained as a commu
 - Accurately sort history entries by site
 Used in Qt Network to avoid setting "supercookies" in the cookie jar supported by Qt (by the QNetworkCookieJar class).
 The sources can be found in qtbase/src/3rdparty/libpsl/psl_data.cpp.
-Project Homepage, upstream version: 2025-06-16_09-45-02_UTC
+Project Homepage, upstream version: 2026-05-14_08-35-31_UTC
 
  The list was originally provided by Jo Hermans <jo.hermans@gmail.com>.
  It is now maintained on github (https://github.com/publicsuffix/list).

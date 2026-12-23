@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Builds libsatip, the app core and its JNI side with Qt for Android, and
 # copies them with the Qt libraries they need into the app.
-# Usage: android/build-core.sh <Qt folder, e.g. ~/Qt/6.9.2> [build folder]
+# Usage: android/build-core.sh <Qt folder, e.g. ~/Qt/6.12.1> [build folder]
 # Needs ANDROID_SDK_ROOT and ANDROID_NDK_ROOT (the NDK Qt was built with).
 set -eu
 qt=${1:?usage: build-core.sh <Qt folder> [build folder]}

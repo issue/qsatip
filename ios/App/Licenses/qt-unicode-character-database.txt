@@ -1,11 +1,11 @@
-Unicode Character Database (UCD), version 34
+Unicode Character Database (UCD), version 36
 
 The Unicode Character Database (UCD) is a set of files that define the Unicode character properties and internal mappings.
 Qt Core uses data obtained from UCD files for working with characters and strings.
 The sources can be found in qtbase/src/corelib/text/qunicodetables_p.h and qtbase/src/corelib/text/qunicodetables.cpp.
-Project Homepage, upstream version: 34
+Project Homepage, upstream version: 36
 
- Copyright (C) 1991-2022 Unicode, Inc.
+ Copyright (C) 1991-2025 Unicode, Inc.
 
 Unicode License Agreement - Data Files and Software (2016).
 

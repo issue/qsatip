@@ -17,8 +17,7 @@ concurrency:
 
 env:
   QT_VERSION: "6.8.*"
-  # Qt 6.8 links AGL, which newer macOS SDKs no longer have.
-  QT_VERSION_MACOS: "6.9.*"
+  QT_VERSION_MACOS: "6.12.*"
 
 jobs:
   version:
