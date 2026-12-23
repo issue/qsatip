@@ -198,6 +198,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+R"; onActivated: recordingsDialog.open() }
     Shortcut { sequence: "A"; enabled: !window.typing; onActivated: { player.cycleAudio(); controls.show() } }
     Shortcut { sequence: "S"; enabled: !window.typing; onActivated: { player.cycleSubtitle(); controls.show() } }
+    Shortcut { sequence: "X"; enabled: !window.typing; onActivated: Tv.stop() }
     Shortcut { sequence: "M"; enabled: !window.typing; onActivated: player.muted = !player.muted }
     Shortcut { sequences: ["+", "="]; enabled: !window.typing; onActivated: player.volume += 5 }
     Shortcut { sequence: "-"; enabled: !window.typing; onActivated: player.volume -= 5 }
@@ -428,6 +429,8 @@ ApplicationWindow {
                     if (player.subtitleTracks.length > 0)
                         list.push([qsTr("Next subtitles"), () => { player.cycleSubtitle(); controls.show() }])
                     list.push([Tv.recordingCurrent ? qsTr("Stop recording") : qsTr("Record"), () => Tv.toggleRecording()])
+                    if (player.videoRunning)
+                        list.push([qsTr("Stop"), () => Tv.stop()])
                     list.push([qsTr("Settings"), () => settingsDialog.open()])
                     list.push([window.tvMode ? qsTr("Leave TV mode") : qsTr("TV mode"), () => window.tvMode = !window.tvMode])
                     list.push([qsTr("Quit"), () => window.quitApp()])

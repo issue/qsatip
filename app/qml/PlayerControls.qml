@@ -91,6 +91,12 @@ Rectangle {
                 ToolTip.text: qsTr("Pause (Space)")
             }
             ToolButton {
+                text: "■"
+                onClicked: Tv.stop()
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Stop (X)")
+            }
+            ToolButton {
                 visible: controls.canSeek && controls.player.duration <= 0 && controls.player.behindLive >= 3
                 text: qsTr("Live")
                 onClicked: controls.player.goLive()

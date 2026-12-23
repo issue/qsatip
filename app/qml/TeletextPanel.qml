@@ -10,6 +10,13 @@ import QSatip
 // the page's links.
 FocusScope {
     id: panel
+
+    component BarButton: ToolButton {
+        font.pixelSize: 18
+        focusPolicy: Qt.NoFocus
+        Layout.preferredHeight: 44
+        Layout.minimumWidth: 44
+    }
     visible: false
 
     property string typed: ""
@@ -108,7 +115,7 @@ FocusScope {
 
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
-            spacing: 6
+            spacing: 8
             Repeater {
                 model: [["#d02020", qsTr("Red")], ["#20a020", qsTr("Green")], ["#c0a000", qsTr("Yellow")], ["#2040d0", qsTr("Blue")]]
                 Button {
@@ -117,6 +124,9 @@ FocusScope {
                     readonly property int target: { Tv.teletext.pageCount; view.page; return Tv.teletext.links(view.page)[index] }
                     text: target > 0 ? target.toString(16) : " "
                     enabled: target > 0
+                    font.pixelSize: 16
+                    Layout.preferredHeight: 44
+                    Layout.minimumWidth: 72
                     focusPolicy: Qt.NoFocus
                     palette.button: modelData[0]
                     palette.buttonText: "white"
@@ -125,16 +135,21 @@ FocusScope {
                     ToolTip.text: modelData[1] + " (F" + (index + 1) + ")"
                 }
             }
-            ToolButton { text: "▲"; focusPolicy: Qt.NoFocus; onClicked: panel.go(Tv.teletext.nextPage(view.page, 1)) }
-            ToolButton { text: "▼"; focusPolicy: Qt.NoFocus; onClicked: panel.go(Tv.teletext.nextPage(view.page, -1)) }
+            BarButton { text: "▲"; onClicked: panel.go(Tv.teletext.nextPage(view.page, 1)) }
+            BarButton { text: "▼"; onClicked: panel.go(Tv.teletext.nextPage(view.page, -1)) }
             Label {
                 color: "white"
                 readonly property var subs: { Tv.teletext.pageCount; return Tv.teletext.subpages(view.page) }
                 visible: subs.length > 1
                 text: qsTr("%1 subpages").arg(subs.length)
             }
-            ToolButton { text: qsTr("Mix"); checkable: true; checked: panel.mix; focusPolicy: Qt.NoFocus; onToggled: panel.mix = checked }
-            ToolButton { text: "✕"; focusPolicy: Qt.NoFocus; onClicked: panel.close() }
+            BarButton { text: qsTr("Mix"); checkable: true; checked: panel.mix; onToggled: panel.mix = checked }
+            BarButton {
+                text: "✕  " + qsTr("Close")
+                palette.button: "#505050"
+                flat: false
+                onClicked: panel.close()
+            }
         }
     }
 }
