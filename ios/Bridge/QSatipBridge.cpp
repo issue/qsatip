@@ -7,7 +7,7 @@
 #include "logos.h"
 #include "recorder.h"
 #include "scancontroller.h"
-#include "mpvplayer.h" // for TvController's QPointer
+#include "player.h" // for TvController's QPointer
 #include "servermodel.h"
 #include "tvcontroller.h"
 
@@ -25,8 +25,11 @@
 #include <mutex>
 #include <utility>
 
+// A static Qt, as on iOS, links its plugins into the app.
+#ifdef QT_STATIC
 Q_IMPORT_PLUGIN(QSQLiteDriverPlugin)
 Q_IMPORT_PLUGIN(QSecureTransportBackend)
+#endif
 
 // The core is a static library outside CMake here, so its resources need
 // this. Q_INIT_RESOURCE can't be used inside a namespace.

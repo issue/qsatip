@@ -41,6 +41,8 @@ if(SATIP_BUILD_APP)
     add_subdirectory(app)
     if(IOS)
         add_subdirectory(ios/Bridge)
+    elseif(ANDROID)
+        add_subdirectory(android/jni)
     endif()
 endif()
 
