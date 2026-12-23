@@ -76,6 +76,8 @@ std::vector<Server> servers();
 void selectServer(int row);
 // An IP address, host:port or the URL of desc.xml.
 void addServer(const std::string &address);
+// Merges the server's own channel list into the saved one.
+void importServerList();
 
 // The channels of the current server, without hidden ones.
 std::vector<Channel> channels();

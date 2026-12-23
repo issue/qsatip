@@ -151,6 +151,12 @@ void addServer(const std::string &address)
         core().tv->addServer(QString::fromStdString(address));
 }
 
+void importServerList()
+{
+    if (core().tv)
+        core().tv->importServerList();
+}
+
 std::vector<Channel> channels()
 {
     std::vector<Channel> list;

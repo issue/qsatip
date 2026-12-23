@@ -36,6 +36,7 @@ struct ChannelsView: View {
                         .disabled(!channel.playable)
                     }
                     .listStyle(.plain)
+                    .refreshable { await core.importServerList() }
                 }
             }
             .navigationTitle(core.currentServer?.name ?? "Channels")

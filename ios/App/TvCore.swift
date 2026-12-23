@@ -86,6 +86,15 @@ final class TvCore: ObservableObject {
 
     func selectServer(_ server: ServerItem) { qsatip.selectServer(Int32(server.id)) }
     func addServer(_ address: String) { qsatip.addServer(std.string(address)) }
+    /// Merges the server's own channel list into the saved one.
+    func importServerList() async {
+        qsatip.importServerList()
+        try? await Task.sleep(for: .milliseconds(300))
+        for _ in 0..<100 where status.loadingChannels {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     func setFilter(_ text: String) { qsatip.setChannelFilter(std.string(text)) }
     func play(_ channel: ChannelItem) { qsatip.play(Int32(channel.id)) }
     func stop() {
