@@ -3,7 +3,7 @@
 import SwiftUI
 
 /// A part of the app from elsewhere, with its licence texts in the
-/// Licenses folder of the app bundle.
+/// licenses folder of the app bundle.
 struct LicensedPart: Identifiable {
     let name: String
     let version: String
@@ -206,7 +206,7 @@ struct LicenseView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             texts = part.files.compactMap { name in
-                guard let url = Bundle.main.url(forResource: name, withExtension: "txt", subdirectory: "Licenses"),
+                guard let url = Bundle.main.url(forResource: name, withExtension: "txt", subdirectory: "licenses"),
                       let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
                 return (name, Self.reflow(text))
             }
