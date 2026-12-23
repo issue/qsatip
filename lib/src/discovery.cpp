@@ -88,6 +88,8 @@ struct Discovery::Private
     int retryDelayMs = 0;
     bool sendFailed = false;
     bool wasFailing = false;
+    // Searches still to send after the first answer.
+    int followUps = 0;
     QString interfaceSignature;
     bool running = false;
 
@@ -128,6 +130,13 @@ void Discovery::Private::planRetry()
     wasFailing = false;
     if (foundAny()) {
         retryDelayMs = 0;
+        // Answers get lost, and where NOTIFY can't be received (iOS without
+        // the multicast entitlement) a lost one stays missing until the next
+        // search, so search a few more times.
+        if (followUps > 0) {
+            --followUps;
+            retryTimer.start(2000);
+        }
         return;
     }
     retryDelayMs = retryDelayMs ? qMin(retryDelayMs * 2, 60000) : 2000;
@@ -344,9 +353,10 @@ Discovery::Discovery(const Options &options, QObject *parent) : QObject(parent),
 
     d->retryTimer.setSingleShot(true);
     connect(&d->retryTimer, &QTimer::timeout, this, [this] {
-        // A server may have answered since this was planned.
+        // A server answered: the sockets work, just search again.
         if (!d->sendFailed && d->foundAny()) {
             d->retryDelayMs = 0;
+            searchNow();
             return;
         }
         d->rebuildSockets();
@@ -364,6 +374,7 @@ void Discovery::start()
     if (d->running)
         return;
     d->running = true;
+    d->followUps = 3;
     d->rebuildSockets();
     d->expireTimer.start();
     d->pollTimer.start();
@@ -380,6 +391,7 @@ void Discovery::stop()
     d->retryTimer.stop();
     d->retryDelayMs = 0;
     d->wasFailing = false;
+    d->followUps = 0;
     d->closeSockets();
 }
 

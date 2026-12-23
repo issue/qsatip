@@ -83,11 +83,14 @@ private slots:
         ssdp.answer = true;
         QVERIFY(added.wait(6000));
 
-        // Found: back to the slow schedule.
+        // Found: three more rounds for answers that got lost, two seconds
+        // apart, then back to the slow schedule.
         QTest::qWait(200); // the rest of the three copies
         const int searches = ssdp.searchesReceived();
-        QTest::qWait(5000);
-        QCOMPARE(ssdp.searchesReceived(), searches);
+        QTest::qWait(7000);
+        QCOMPARE(ssdp.searchesReceived(), searches + 9);
+        QTest::qWait(3000);
+        QCOMPARE(ssdp.searchesReceived(), searches + 9);
     }
 
     void searchFindsServer()
