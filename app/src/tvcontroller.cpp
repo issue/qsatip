@@ -182,6 +182,7 @@ void TvController::videoStarted()
 {
     qCInfo(lcTv) << "video running";
     m_videoShown = true;
+    m_retriedKey.clear();
     setMessage({});
     setDataMissing(false);
 }
@@ -889,6 +890,8 @@ void TvController::startEpgCollection(const TuneRequest &tune)
     m_learnedSid.reset();
     m_learnedStream.reset();
     m_pmtScrambled = false;
+    m_pat.reset();
+    m_sdt.reset();
     if (m_lease)
         m_lease->buffer()->takeTapped(); // the old transponder's
 
@@ -927,6 +930,10 @@ void TvController::startEpgCollection(const TuneRequest &tune)
         updateNowNext();
     };
     cb.pat = [this, learn](const si::Pat &pat) {
+        if (!m_pat) {
+            m_pat = pat;
+            learnKinds();
+        }
         for (const si::Pat::Program &p : pat.programs) {
             if (m_tunedPids.contains(p.pmtPid)) {
                 const bool known = m_learnedPmtPid == p.pmtPid;
@@ -942,6 +949,10 @@ void TvController::startEpgCollection(const TuneRequest &tune)
     cb.sdt = [this, learn](const si::Sdt &sdt) {
         if (sdt.actual)
             m_learnedStream = qMakePair(sdt.originalNetworkId, sdt.transportStreamId);
+        if (sdt.actual && !m_sdt) {
+            m_sdt = sdt;
+            learnKinds();
+        }
         learn();
     };
     // Only one country is clear: on satellite the table often names several.
@@ -1348,7 +1359,80 @@ void TvController::updateStats()
     m_bitrate = bytes >= m_lastBytes ? double(bytes - m_lastBytes) * 8 / 1e6 : 0;
     m_lastBytes = bytes;
     checkEncrypted();
+    checkNoPicture();
     emit statsChanged();
+}
+
+// After a retune a server sometimes delivers next to nothing, though it
+// keeps the session alive; tuning the channel again helps. Once per channel.
+void TvController::checkNoPicture()
+{
+    if (m_videoShown || m_encrypted || !m_lease || !streaming() || m_streamStart.elapsed() < 12000
+        || m_currentKey.isEmpty() || m_retriedKey == m_currentKey || m_reconnectTimer.isActive())
+        return;
+    m_retriedKey = m_currentKey;
+    qCInfo(lcTv) << "no picture or sound after 12 s: tuning again";
+    reconnect();
+}
+
+// An M3U list doesn't say what is radio. The PAT of the tuned transponder
+// names the program of each PMT PID, the SDT its type: that sorts every
+// M3U channel on this transponder, not only the one that plays.
+void TvController::learnKinds()
+{
+    if (!m_pat || !m_sdt || m_tunedQuery.isEmpty())
+        return;
+    auto transponder = [](const QString &query) {
+        auto t = TuneRequest::fromQuery(query);
+        if (!t)
+            return QString();
+        t->pids.reset();
+        return t->toQuery();
+    };
+    const QString tuned = transponder(m_tunedQuery);
+    QHash<quint16, quint16> programOfPmt;
+    for (const si::Pat::Program &p : m_pat->programs)
+        programOfPmt.insert(p.pmtPid, p.programNumber);
+    QHash<quint16, Channel::Kind> kindOf;
+    for (const si::Service &s : m_sdt->services) {
+        if (s.isRadio())
+            kindOf.insert(s.serviceId, Channel::Kind::Radio);
+        else if (s.isTv())
+            kindOf.insert(s.serviceId, Channel::Kind::Tv);
+    }
+    QList<int> changed;
+    for (int i = 0; i < m_store.channels.size(); ++i) {
+        Channel &c = m_store.channels[i];
+        if (c.service || c.kind == Channel::Kind::Other)
+            continue;
+        const qsizetype q = c.url.indexOf(u'?');
+        if (q < 0)
+            continue;
+        const auto tune = TuneRequest::fromQuery(QStringView(c.url).mid(q + 1));
+        if (!tune || !tune->pids || transponder(tune->toQuery()) != tuned)
+            continue;
+        for (quint16 pid : tune->pids->pids) {
+            const auto program = programOfPmt.constFind(pid);
+            if (program == programOfPmt.constEnd())
+                continue;
+            const auto kind = kindOf.constFind(*program);
+            if (kind != kindOf.constEnd() && *kind != c.kind) {
+                c.kind = *kind;
+                changed << i;
+            }
+            break;
+        }
+    }
+    if (changed.isEmpty())
+        return;
+    qCInfo(lcTv) << "learned TV or radio for" << changed.size() << "channels";
+    m_saveTimer.start();
+    if (m_channels->view() == ChannelModel::AllView) {
+        for (int i : std::as_const(changed))
+            m_channels->channelChanged(i);
+    } else {
+        m_channels->reset(); // rows come and go
+    }
 }
 
 // Nothing shows yet, and the channel is encrypted: its packets arrive

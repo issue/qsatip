@@ -92,6 +92,20 @@ private slots:
         }
     }
 
+    void radioAttribute()
+    {
+        const auto list = parseM3u("#EXTM3U\n"
+                                   "#EXTINF:0 radio=\"true\",1. WDR 2\n"
+                                   "rtsp://@#1/?freq=386&msys=dvbc&pids=0,3820,3821\n"
+                                   "#EXTINF:0,2. Radio Days\n"
+                                   "rtsp://@#1/?freq=386&msys=dvbc&pids=0,3830,3831\n");
+        QCOMPARE(list.size(), 2);
+        QVERIFY(list[0].radio);
+        QCOMPARE(list[0].name, u"WDR 2");
+        QCOMPARE(*list[0].lcn, 1);
+        QVERIFY(!list[1].radio); // the name doesn't count
+    }
+
     void placeholderHost()
     {
         const QUrl server(u"http://192.0.2.5:8875/desc.xml"_s);

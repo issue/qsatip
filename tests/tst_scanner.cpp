@@ -486,6 +486,8 @@ private slots:
         QCOMPARE(entries[0].tune->toQuery(), s.tune.toQuery());
         QCOMPARE(entries[1].lcn, 2);
         QCOMPARE(entries[1].name, QStringLiteral(u"Ö1"));
+        QVERIFY(!entries[0].radio);
+        QVERIFY(entries[1].radio);
     }
 
     void dvbv5Tables()

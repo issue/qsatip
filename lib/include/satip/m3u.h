@@ -25,6 +25,7 @@ struct SATIP_EXPORT M3uEntry
     Type type = Type::Other;
     std::optional<TuneRequest> tune; // from the query, when it parses
     std::optional<int> streamId;     // rtsp://host/stream=<id>
+    bool radio = false;              // radio="true" in the #EXTINF line, as Kodi reads it
 };
 
 // Extended M3U channel list (Appendix A). The spec says Latin-1, some servers

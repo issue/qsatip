@@ -273,7 +273,8 @@ QByteArray ChannelList::toM3u(const QString &host, int rtspPort, bool includeScr
         if (s.kind == ScanService::Kind::Data)
             continue;
         number = s.lcn ? *s.lcn : number + 1;
-        out += QStringLiteral("#EXTINF:0,%1. %2\n").arg(number).arg(s.name).toUtf8();
+        const char *radio = s.kind == ScanService::Kind::Radio ? " radio=\"true\"" : "";
+        out += QStringLiteral("#EXTINF:0%1,%2. %3\n").arg(QLatin1String(radio)).arg(number).arg(s.name).toUtf8();
         out += QStringLiteral("rtsp://%1/?%2\n").arg(authority, s.tune.toQuery()).toUtf8();
     }
     return out;

@@ -94,6 +94,8 @@ void resolveUrl(M3uEntry &e, const QUrl &serverUrl)
 QList<M3uEntry> parseM3u(const QByteArray &data, const QUrl &serverUrl)
 {
     static const QRegularExpression lcnRe(QStringLiteral("^(\\d+)\\.\\s*(.*)$"));
+    static const QRegularExpression radioRe(QStringLiteral("\\bradio\\s*=\\s*\"?true\\b"),
+                                            QRegularExpression::CaseInsensitiveOption);
 
     QList<M3uEntry> entries;
     std::optional<M3uEntry> pending;
@@ -107,6 +109,8 @@ QList<M3uEntry> parseM3u(const QByteArray &data, const QUrl &serverUrl)
         if (line.startsWith(u"#EXTINF:", Qt::CaseInsensitive)) {
             M3uEntry e;
             const QString title = extinfTitle(line.mid(8));
+            // The attributes stand before the title.
+            e.radio = radioRe.match(line.mid(8).chopped(title.size()).toString()).hasMatch();
             const QRegularExpressionMatch m = lcnRe.match(title);
             if (m.hasMatch()) {
                 e.lcn = m.captured(1).toInt();

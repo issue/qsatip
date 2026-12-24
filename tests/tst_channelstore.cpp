@@ -115,6 +115,24 @@ private slots:
         QCOMPARE(m.name, QStringLiteral("Das Erste HD"));
     }
 
+    void m3uRadio()
+    {
+        const QByteArray list = "#EXTM3U\n#EXTINF:0,1. Eins\nrtsp://@#1/?freq=386&msys=dvbc&pids=0,100,101\n"
+                                "#EXTINF:0 radio=\"true\",2. Welle\nrtsp://@#1/?freq=386&msys=dvbc&pids=0,200,201\n"
+                                "#EXTINF:0,3. Klang\nrtsp://@#1/?freq=386&msys=dvbc&pids=0,300,301\n";
+        ChannelStore store;
+        store.mergeM3u(parseM3u(list));
+        QCOMPARE(store.channels[0].kind, Channel::Kind::Tv);
+        QCOMPARE(store.channels[1].kind, Channel::Kind::Radio);
+        QCOMPARE(store.channels[2].kind, Channel::Kind::Tv);
+
+        // Learned while playing: a reload of a list without the attribute keeps it.
+        store.channels[2].kind = Channel::Kind::Radio;
+        store.mergeM3u(parseM3u(list));
+        QCOMPARE(store.channels[2].kind, Channel::Kind::Radio);
+        QCOMPARE(store.channels[0].kind, Channel::Kind::Tv);
+    }
+
     void saveAndLoad()
     {
         QTemporaryDir dir;

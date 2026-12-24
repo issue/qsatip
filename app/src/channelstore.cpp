@@ -72,8 +72,10 @@ Channel fromEntry(const M3uEntry &e)
     c.name = c.originalName = e.name;
     c.lcn = e.lcn;
     c.url = e.rawUrl;
-    // An M3U list says nothing about radio; a query without video PIDs is no hint either.
-    c.kind = e.type == M3uEntry::Type::Other ? Channel::Kind::Other : Channel::Kind::Tv;
+    // Radio only when the list says so; the PIDs of a query don't tell. The
+    // app learns the rest from the tables while it plays.
+    c.kind = e.type == M3uEntry::Type::Other ? Channel::Kind::Other
+           : e.radio ? Channel::Kind::Radio : Channel::Kind::Tv;
     return c;
 }
 
@@ -132,6 +134,9 @@ void ChannelStore::merge(QList<Channel> incoming)
         c.hidden = old.hidden;
         if (c.serviceRef.isEmpty())
             c.serviceRef = old.serviceRef;
+        // A list without radio="true" keeps what was learned while playing.
+        if (!c.service && c.kind == Channel::Kind::Tv && old.kind == Channel::Kind::Radio)
+            c.kind = old.kind;
         c.logo = old.logo;
         result << c;
         incoming[*it].key.clear();

@@ -226,6 +226,8 @@ private:
     void setMessage(const QString &message);
     void setDataMissing(bool missing);
     void checkEncrypted();
+    void learnKinds();
+    void checkNoPicture();
     void updateStats();
     void restoreLastChannel();
 
@@ -268,7 +270,11 @@ private:
     bool m_videoShown = false; // the live session has shown a picture or played sound
     bool m_encrypted = false;  // its streams come scrambled
     QElapsedTimer m_streamStart;
+    QString m_retriedKey; // the channel tuned again for want of a picture
     bool m_pmtScrambled = false; // the PMT of the channel names a CA system
+    // The tables of the tuned transponder, to tell TV from radio in an M3U list.
+    std::optional<satip::si::Pat> m_pat;
+    std::optional<satip::si::Sdt> m_sdt;
     QHash<QString, quint32> m_bootIds; // per server UUID
     QString m_playingFile;
     int m_currentServer = -1;
