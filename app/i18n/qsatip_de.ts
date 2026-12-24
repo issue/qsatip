@@ -533,6 +533,10 @@
         <translation>Aufnehmen</translation>
     </message>
     <message>
+        <source>Stop</source>
+        <translation>Anhalten</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Einstellungen</translation>
     </message>
@@ -602,21 +606,6 @@
     </message>
 </context>
 <context>
-    <name>MpvPlayer</name>
-    <message>
-        <source>Audio description</source>
-        <translation>Audiodeskription</translation>
-    </message>
-    <message>
-        <source>Original language</source>
-        <translation>Originalsprache</translation>
-    </message>
-    <message>
-        <source>Several languages</source>
-        <translation>Mehrere Sprachen</translation>
-    </message>
-</context>
-<context>
     <name>Osd</name>
     <message>
         <source>Next: %1 %2</source>
@@ -656,6 +645,10 @@
     <message>
         <source>Pause (Space)</source>
         <translation>Pause (Leertaste)</translation>
+    </message>
+    <message>
+        <source>Stop (X)</source>
+        <translation>Anhalten (X)</translation>
     </message>
     <message>
         <source>Back to live (End)</source>
@@ -1238,6 +1231,42 @@
         <translation>Protokoll</translation>
     </message>
     <message>
+        <source>qsatip</source>
+        <translation>qsatip</translation>
+    </message>
+    <message>
+        <source>Qt</source>
+        <translation>Qt</translation>
+    </message>
+    <message>
+        <source>Qt&apos;s libraries are separate files in the app and can be replaced with a changed build of the same version.</source>
+        <translation>Die Bibliotheken von Qt sind eigene Dateien in der App und lassen sich durch einen geänderten Build derselben Version ersetzen.</translation>
+    </message>
+    <message>
+        <source>in Qt</source>
+        <translation>in Qt</translation>
+    </message>
+    <message>
+        <source>see text</source>
+        <translation>siehe Text</translation>
+    </message>
+    <message>
+        <source>Built without its GPL parts, by packaging/build-ffmpeg.sh.</source>
+        <translation>Ohne seine GPL-Teile gebaut, mit packaging/build-ffmpeg.sh.</translation>
+    </message>
+    <message>
+        <source>Data</source>
+        <translation>Daten</translation>
+    </message>
+    <message>
+        <source>snapshot of 2026-06-28</source>
+        <translation>Stand vom 28.06.2026</translation>
+    </message>
+    <message>
+        <source>Tuning data for the channel search.</source>
+        <translation>Frequenzdaten für den Sendersuchlauf.</translation>
+    </message>
+    <message>
         <source>Appearance</source>
         <translation>Darstellung</translation>
     </message>
@@ -1442,6 +1471,18 @@
         <translation>Neu laden</translation>
     </message>
     <message>
+        <source>Logos of</source>
+        <translation>Logos von</translation>
+    </message>
+    <message>
+        <source>Automatic (%1)</source>
+        <translation>Automatisch (%1)</translation>
+    </message>
+    <message>
+        <source>Automatic takes the country from the network&apos;s time table, else from the channel names, else from the system settings.</source>
+        <translation>Automatisch nimmt das Land aus der Programmzeitschrift des Netzes, sonst aus den Sendernamen, sonst aus den Systemeinstellungen.</translation>
+    </message>
+    <message>
         <source>Detailed log of the protocol and the app</source>
         <translation>Ausführliches Protokoll (Netzwerk und App)</translation>
     </message>
@@ -1456,6 +1497,18 @@
     <message>
         <source>Open folder</source>
         <translation>Ordner öffnen</translation>
+    </message>
+    <message>
+        <source>A SAT&gt;IP client. Copyright 2026 Baris Altuncay. Free software under the GNU General Public License, version 3 or later.</source>
+        <translation>Ein SAT&gt;IP-Client. Copyright 2026 Baris Altuncay. Freie Software unter der GNU General Public License, Version 3 oder später.</translation>
+    </message>
+    <message>
+        <source>Licences</source>
+        <translation>Lizenzen</translation>
+    </message>
+    <message>
+        <source>qsatip is built with these parts from others. Click one for its licence.</source>
+        <translation>qsatip enthält diese Teile von anderen. Ein Klick darauf zeigt die Lizenz.</translation>
     </message>
     <message>
         <source>Language</source>
@@ -1492,6 +1545,13 @@
     <message>
         <source>Add</source>
         <translation>Hinzufügen</translation>
+    </message>
+</context>
+<context>
+    <name>Speaker</name>
+    <message>
+        <source>System default</source>
+        <translation>Systemstandard</translation>
     </message>
 </context>
 <context>
@@ -1626,6 +1686,10 @@
     <message>
         <source>Mix</source>
         <translation>Mix</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
     </message>
 </context>
 <context>
@@ -1877,6 +1941,33 @@
     <message>
         <source>Connection lost (%1). Trying again…</source>
         <translation>Verbindung unterbrochen (%1). Neuer Versuch…</translation>
+    </message>
+</context>
+<context>
+    <name>TvPlayer</name>
+    <message>
+        <source>Original language</source>
+        <translation>Originalsprache</translation>
+    </message>
+    <message>
+        <source>Several languages</source>
+        <translation>Mehrere Sprachen</translation>
+    </message>
+    <message>
+        <source>Cannot open %1</source>
+        <translation>%1 lässt sich nicht öffnen</translation>
+    </message>
+    <message>
+        <source>Subtitles %1</source>
+        <translation>Untertitel %1</translation>
+    </message>
+    <message>
+        <source>for the hard of hearing</source>
+        <translation>für Hörgeschädigte</translation>
+    </message>
+    <message>
+        <source>Teletext %1</source>
+        <translation>Videotext %1</translation>
     </message>
 </context>
 <context>
