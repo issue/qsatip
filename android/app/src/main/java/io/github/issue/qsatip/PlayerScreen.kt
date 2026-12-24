@@ -67,7 +67,7 @@ import java.util.Date
 private val Glass = Color(0x99000000)
 
 @Composable
-fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget) {
+fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInPicture: Boolean) {
     var controls by remember { mutableStateOf(true) }
     // Bumped by every touch, so the controls stay while in use.
     var touched by remember { mutableIntStateOf(0) }
@@ -109,22 +109,23 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget) {
         if (!player.showing) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = Color.White)
-                if (live && tv.status.message.isNotEmpty()) {
+                if (live && tv.status.message.isNotEmpty() && !pictureInPicture) {
                     Spacer(Modifier.height(12.dp))
                     Text(tv.status.message, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
-        AnimatedVisibility(controls, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
+        // The small window has the system's controls.
+        AnimatedVisibility(controls && !pictureInPicture, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
                 Row(
                     Modifier.fillMaxWidth().background(Glass, RoundedCornerShape(20.dp)).padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(title(tv, target), color = Color.White, style = MaterialTheme.typography.titleMedium,
+                        Text(playingTitle(tv, target), color = Color.White, style = MaterialTheme.typography.titleMedium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val subtitle = subtitle(tv, target)
+                        val subtitle = playingSubtitle(tv, target)
                         if (subtitle.isNotEmpty())
                             Text(subtitle, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -248,12 +249,12 @@ private fun time(seconds: Double): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
-private fun title(tv: TvState, target: PlayerTarget) = when (target) {
+fun playingTitle(tv: TvState, target: PlayerTarget) = when (target) {
     is PlayerTarget.File -> target.recording.title
     is PlayerTarget.Live -> tv.status.channelName.ifEmpty { target.channel.name }
 }
 
-private fun subtitle(tv: TvState, target: PlayerTarget) = when (target) {
+fun playingSubtitle(tv: TvState, target: PlayerTarget) = when (target) {
     is PlayerTarget.File -> target.recording.channelName + " · " +
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(target.recording.startMs.toLong()))
     is PlayerTarget.Live -> tv.status.nowTitle

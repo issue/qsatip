@@ -2,9 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.issue.qsatip
 
+import android.app.PictureInPictureParams
 import android.content.Context
+import android.content.res.Configuration
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -33,18 +37,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var multicast: WifiManager.MulticastLock? = null
     private lateinit var player: TvPlayer
     private lateinit var tv: TvState
+    private var pictureInPicture by mutableStateOf(false)
+    // Picture-in-picture is offered while a picture plays, not for radio.
+    private var pictureInPictureAllowed = false
+    private var pictureInPictureParams: PictureInPictureParams? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,6 +76,21 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("server")?.let { Core.addServer(it) }
         tv.refresh(Core.ALL_CHANGED)
 
+        PlaybackService.controls = object : PlaybackService.Controls {
+            override fun setPaused(paused: Boolean) {
+                if (tv.playing != null)
+                    tv.pause(paused)
+            }
+            override fun stop() = tv.closePlayer()
+        }
+        lifecycleScope.launch {
+            snapshotFlow { playbackInfo() }.collect { PlaybackService.update(this@MainActivity, it) }
+        }
+        lifecycleScope.launch {
+            snapshotFlow { Triple(showsPicture(), player.aspect, player.paused) }
+                .collect { (picture, aspect, paused) -> updatePictureInPicture(picture, aspect, paused) }
+        }
+
         setContent {
             val context = LocalContext.current
             val dark = isSystemInDarkTheme()
@@ -77,10 +105,40 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        player.showVideo(true)
+    }
+
+    // In the background only the sound plays.
+    override fun onStop() {
+        player.showVideo(false)
+        super.onStop()
+    }
+
+    // Before Android 12 the small window has to be asked for on the way out.
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        val params = pictureInPictureParams
+        if (Build.VERSION.SDK_INT < 31 && pictureInPictureAllowed && params != null)
+            runCatching { enterPictureInPictureMode(params) }
+    }
+
+    override fun onPictureInPictureModeChanged(inPictureInPicture: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(inPictureInPicture, newConfig)
+        pictureInPicture = inPictureInPicture
+        // Closed rather than opened full screen again: playback ends with the window.
+        if (!inPictureInPicture && lifecycle.currentState == Lifecycle.State.CREATED)
+            tv.closePlayer()
+    }
+
     override fun onDestroy() {
         // Ends the server's session too, so the tuner is free at once.
-        if (isFinishing)
+        if (isFinishing) {
             tv.closePlayer()
+            PlaybackService.update(this, null)
+        }
+        PlaybackService.controls = null
         player.release()
         multicast?.release()
         super.onDestroy()
@@ -117,10 +175,34 @@ class MainActivity : ComponentActivity() {
             }
             if (target != null) {
                 BackHandler { tv.closePlayer() }
-                PlayerScreen(tv, player, target)
+                PlayerScreen(tv, player, target, pictureInPicture)
             }
         }
         FullScreen(target != null)
+    }
+
+    private fun playbackInfo(): PlaybackService.Info? {
+        val target = tv.playing ?: return null
+        return PlaybackService.Info(playingTitle(tv, target), playingSubtitle(tv, target), player.paused)
+    }
+
+    private fun showsPicture(): Boolean {
+        val target = tv.playing ?: return false
+        return !(target is PlayerTarget.Live && target.channel.radio)
+    }
+
+    private fun updatePictureInPicture(picture: Boolean, aspect: Float, paused: Boolean) {
+        pictureInPictureAllowed = picture
+        // Android takes shapes between 1:2.39 and 2.39:1.
+        val shape = (if (aspect > 0) aspect else 16f / 9f).coerceIn(0.42f, 2.39f)
+        val builder = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational((shape * 1000).toInt(), 1000))
+            .setActions(listOf(PlaybackService.toggleAction(this, paused)))
+        if (Build.VERSION.SDK_INT >= 31)
+            builder.setAutoEnterEnabled(picture).setSeamlessResizeEnabled(true)
+        val params = builder.build()
+        pictureInPictureParams = params
+        runCatching { setPictureInPictureParams(params) }
     }
 
     /** Hides the system bars and keeps the screen on while the player shows. */

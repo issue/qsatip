@@ -504,4 +504,9 @@ JNIEXPORT void JNICALL Java_io_github_issue_qsatip_TvPlayer_nativeSelectAudio(JN
     playerOf(handle).selectAudio(index);
 }
 
+JNIEXPORT void JNICALL Java_io_github_issue_qsatip_TvPlayer_nativeSetVideo(JNIEnv *, jobject, jlong handle, jboolean on)
+{
+    playerOf(handle).setVideo(on);
+}
+
 }

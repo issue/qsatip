@@ -160,6 +160,19 @@ class TvPlayer(private val context: Context) {
 
     fun selectAudio(track: AudioTrack) = nativeSelectAudio(handle, track.index)
 
+    /** Off while nothing shows the picture: only the sound plays, and nothing is decoded for it. */
+    fun showVideo(on: Boolean) {
+        if (on == videoOn)
+            return
+        videoOn = on
+        // Back on, the decoder gets a surface no one has drawn on.
+        if (on)
+            renewSurface()
+        nativeSetVideo(handle, on)
+    }
+
+    private var videoOn = true
+
     fun release() {
         Core.setStreamListener(null)
         nativeRelease(handle)
@@ -231,6 +244,7 @@ class TvPlayer(private val context: Context) {
     private external fun nativeStop(handle: Long)
     private external fun nativeSetPaused(handle: Long, paused: Boolean)
     private external fun nativeSelectAudio(handle: Long, index: Int)
+    private external fun nativeSetVideo(handle: Long, on: Boolean)
     private external fun nativeProgress(handle: Long): DoubleArray
     private external fun nativeSeek(handle: Long, position: Double)
     private external fun nativeGoLive(handle: Long)
