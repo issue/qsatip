@@ -49,7 +49,9 @@ public:
                                scratch ? FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE : FILE_ATTRIBUTE_NORMAL,
                                nullptr);
 #else
-        m_fd = scratch ? ::open(path.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0600) : ::open(path.c_str(), O_RDONLY);
+        // Not for the programs the app starts.
+        m_fd = scratch ? ::open(path.c_str(), O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0600)
+                       : ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
         if (scratch && m_fd >= 0)
             ::unlink(path.c_str());
 #endif
