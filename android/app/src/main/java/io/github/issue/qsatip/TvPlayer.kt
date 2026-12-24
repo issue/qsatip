@@ -3,6 +3,7 @@
 package io.github.issue.qsatip
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.os.Handler
 import android.os.Looper
@@ -21,6 +22,15 @@ enum class PlayerMode { NONE, LIVE, TIMESHIFT, FILE }
 
 /** One sound track of what plays. */
 data class AudioTrack(val index: Int, val title: String)
+
+/** DVB subtitles, or a teletext subtitle page. [language] is like "deu", empty when unknown. */
+data class SubtitleTrack(val id: Int, val language: String, val title: String)
+
+/** DVB subtitles: [bitmap] goes at [left], [top] on a canvas of [width] by [height] that covers the picture. */
+class SubtitlePicture(val width: Int, val height: Int, val left: Int, val top: Int, val bitmap: Bitmap)
+
+/** A line of teletext subtitles; colour as teletext numbers them, 1 red to 7 white. */
+data class SubtitleLine(val text: String, val colour: Int)
 
 /**
  * The app's player, in native code: FFmpeg reads, MediaCodec decodes where the phone can and
@@ -62,6 +72,23 @@ class TvPlayer(private val context: Context) {
     /** A recording played to its end. */
     var ended by mutableStateOf(false)
         private set
+    var subtitleTracks by mutableStateOf(listOf<SubtitleTrack>())
+        private set
+    /** The track shown; -1 while they are off. */
+    var selectedSubtitles by mutableIntStateOf(-1)
+        private set
+    /** What shows over the picture now: a DVB picture or teletext lines, or neither. */
+    var subtitlePicture by mutableStateOf<SubtitlePicture?>(null)
+        private set
+    var subtitleLines by mutableStateOf(listOf<SubtitleLine>())
+        private set
+
+    /** Subtitles in this language come on by themselves, like "deu"; empty for none. */
+    var subtitleLanguage = ""
+        set(value) {
+            field = value
+            nativeSelectSubtitles(handle, -2, value)
+        }
 
     init {
         Core.setStreamListener { if (!file) restart() }
@@ -160,6 +187,12 @@ class TvPlayer(private val context: Context) {
 
     fun selectAudio(track: AudioTrack) = nativeSelectAudio(handle, track.index)
 
+    /** null turns them off. The language is kept for the next channels. */
+    fun selectSubtitles(track: SubtitleTrack?) {
+        subtitleLanguage = track?.language ?: ""
+        nativeSelectSubtitles(handle, track?.id ?: -1, subtitleLanguage)
+    }
+
     /** Off while nothing shows the picture: only the sound plays, and nothing is decoded for it. */
     fun showVideo(on: Boolean) {
         if (on == videoOn)
@@ -190,6 +223,10 @@ class TvPlayer(private val context: Context) {
         aspect = 0f
         audioTracks = emptyList()
         selectedAudio = -1
+        subtitleTracks = emptyList()
+        selectedSubtitles = -1
+        subtitlePicture = null
+        subtitleLines = emptyList()
     }
 
     // The phone's languages as DVB writes them, like "deu".
@@ -236,6 +273,40 @@ class TvPlayer(private val context: Context) {
         }
     }
 
+    @Suppress("unused")
+    private fun onSubtitleTracks(ids: IntArray, languages: Array<String>, hearing: BooleanArray, pages: IntArray, selected: Int) {
+        val tracks = ids.indices.map { i ->
+            val name = languageName(languages[i]) ?: "Subtitles ${i + 1}"
+            val parts = mutableListOf(name)
+            if (hearing[i])
+                parts += "for the hard of hearing"
+            parts += if (pages[i] != 0) "Teletext ${pages[i].toString(16)}" else "DVB"
+            SubtitleTrack(ids[i], languages[i], parts.joinToString(" · "))
+        }
+        main.post {
+            subtitleTracks = tracks
+            selectedSubtitles = selected
+        }
+    }
+
+    // On the player's drawing thread, at the subtitle's time.
+    @Suppress("unused")
+    private fun onSubtitle(width: Int, height: Int, left: Int, top: Int, w: Int, h: Int, pixels: IntArray?,
+                           lines: Array<String>, colours: IntArray) {
+        val picture = pixels?.let {
+            SubtitlePicture(width, height, left, top, Bitmap.createBitmap(it, w, h, Bitmap.Config.ARGB_8888))
+        }
+        val text = lines.indices.map { SubtitleLine(lines[it], colours[it]) }
+        main.post {
+            subtitlePicture = picture
+            subtitleLines = text
+        }
+    }
+
+    private fun languageName(code: String) = code.takeIf { it.isNotEmpty() }
+        ?.let { Locale.forLanguageTag(it).displayLanguage.replaceFirstChar { c -> c.titlecase() } }
+        ?.takeIf { it.isNotEmpty() && it != code }
+
     private external fun nativeCreate(): Long
     private external fun nativeRelease(handle: Long)
     private external fun nativeSetSurface(handle: Long, surface: Surface?)
@@ -245,6 +316,7 @@ class TvPlayer(private val context: Context) {
     private external fun nativeSetPaused(handle: Long, paused: Boolean)
     private external fun nativeSelectAudio(handle: Long, index: Int)
     private external fun nativeSetVideo(handle: Long, on: Boolean)
+    private external fun nativeSelectSubtitles(handle: Long, id: Int, language: String)
     private external fun nativeProgress(handle: Long): DoubleArray
     private external fun nativeSeek(handle: Long, position: Double)
     private external fun nativeGoLive(handle: Long)

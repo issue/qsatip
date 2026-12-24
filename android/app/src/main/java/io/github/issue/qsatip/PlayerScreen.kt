@@ -5,11 +5,13 @@ package io.github.issue.qsatip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SignalCellularAlt
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -55,6 +58,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -85,27 +94,31 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
             .clickable(MutableInteractionSource(), indication = null) { controls = !controls },
     ) {
         val aspect = player.aspect
-        // A TextureView draws with the other views; a SurfaceView would be hidden
-        // behind this screen's background.
-        AndroidView(
-            factory = { context ->
-                TextureView(context).apply {
-                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                        override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-                            player.setTexture(texture)
+        // The picture, and the subtitles over it.
+        Box(Modifier.align(Alignment.Center)
+            .then(if (aspect > 0) Modifier.aspectRatio(aspect) else Modifier.size(1.dp))) {
+            // A TextureView draws with the other views; a SurfaceView would be hidden
+            // behind this screen's background.
+            AndroidView(
+                factory = { context ->
+                    TextureView(context).apply {
+                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                            override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                                player.setTexture(texture)
+                            }
+                            override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {}
+                            override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                                player.setTexture(null)
+                                return true
+                            }
+                            override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
                         }
-                        override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {}
-                        override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-                            player.setTexture(null)
-                            return true
-                        }
-                        override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
                     }
-                }
-            },
-            modifier = Modifier.align(Alignment.Center)
-                .then(if (aspect > 0) Modifier.aspectRatio(aspect) else Modifier.size(1.dp)),
-        )
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            Subtitles(player)
+        }
         if (!player.showing) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = Color.White)
@@ -177,6 +190,8 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
                         }
                     if (player.audioTracks.size > 1)
                         AudioMenu(player, touch)
+                    if (player.subtitleTracks.isNotEmpty())
+                        SubtitleMenu(tv, player, touch)
                     if (live && tv.status.hasSignal) {
                         Row(
                             Modifier.background(Glass, CircleShape).padding(horizontal = 14.dp, vertical = 10.dp),
@@ -258,6 +273,65 @@ fun playingSubtitle(tv: TvState, target: PlayerTarget) = when (target) {
     is PlayerTarget.File -> target.recording.channelName + " · " +
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(target.recording.startMs.toLong()))
     is PlayerTarget.Live -> tv.status.nowTitle
+}
+
+@Composable
+private fun SubtitleMenu(tv: TvState, player: TvPlayer, touch: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        RoundButton(Icons.Filled.Subtitles, "Subtitles", size = 56) { open = true; touch() }
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Off") },
+                trailingIcon = { if (player.selectedSubtitles < 0) Icon(Icons.Filled.Check, null) },
+                onClick = { tv.selectSubtitles(null); open = false },
+            )
+            player.subtitleTracks.forEach { track ->
+                DropdownMenuItem(
+                    text = { Text(track.title) },
+                    trailingIcon = { if (track.id == player.selectedSubtitles) Icon(Icons.Filled.Check, null) },
+                    onClick = { tv.selectSubtitles(track); open = false },
+                )
+            }
+        }
+    }
+}
+
+// Teletext's colours, 0 black to 7 white.
+private val TeletextColours = listOf(
+    Color.Black, Color(0xFFFF4040), Color(0xFF40FF40), Color(0xFFFFFF40),
+    Color(0xFF6060FF), Color(0xFFFF40FF), Color(0xFF40FFFF), Color.White,
+)
+
+/** DVB subtitles drawn on the picture's canvas; teletext lines at the bottom. */
+@Composable
+private fun Subtitles(player: TvPlayer) {
+    val picture = player.subtitlePicture
+    if (picture != null) {
+        val image = remember(picture) { picture.bitmap.asImageBitmap() }
+        Canvas(Modifier.fillMaxSize()) {
+            val sx = size.width / picture.width
+            val sy = size.height / picture.height
+            drawImage(image,
+                dstOffset = IntOffset((picture.left * sx).toInt(), (picture.top * sy).toInt()),
+                dstSize = IntSize((picture.bitmap.width * sx).toInt(), (picture.bitmap.height * sy).toInt()))
+        }
+    }
+    val lines = player.subtitleLines
+    if (lines.isEmpty())
+        return
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // About as big as on a TV: a line is a twentieth of the picture.
+        val size = (maxHeight.value / 20).coerceAtLeast(12f).sp
+        Column(Modifier.align(Alignment.BottomCenter).padding(bottom = maxHeight / 14),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            lines.forEach { line ->
+                Text(line.text, color = TeletextColours.getOrElse(line.colour) { Color.White },
+                    fontSize = size, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+                    modifier = Modifier.background(Color.Black.copy(alpha = 0.75f)).padding(horizontal = 6.dp))
+            }
+        }
+    }
 }
 
 @Composable

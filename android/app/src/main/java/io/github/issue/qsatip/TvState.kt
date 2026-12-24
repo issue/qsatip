@@ -46,6 +46,7 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
 
     init {
         player.timeshiftMinutes = timeshiftMinutes
+        player.subtitleLanguage = settings.getString("subtitleLanguage", "") ?: ""
     }
 
     /** What the full-screen player shows; null while it is closed. */
@@ -113,6 +114,12 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
     fun pause(paused: Boolean) {
         player.pause(paused)
         Core.setPaused(paused)
+    }
+
+    /** null turns them off. The choice is kept for the next channels too. */
+    fun selectSubtitles(track: SubtitleTrack?) {
+        player.selectSubtitles(track)
+        settings.edit().putString("subtitleLanguage", track?.language ?: "").apply()
     }
 
     fun changeTransport(value: Int) {

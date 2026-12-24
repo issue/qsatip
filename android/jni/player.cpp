@@ -15,6 +15,7 @@
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaFormat.h>
 
+#include <algorithm>
 #include <cstring>
 #include <sstream>
 
@@ -48,6 +49,23 @@ JNIEnv *env()
     thread_local Attached thread;
     return thread.env;
 }
+
+// Teletext subtitles, read by the bridge's decoder.
+class Teletext : public player::TeletextReader
+{
+public:
+    void feed(const uint8_t *data, int size) override { m_subtitles.feed(data, size); }
+    std::vector<player::TextLine> lines(int page) const override
+    {
+        std::vector<player::TextLine> out;
+        for (const auto &line : m_subtitles.lines(page))
+            out.push_back({line.text, line.colour});
+        return out;
+    }
+
+private:
+    qsatip::TeletextSubtitles m_subtitles;
+};
 
 void logToAndroid(const char *message)
 {
@@ -201,6 +219,8 @@ public:
         m_onStarted = env->GetMethodID(cls, "onStarted", "(Ljava/lang/String;)V");
         m_onEnded = env->GetMethodID(cls, "onEnded", "()V");
         m_onTracks = env->GetMethodID(cls, "onAudioTracks", "([I[Ljava/lang/String;[Ljava/lang/String;I)V");
+        m_onSubtitleTracks = env->GetMethodID(cls, "onSubtitleTracks", "([I[Ljava/lang/String;[Z[II)V");
+        m_onSubtitle = env->GetMethodID(cls, "onSubtitle", "(IIIIII[I[Ljava/lang/String;[I)V");
     }
 
     ~Player() override
@@ -211,6 +231,9 @@ public:
     }
 
     player::Player &player() { return m_player; }
+
+    // The language of the subtitles shown from the start of the next play().
+    std::string subtitleLanguage;
 
     void setWindow(ANativeWindow *window)
     {
@@ -348,7 +371,98 @@ public:
         e->DeleteLocalRef(stringClass);
     }
 
+    std::unique_ptr<player::TeletextReader> makeTeletext() override { return std::make_unique<Teletext>(); }
+
+    void subtitleTracks(const std::vector<player::SubtitleTrack> &tracks, int selected) override
+    {
+        JNIEnv *e = env();
+        const jsize n = jsize(tracks.size());
+        std::vector<jint> ids;
+        std::vector<jint> pages;
+        std::vector<jboolean> hearing;
+        for (const player::SubtitleTrack &t : tracks) {
+            ids.push_back(t.id);
+            pages.push_back(t.page);
+            hearing.push_back(t.hearingImpaired);
+        }
+        jintArray idArray = e->NewIntArray(n);
+        e->SetIntArrayRegion(idArray, 0, n, ids.data());
+        jintArray pageArray = e->NewIntArray(n);
+        e->SetIntArrayRegion(pageArray, 0, n, pages.data());
+        jbooleanArray hearingArray = e->NewBooleanArray(n);
+        e->SetBooleanArrayRegion(hearingArray, 0, n, hearing.data());
+        jobjectArray languageArray = strings(e, n, [&](jsize i) { return tracks[size_t(i)].language; });
+        e->CallVoidMethod(m_listener, m_onSubtitleTracks, idArray, languageArray, hearingArray, pageArray, selected);
+        e->DeleteLocalRef(idArray);
+        e->DeleteLocalRef(pageArray);
+        e->DeleteLocalRef(hearingArray);
+        e->DeleteLocalRef(languageArray);
+    }
+
+    // DVB subtitles go as the part of the canvas that isn't clear, in
+    // ARGB as Android's Color takes it; teletext as lines.
+    void subtitle(const player::Subtitle &sub) override
+    {
+        JNIEnv *e = env();
+        int left = sub.width, top = sub.height, right = -1, bottom = -1;
+        for (int y = 0; y < sub.height; ++y) {
+            for (int x = 0; x < sub.width; ++x) {
+                if (sub.pixels[size_t(y) * size_t(sub.width) + size_t(x)] >> 24) {
+                    left = std::min(left, x);
+                    right = std::max(right, x);
+                    top = std::min(top, y);
+                    bottom = std::max(bottom, y);
+                }
+            }
+        }
+        jintArray pixels = nullptr;
+        int w = 0, h = 0;
+        if (right >= 0) {
+            w = right - left + 1;
+            h = bottom - top + 1;
+            std::vector<jint> part(size_t(w) * size_t(h));
+            for (int y = 0; y < h; ++y) {
+                for (int x = 0; x < w; ++x) {
+                    const uint32_t c = sub.pixels[size_t(top + y) * size_t(sub.width) + size_t(left + x)];
+                    const uint32_t a = c >> 24;
+                    auto plain = [a](uint32_t v) { return a ? std::min<uint32_t>(255, v * 255 / a) : 0; };
+                    part[size_t(y) * size_t(w) + size_t(x)] = jint(a << 24 | plain((c >> 16) & 0xff) << 16
+                                                                   | plain((c >> 8) & 0xff) << 8 | plain(c & 0xff));
+                }
+            }
+            pixels = e->NewIntArray(jsize(part.size()));
+            e->SetIntArrayRegion(pixels, 0, jsize(part.size()), part.data());
+        }
+        const jsize n = jsize(sub.lines.size());
+        jobjectArray lineArray = strings(e, n, [&](jsize i) { return sub.lines[size_t(i)].text; });
+        std::vector<jint> colours;
+        for (const player::TextLine &line : sub.lines)
+            colours.push_back(line.colour);
+        jintArray colourArray = e->NewIntArray(n);
+        e->SetIntArrayRegion(colourArray, 0, n, colours.data());
+        e->CallVoidMethod(m_listener, m_onSubtitle, sub.width, sub.height, left, top, w, h, pixels, lineArray,
+                          colourArray);
+        if (pixels)
+            e->DeleteLocalRef(pixels);
+        e->DeleteLocalRef(lineArray);
+        e->DeleteLocalRef(colourArray);
+    }
+
 private:
+    template <typename Get>
+    static jobjectArray strings(JNIEnv *e, jsize n, Get get)
+    {
+        jclass stringClass = e->FindClass("java/lang/String");
+        jobjectArray array = e->NewObjectArray(n, stringClass, nullptr);
+        for (jsize i = 0; i < n; ++i) {
+            jstring s = e->NewStringUTF(get(i).c_str());
+            e->SetObjectArrayElement(array, i, s);
+            e->DeleteLocalRef(s);
+        }
+        e->DeleteLocalRef(stringClass);
+        return array;
+    }
+
     // The surface, with a reference for the caller; null while there is none.
     ANativeWindow *acquireWindow()
     {
@@ -363,6 +477,8 @@ private:
     jmethodID m_onStarted;
     jmethodID m_onEnded;
     jmethodID m_onTracks;
+    jmethodID m_onSubtitleTracks;
+    jmethodID m_onSubtitle;
     std::mutex m_windowMutex;
     ANativeWindow *m_window = nullptr;
     int m_windowWidth = 0;
@@ -452,7 +568,9 @@ JNIEXPORT jboolean JNICALL Java_io_github_issue_qsatip_TvPlayer_nativePlayLive(J
         source = std::make_shared<RingSource>(source, path, capacity);
         env->ReleaseStringUTFChars(ring, path);
     }
-    playerOf(handle).play(source, options(env, languages));
+    player::Options o = options(env, languages);
+    o.subtitleLanguage = reinterpret_cast<Player *>(handle)->subtitleLanguage;
+    playerOf(handle).play(source, std::move(o));
     return true;
 }
 
@@ -483,7 +601,9 @@ JNIEXPORT jboolean JNICALL Java_io_github_issue_qsatip_TvPlayer_nativePlayFile(J
     env->ReleaseStringUTFChars(path, chars);
     if (!source->isOpen())
         return false;
-    playerOf(handle).play(source, options(env, languages));
+    player::Options o = options(env, languages);
+    o.subtitleLanguage = reinterpret_cast<Player *>(handle)->subtitleLanguage;
+    playerOf(handle).play(source, std::move(o));
     return true;
 }
 
@@ -502,6 +622,17 @@ JNIEXPORT void JNICALL Java_io_github_issue_qsatip_TvPlayer_nativeSelectAudio(JN
                                                                               jint index)
 {
     playerOf(handle).selectAudio(index);
+}
+
+// -1 turns them off; language is kept for the next channels, empty for none.
+JNIEXPORT void JNICALL Java_io_github_issue_qsatip_TvPlayer_nativeSelectSubtitles(JNIEnv *env, jobject, jlong handle,
+                                                                                  jint id, jstring language)
+{
+    const char *chars = env->GetStringUTFChars(language, nullptr);
+    reinterpret_cast<Player *>(handle)->subtitleLanguage = chars;
+    env->ReleaseStringUTFChars(language, chars);
+    if (id != -2)
+        playerOf(handle).selectSubtitles(id);
 }
 
 JNIEXPORT void JNICALL Java_io_github_issue_qsatip_TvPlayer_nativeSetVideo(JNIEnv *, jobject, jlong handle, jboolean on)
