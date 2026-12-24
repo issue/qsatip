@@ -33,6 +33,7 @@ ApplicationWindow {
         property bool tvMode: false
         property bool tray: false
         property bool trayHintShown: false
+        property bool channelList: true
     }
 
     // Tray: closing the window hides it, so planned recordings still run.
@@ -144,8 +145,43 @@ ApplicationWindow {
             f |= Qt.FramelessWindowHint
         flags = f
     }
+    // Shows the controls when the mouse really moves: Qt also sends hover
+    // events at the same spot when items under the pointer change, as when
+    // the controls fade out.
+    property point lastPointer: Qt.point(-1, -1)
+    function pointerMoved(x, y) {
+        if (Math.abs(x - lastPointer.x) + Math.abs(y - lastPointer.y) < 3)
+            return
+        lastPointer = Qt.point(x, y)
+        controls.show()
+    }
+
     // Letter keys are for typing while a text field has focus.
     property bool typing: activeFocusItem instanceof TextInput
+
+    // Stop by the user: back to the window with the channel list, and a way
+    // to start the channel again.
+    property bool stopped: false
+    function stopWatching() {
+        Tv.stop()
+        stopped = true
+        // TV mode stays full screen and offers its own channel list.
+        if (tvMode) {
+            channelOverlay.open()
+            return
+        }
+        if (mini)
+            mini = false
+        if (fullScreen)
+            visibility = Window.Windowed
+        uiSettings.channelList = true
+    }
+    Connections {
+        target: Tv
+        function onStatsChanged() { if (Tv.streaming) window.stopped = false }
+        function onCurrentChannelChanged() { window.stopped = false }
+        function onPlayingFileChanged() { window.stopped = false }
+    }
 
     function toggleFullScreen() {
         if (mini)
@@ -198,7 +234,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+R"; onActivated: recordingsDialog.open() }
     Shortcut { sequence: "A"; enabled: !window.typing; onActivated: { player.cycleAudio(); controls.show() } }
     Shortcut { sequence: "S"; enabled: !window.typing; onActivated: { player.cycleSubtitle(); controls.show() } }
-    Shortcut { sequence: "X"; enabled: !window.typing; onActivated: Tv.stop() }
+    Shortcut { sequence: "X"; enabled: !window.typing; onActivated: window.stopWatching() }
     Shortcut { sequence: "M"; enabled: !window.typing; onActivated: player.muted = !player.muted }
     Shortcut { sequences: ["+", "="]; enabled: !window.typing; onActivated: player.volume += 5 }
     Shortcut { sequence: "-"; enabled: !window.typing; onActivated: player.volume -= 5 }
@@ -208,27 +244,55 @@ ApplicationWindow {
     Shortcut { sequence: "PgUp"; onActivated: Tv.zap(-1) }
     Shortcut { sequence: "PgDown"; onActivated: Tv.zap(1) }
     Shortcut { sequences: [StandardKey.Preferences]; onActivated: settingsDialog.open() }
-    Shortcut { sequence: "Ctrl+F"; onActivated: { sidebar.visible = true; sidebar.focusSearch() } }
+    Shortcut { sequence: "Ctrl+F"; onActivated: { uiSettings.channelList = true; sidebar.focusSearch() } }
+
+    // Only the picture in full screen and in the small window.
+    readonly property bool bare: fullScreen || mini
+    color: Theme.ground
+
+    NavRail {
+        id: rail
+        visible: !window.bare
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        guideOpen: guideGrid.visible
+        onTvClicked: guideGrid.visible ? guideGrid.close() : uiSettings.channelList = !uiSettings.channelList
+        onGuideClicked: guideGrid.visible ? guideGrid.close() : guideGrid.open()
+        onRecordingsClicked: recordingsDialog.open()
+        onSettingsClicked: settingsDialog.open()
+    }
 
     SplitView {
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        anchors.left: rail.visible ? rail.right : parent.left
+        handle: Item { implicitWidth: 1 }
 
         ChannelSidebar {
             id: sidebar
-            visible: !window.fullScreen && !window.mini
-            SplitView.preferredWidth: 320
-            SplitView.minimumWidth: 220
+            visible: uiSettings.channelList && !window.bare
+            SplitView.preferredWidth: 330
+            SplitView.minimumWidth: 260
             onScanRequested: scanDialog.open()
-            onSettingsRequested: settingsDialog.open()
             onServerDetailsRequested: serverDialog.openFor(Tv.currentServer)
-            onRecordingsRequested: recordingsDialog.open()
             onTvModeRequested: window.tvMode = true
+            onHideRequested: uiSettings.channelList = false
         }
+
+        // The picture, with the next programmes under it in the window.
+        ColumnLayout {
+            SplitView.fillWidth: true
+            spacing: 18
 
         Rectangle {
             id: videoArea
             color: "black"
-            SplitView.fillWidth: true
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: window.bare ? 0 : 20
+            Layout.bottomMargin: window.bare || !upNext.visible ? (window.bare ? 0 : 20) : 0
             focus: true
 
             Keys.onUpPressed: Tv.zap(-1)
@@ -346,39 +410,37 @@ ApplicationWindow {
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
+                cursorShape: window.fullScreen && !controls.visible ? Qt.BlankCursor : Qt.ArrowCursor
                 onDoubleClicked: window.mini ? window.mini = false : window.toggleFullScreen()
                 onClicked: videoArea.forceActiveFocus()
                 // The small window has no title bar: drag it by the picture.
                 onPressed: if (window.mini) window.startSystemMove()
-                onPositionChanged: { osd.show(); if (!window.mini) controls.show() }
+                onPositionChanged: (mouse) => window.pointerMoved(mouse.x, mouse.y)
             }
 
-
-            // The channel that plays is being recorded.
-            Label {
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.margins: 16
-                visible: Tv.recordingCurrent
-                text: "● REC"
-                color: "#ff4040"
-                font.bold: true
-                style: Text.Outline
-                styleColor: "black"
-            }
 
             // Channel number being typed.
+            Rectangle {
+                anchors.fill: numberEntry
+                anchors.margins: -14
+                anchors.leftMargin: -18
+                anchors.rightMargin: -18
+                radius: 12
+                color: "#d90a0b0e"
+                visible: numberEntry.visible
+                z: 7
+            }
             Label {
                 id: numberEntry
                 anchors.top: parent.top
                 anchors.right: parent.right
-                anchors.margins: 24
+                anchors.margins: 32
                 visible: text !== ""
+                z: 8
                 color: "white"
-                font.pixelSize: 48
-                font.bold: true
-                style: Text.Outline
-                styleColor: "black"
+                font.pixelSize: 44
+                font.weight: Font.DemiBold
+                font.features: { "tnum": 1 }
 
                 function add(digit) {
                     text = text + digit
@@ -400,8 +462,10 @@ ApplicationWindow {
                 id: noChannel
                 anchors.top: numberEntry.bottom
                 anchors.right: parent.right
-                anchors.margins: 24
+                anchors.topMargin: 24
+                anchors.rightMargin: 32
                 visible: false
+                z: 8
                 color: "white"
                 style: Text.Outline
                 styleColor: "black"
@@ -413,19 +477,43 @@ ApplicationWindow {
                 Timer { id: noChannelTimer; interval: 2000; onTriggered: noChannel.visible = false }
             }
 
+            // After a stop.
+            Column {
+                anchors.centerIn: parent
+                visible: window.stopped
+                spacing: 14
+                z: 2
+                Label {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: qsTr("Stopped")
+                    color: "#8d93a0"
+                    font.pixelSize: 15
+                }
+                ActionButton {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: Tv.currentChannel >= 0
+                    primary: true
+                    text: qsTr("Watch %1 again").arg(Tv.channelName)
+                    onClicked: Tv.play(Tv.currentChannel)
+                }
+            }
+
             PlayerControls {
                 id: controls
                 player: player
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.margins: 12
+                anchors.fill: parent
+                compact: window.mini
+                guideButton: window.bare
+                z: 1
                 onFullScreenClicked: window.toggleFullScreen()
                 onGuideClicked: guideGrid.visible ? guideGrid.close() : guideGrid.open()
+                onNowNextClicked: guide.visible ? guide.close() : guide.open()
                 onInfoClicked: streamInfo.toggle()
                 stayOnTop: window.stayOnTop
                 onStayOnTopClicked: window.stayOnTop = !window.stayOnTop
                 onTeletextClicked: teletext.open()
                 onMiniClicked: window.mini = true
+                onStopClicked: window.stopWatching()
             }
 
             // What is going on when there is no picture.
@@ -436,7 +524,7 @@ ApplicationWindow {
                 wrapMode: Text.Wrap
                 color: "white"
                 font.pixelSize: 18
-                visible: (!player.videoRunning || Tv.message !== "") && !window.overlayOpen
+                visible: (!player.videoRunning || Tv.message !== "") && !window.overlayOpen && !window.stopped
                 text: Tv.message !== "" ? Tv.message
                       : Tv.currentChannel < 0 ? qsTr("Pick a channel") : ""
                 style: Text.Outline
@@ -468,7 +556,7 @@ ApplicationWindow {
                         list.push([qsTr("Next subtitles"), () => { player.cycleSubtitle(); controls.show() }])
                     list.push([Tv.recordingCurrent ? qsTr("Stop recording") : qsTr("Record"), () => Tv.toggleRecording()])
                     if (player.videoRunning)
-                        list.push([qsTr("Stop"), () => Tv.stop()])
+                        list.push([qsTr("Stop"), () => window.stopWatching()])
                     list.push([qsTr("Settings"), () => settingsDialog.open()])
                     list.push([window.tvMode ? qsTr("Leave TV mode") : qsTr("TV mode"), () => window.tvMode = !window.tvMode])
                     list.push([qsTr("Quit"), () => window.quitApp()])
@@ -506,20 +594,10 @@ ApplicationWindow {
                 onVisibleChanged: if (!visible) videoArea.forceActiveFocus()
             }
 
-            Osd {
-                id: osd
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.margins: window.mini ? 8 : 16
-                compact: window.mini
-            }
-
             // Also when the window isn't active, as the small one usually isn't.
             HoverHandler {
                 id: videoHover
-                onHoveredChanged: if (hovered) osd.show()
-                onPointChanged: if (hovered) osd.show()
+                onPointChanged: if (hovered) window.pointerMoved(point.position.x, point.position.y)
             }
 
             // The small window has no controls: a way back while the mouse is on it.
@@ -544,14 +622,42 @@ ApplicationWindow {
 
             Connections {
                 target: Tv
-                function onCurrentChannelChanged() { osd.show() }
+                function onCurrentChannelChanged() { controls.show(4000) }
+            }
+
+            // Rounds the corners of the picture in the window.
+            Rectangle {
+                visible: !window.bare
+                anchors.fill: parent
+                anchors.margins: -10
+                radius: 26
+                color: "transparent"
+                border.width: 10
+                border.color: Theme.ground
+                z: 20
+            }
+        }
+
+            UpNext {
+                id: upNext
+                visible: !window.bare && events.length > 0
+                Layout.fillWidth: true
+                Layout.leftMargin: 20
+                Layout.rightMargin: 20
+                Layout.bottomMargin: 20
+                onGuideClicked: guideGrid.open()
+                onEventClicked: guide.openFor(Tv.currentChannel)
             }
         }
     }
 
     GuideGrid {
         id: guideGrid
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        anchors.left: rail.visible ? rail.right : parent.left
+        closeButton: !rail.visible
         z: 10
         onVisibleChanged: if (!visible) videoArea.forceActiveFocus()
         onChannelInfoRequested: (index) => { guideGrid.close(); guide.openFor(index) }

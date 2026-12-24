@@ -35,24 +35,60 @@ ToolWindow {
         default property alias content: column.data
         contentWidth: availableWidth
         ColumnLayout {
-            id: column
             width: page.availableWidth
-            spacing: 10
+            spacing: 16
+            Label {
+                text: dialog.sections[page.StackLayout.index] ?? ""
+                font.pixelSize: 21
+                font.weight: Font.DemiBold
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.rightMargin: 12
+                Layout.bottomMargin: 4
+                implicitHeight: column.implicitHeight + 40
+                radius: 14
+                color: Theme.surface
+                border.width: 1
+                border.color: Theme.line
+                ColumnLayout {
+                    id: column
+                    x: 20
+                    y: 20
+                    width: parent.width - 40
+                    spacing: 10
+                }
+            }
         }
     }
+    // A heading inside a page, with a line above when it is not the first.
     component Section: Label {
-        font.bold: true
-        topPadding: 6
+        readonly property bool first: parent && parent.children[0] === this
+        Layout.fillWidth: true
+        font.pixelSize: 11
+        font.weight: Font.DemiBold
+        font.capitalization: Font.AllUppercase
+        font.letterSpacing: 0.6
+        color: Theme.muted
+        topPadding: first ? 0 : 18
+        bottomPadding: 2
+        Rectangle {
+            visible: !parent.first
+            width: parent.width
+            height: 1
+            color: Theme.line
+        }
     }
     component Note: Label {
         Layout.fillWidth: true
         wrapMode: Text.Wrap
         font.pixelSize: 12
-        opacity: 0.75
+        color: Theme.muted
     }
 
     readonly property var sections: [qsTr("General"), qsTr("Playback"), qsTr("Servers"), qsTr("Antenna"),
                                       qsTr("Recording"), qsTr("Logos"), qsTr("Logging"), qsTr("About")]
+    readonly property var sectionIcons: ["settings", "play", "server", "dish", "record", "image", "list", "info"]
 
     // Parts of the app from elsewhere; files name texts in the licenses folder.
     readonly property var qtVersion: Tv.versions().qt
@@ -101,25 +137,51 @@ ToolWindow {
         spacing: 0
 
         // Section list on the left.
-        Pane {
+        Rectangle {
             Layout.fillHeight: true
-            Layout.preferredWidth: 180
-            padding: 8
-            background: Rectangle { color: Qt.darker(dialog.palette.window, Theme.dark ? 0.85 : 1.04) }
+            Layout.preferredWidth: 200
+            color: Theme.surface
+            Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.line }
 
             ListView {
                 id: tabs
                 anchors.fill: parent
+                anchors.margins: 12
+                anchors.topMargin: 16
                 model: dialog.sections
                 currentIndex: 0
                 spacing: 2
+                focus: true
                 delegate: ItemDelegate {
+                    id: tab
                     required property int index
                     required property string modelData
+                    readonly property bool current: ListView.isCurrentItem
                     width: ListView.view.width
-                    text: modelData
-                    highlighted: ListView.isCurrentItem
+                    height: 38
+                    leftPadding: 12
                     onClicked: tabs.currentIndex = index
+                    background: Rectangle {
+                        radius: 9
+                        color: tab.current ? Theme.selected : tab.hovered ? Qt.rgba(Theme.selected.r, Theme.selected.g, Theme.selected.b, 0.5) : "transparent"
+                    }
+                    contentItem: Row {
+                        spacing: 11
+                        Icon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 18
+                            height: 18
+                            name: dialog.sectionIcons[tab.index]
+                            color: tab.current ? Theme.accentText : Theme.muted
+                        }
+                        Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: tab.modelData
+                            font.pixelSize: 13
+                            font.weight: tab.current ? Font.DemiBold : Font.Normal
+                            color: tab.current ? palette.windowText : Theme.muted
+                        }
+                    }
                 }
                 Keys.onUpPressed: decrementCurrentIndex()
                 Keys.onDownPressed: incrementCurrentIndex()
@@ -129,7 +191,9 @@ ToolWindow {
         StackLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: 16
+            Layout.leftMargin: 28
+            Layout.topMargin: 22
+            Layout.bottomMargin: 12
             currentIndex: tabs.currentIndex
 
             // General.

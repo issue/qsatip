@@ -5,17 +5,24 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QSatip
 
-// Programme guide as a grid: the channels of the sidebar's view against time.
+// Programme guide: a grid of the channels of the sidebar's view against
+// time, a now-and-next list and a search, with the details of the selected
+// programme on the right.
 Pane {
     id: grid
     padding: 0
     visible: false
+    // 0: grid, 1: now and next. A search shows its results over both.
+    property int view: 0
+    readonly property bool searching: searchField.text.length > 1
+    property var results: []
+    property bool closeButton: false
 
     signal channelInfoRequested(int channelIndex)
 
     readonly property real pxPerMinute: 4
-    readonly property int nameWidth: 170
-    readonly property int rowHeight: 48
+    readonly property int nameWidth: 190
+    readonly property int rowHeight: 58
     readonly property int days: 3
     // The grid starts at the full hour before now.
     property double originMs: 0
@@ -30,8 +37,9 @@ Pane {
     function open() {
         const d = new Date()
         d.setMinutes(0, 0, 0)
-        originMs = d.getTime() - 3600 * 1000
-        endMs = originMs + days * 24 * 3600 * 1000
+        const origin = d.getTime() - 3600 * 1000
+        endMs = origin + days * 24 * 3600 * 1000
+        originMs = origin
         nowMs = Date.now()
         visible = true
         scrollTo(nowMs - 30 * 60000)
@@ -43,7 +51,26 @@ Pane {
     function close() {
         selected = null
         selectedRow = -1
+        searchField.text = ""
         visible = false
+    }
+    // Selects a programme from the list or the search.
+    function pick(e, channelIndex, channelName) {
+        const copy = Object.assign({}, e)
+        copy.channelIndex = channelIndex
+        copy.channelName = channelName
+        selected = copy
+    }
+    function dayStart(offset) {
+        const d = new Date(nowMs)
+        d.setHours(0, 0, 0, 0)
+        d.setDate(d.getDate() + offset)
+        return d.getTime()
+    }
+    // The day the grid shows at its left edge, 0 for today.
+    readonly property int shownDay: {
+        const ms = originMs + Math.max(0, list.contentX) / pxPerMinute * 60000
+        return Math.max(0, Math.floor((ms - dayStart(0)) / 86400000))
     }
     // Keyboard selection: the programme of a row at a time, or the one before
     // or after it (direction -1 or 1).
@@ -148,7 +175,52 @@ Pane {
 
     Keys.onEscapePressed: close()
 
-    background: Rectangle { color: palette.window }
+    background: Rectangle { color: Theme.ground }
+
+    component Chip: AbstractButton {
+        id: chip
+        property bool current: false
+        implicitHeight: 32
+        leftPadding: 13
+        rightPadding: 13
+        hoverEnabled: true
+        font.pixelSize: 13
+        font.weight: Font.Medium
+        background: Rectangle {
+            radius: height / 2
+            color: chip.current ? Theme.dark ? "#e9eaee" : "#1d1d20" : chip.hovered ? Theme.selected : "transparent"
+            border.width: chip.current ? 0 : 1
+            border.color: Theme.line
+        }
+        contentItem: Label {
+            text: chip.text
+            font: chip.font
+            color: chip.current ? Theme.dark ? "#0d0e11" : "white" : palette.windowText
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+    component Segment: AbstractButton {
+        id: segment
+        property bool current: false
+        implicitHeight: 30
+        leftPadding: 14
+        rightPadding: 14
+        hoverEnabled: true
+        font.pixelSize: 13
+        font.weight: Font.Medium
+        background: Rectangle {
+            radius: 8
+            color: segment.current ? Theme.selected : "transparent"
+        }
+        contentItem: Label {
+            text: segment.text
+            font: segment.font
+            color: segment.current ? palette.windowText : Theme.muted
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -157,31 +229,121 @@ Pane {
         // Toolbar.
         RowLayout {
             Layout.fillWidth: true
-            Layout.margins: 6
+            Layout.margins: 20
+            Layout.bottomMargin: 14
+            spacing: 10
             Label {
                 text: qsTr("Programme guide")
-                font.bold: true
-                font.pixelSize: 16
-                Layout.leftMargin: 6
+                font.pixelSize: 19
+                font.weight: Font.DemiBold
+                Layout.rightMargin: 6
             }
-            Item { Layout.fillWidth: true }
+            Rectangle {
+                implicitWidth: segments.implicitWidth + 6
+                implicitHeight: segments.implicitHeight + 6
+                radius: 10
+                color: Theme.raised
+                RowLayout {
+                    id: segments
+                    anchors.centerIn: parent
+                    spacing: 2
+                    Segment { text: qsTr("Grid"); current: grid.view === 0 && !grid.searching; onClicked: { searchField.text = ""; grid.view = 0 } }
+                    Segment { text: qsTr("Now and next"); current: grid.view === 1 && !grid.searching; onClicked: { searchField.text = ""; grid.view = 1 } }
+                }
+            }
+            RowLayout {
+                visible: grid.view === 0 && !grid.searching
+                spacing: 6
+                Repeater {
+                    model: grid.days
+                    Chip {
+                        required property int index
+                        current: grid.shownDay === index
+                        text: index === 0 ? qsTr("Today") : index === 1 ? qsTr("Tomorrow")
+                              : new Date(grid.dayStart(index)).toLocaleDateString(Qt.locale(), "ddd d.")
+                        onClicked: index === 0 ? grid.scrollTo(grid.nowMs - 30 * 60000)
+                                               : grid.scrollTo(grid.dayStart(index) + 18 * 3600000)
+                    }
+                }
+            }
+            Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
             Label {
                 visible: Tv.guideUpdate.running
                 text: Tv.guideUpdate.status
-                opacity: 0.7
+                color: Theme.muted
                 font.pixelSize: 12
+                elide: Text.ElideRight
+                Layout.maximumWidth: 260
             }
-            Button { text: qsTr("Now"); flat: true; onClicked: grid.scrollTo(grid.nowMs - 30 * 60000) }
-            Button { text: qsTr("20:15"); flat: true; onClicked: grid.primeTime() }
-            Button { text: "−3 h"; flat: true; onClicked: list.contentX = Math.max(0, list.contentX - 180 * grid.pxPerMinute) }
-            Button { text: "+3 h"; flat: true; onClicked: list.contentX = Math.min(list.contentWidth - list.width, list.contentX + 180 * grid.pxPerMinute) }
-            CloseButton { onClicked: grid.close() }
+            RowLayout {
+                visible: grid.view === 0 && !grid.searching
+                spacing: 0
+                Button { text: qsTr("20:15"); flat: true; onClicked: grid.primeTime() }
+                Button { text: "−3 h"; flat: true; onClicked: list.contentX = Math.max(0, list.contentX - 180 * grid.pxPerMinute) }
+                Button { text: "+3 h"; flat: true; onClicked: list.contentX = Math.min(list.contentWidth - list.width, list.contentX + 180 * grid.pxPerMinute) }
+            }
+            TextField {
+                id: searchField
+                Layout.fillWidth: true
+                Layout.minimumWidth: 120
+                Layout.maximumWidth: 240
+                leftPadding: 32
+                placeholderText: qsTr("Title or description")
+                onTextChanged: searchTimer.restart()
+                Keys.onEscapePressed: text !== "" ? text = "" : grid.close()
+                background: Rectangle {
+                    implicitHeight: 34
+                    radius: 10
+                    color: Theme.raised
+                    border.width: searchField.activeFocus ? 1 : 0
+                    border.color: Theme.accent
+                }
+                Icon {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 15
+                    height: 15
+                    name: "search"
+                    color: Theme.muted
+                }
+                Timer {
+                    id: searchTimer
+                    interval: 300
+                    onTriggered: grid.results = grid.searching ? Tv.searchGuide(searchField.text) : []
+                }
+            }
+            IconButton {
+                visible: grid.closeButton
+                iconName: "close"
+                tip: qsTr("Close (Esc)")
+                onClicked: grid.close()
+            }
         }
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 0
+
+        // The grid, the list or the search, in a card.
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.leftMargin: 20
+            Layout.rightMargin: 20
+            Layout.bottomMargin: 20
+            radius: 16
+            color: Theme.surface
+            border.width: 1
+            border.color: Theme.line
+            clip: true
 
         ListView {
             id: list
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+            anchors.fill: parent
+            anchors.margins: 1
+            visible: grid.view === 0 && !grid.searching
             clip: true
             model: Tv.channels
             contentWidth: grid.xOf(grid.endMs)
@@ -217,8 +379,9 @@ Pane {
             header: Item {
                 z: 3
                 width: list.contentWidth
-                height: 28
-                Rectangle { anchors.fill: parent; color: palette.base }
+                height: 36
+                Rectangle { anchors.fill: parent; color: Theme.surface }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
                 Repeater {
                     model: grid.days * 48
                     Label {
@@ -234,28 +397,31 @@ Pane {
                             return d.getHours() === 0 && d.getMinutes() === 0
                                    ? d.toLocaleDateString(Qt.locale(), "ddd d.M.") + " " + time : time
                         }
-                        font.pixelSize: 11
-                        opacity: index % 2 === 0 ? 0.9 : 0.5
+                        font.pixelSize: 12
+                        font.features: { "tnum": 1 }
+                        color: Theme.muted
+                        opacity: index % 2 === 0 ? 1 : 0.6
                     }
                 }
                 Rectangle {
                     x: grid.xOf(grid.nowMs)
                     width: 2
                     height: parent.height
-                    color: "#e53935"
+                    color: Theme.accentText
                 }
                 // Corner over the channel column.
                 Rectangle {
                     x: list.contentX
                     width: grid.nameWidth
-                    height: parent.height
-                    color: palette.base
+                    height: parent.height - 1
+                    color: Theme.surface
                     Label {
-                        anchors.centerIn: parent
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: 16
+                        color: Theme.muted
                         text: new Date(grid.originMs + Math.max(0, list.contentX) / grid.pxPerMinute * 60000)
-                              .toLocaleDateString(Qt.locale(), "dddd")
-                        font.pixelSize: 11
-                        opacity: 0.7
+                              .toLocaleDateString(Qt.locale(), "ddd d MMM")
+                        font.pixelSize: 12
                     }
                 }
             }
@@ -283,7 +449,7 @@ Pane {
 
                 Rectangle {
                     anchors.fill: parent
-                    color: row.channelIndex === Tv.currentChannel ? grid.tint(palette.highlight, 0.12) : "transparent"
+                    color: row.channelIndex === Tv.currentChannel ? grid.tint(Theme.accent, 0.07) : "transparent"
                 }
 
                 Repeater {
@@ -295,37 +461,41 @@ Pane {
                         readonly property real endX: grid.xOf(modelData.endMs)
                         readonly property bool planned: { Tv.recorder.recordings; return onScreen && Tv.isPlanned(row.channelIndex, modelData.startMs) }
                         readonly property bool onScreen: endX > list.contentX + grid.nameWidth && startX < list.contentX + list.width
-                        x: startX
-                        y: 2
-                        width: Math.max(2, endX - startX - 2)
-                        height: row.height - 4
+                        readonly property bool isSelected: grid.selected !== null && grid.selected.startMs === modelData.startMs
+                                                           && grid.selected.channelIndex === row.channelIndex
+                        x: startX + 2
+                        y: 5
+                        width: Math.max(2, endX - startX - 4)
+                        height: row.height - 10
                         visible: onScreen
-                        radius: 4
-                        color: modelData.running ? grid.tint(palette.highlight, Theme.dark ? 0.35 : 0.22) : (cellMouse.containsMouse ? palette.midlight : palette.button)
-                        border.color: grid.selected && grid.selected.startMs === modelData.startMs
-                                      && grid.selected.channelIndex === row.channelIndex ? palette.highlight : "transparent"
-                        border.width: 2
+                        radius: 10
+                        color: isSelected ? grid.tint(Theme.accent, Theme.dark ? 0.22 : 0.16)
+                             : cellMouse.containsMouse ? Theme.selected
+                             : modelData.running ? (Theme.dark ? "#1f232b" : "#e9ebf0") : (Theme.dark ? "#181b21" : "#f0f1f4")
+                        border.color: isSelected ? Theme.accentText : "transparent"
+                        border.width: 1
 
                         Column {
                             // Keep the text in view when the programme started off the left edge.
-                            x: Math.max(6, list.contentX + grid.nameWidth - cell.x + 6)
-                            width: cell.width - x - 4
+                            x: Math.max(10, list.contentX + grid.nameWidth - cell.x + 10)
+                            width: cell.width - x - 8
+                            spacing: 2
                             anchors.verticalCenter: parent.verticalCenter
                             visible: width > 12
                             Label {
                                 width: parent.width
-                                text: (cell.planned ? "<font color=\"#e04040\">●</font> " : "") + cell.modelData.title
-                                textFormat: Text.StyledText
+                                text: cell.modelData.title
                                 elide: Text.ElideRight
-                                font.pixelSize: 12
-                                font.bold: cell.modelData.running
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
                             }
                             Label {
                                 width: parent.width
-                                text: cell.modelData.startTime
+                                text: (cell.planned ? "<font color=\"#ff7a70\">● " + qsTr("Planned") + "</font>  " : "") + cell.modelData.timeText
+                                textFormat: Text.StyledText
                                 elide: Text.ElideRight
-                                font.pixelSize: 10
-                                opacity: 0.6
+                                font.pixelSize: 11
+                                color: Theme.muted
                             }
                         }
                         MouseArea {
@@ -350,8 +520,7 @@ Pane {
                     x: grid.xOf(grid.nowMs)
                     width: 2
                     height: parent.height
-                    color: "#e53935"
-                    opacity: 0.8
+                    color: Theme.accentText
                 }
 
                 // Channel column, fixed on the left.
@@ -359,21 +528,28 @@ Pane {
                     x: list.contentX
                     width: grid.nameWidth
                     height: parent.height
-                    color: grid.selectedRow === row.index ? grid.tint(palette.highlight, 0.45) : palette.window
+                    color: grid.selectedRow === row.index ? Theme.selected : Theme.surface
                     z: 2
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 8
-                        anchors.rightMargin: 6
-                        Label { text: row.number > 0 ? row.number : ""; opacity: 0.5; font.pixelSize: 11; Layout.preferredWidth: 22 }
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 8
+                        spacing: 10
+                        Label {
+                            text: row.number > 0 ? row.number : ""
+                            color: Theme.muted
+                            font.pixelSize: 12
+                            horizontalAlignment: Text.AlignRight
+                            Layout.preferredWidth: 22
+                        }
                         ChannelLogo {
-                            visible: row.logo !== ""
                             logo: row.logo
                             name: row.name
+                            initials: Tv.channels.initials(row.name)
                             Layout.preferredWidth: 40
-                            Layout.preferredHeight: 28
+                            Layout.preferredHeight: 30
                         }
-                        Label { text: row.name; elide: Text.ElideRight; Layout.fillWidth: true; font.pixelSize: 13 }
+                        Label { text: row.name; elide: Text.ElideRight; Layout.fillWidth: true; font.pixelSize: 13; font.weight: Font.Medium }
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -385,7 +561,7 @@ Pane {
                     anchors.bottom: parent.bottom
                     width: parent.width
                     height: 1
-                    color: grid.tint(palette.windowText, 0.1)
+                    color: Theme.line
                 }
             }
 
@@ -395,59 +571,233 @@ Pane {
                 visible: list.count === 0
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                opacity: 0.6
+                color: Theme.muted
                 text: qsTr("No channels in this view.")
             }
         }
 
+        // Now and next of every channel.
+        ListView {
+            id: nowNext
+            anchors.fill: parent
+            anchors.margins: 1
+            visible: grid.view === 1 && !grid.searching
+            clip: true
+            model: visible ? Tv.channels : null
+            ScrollBar.vertical: ScrollBar {}
+            header: Rectangle {
+                width: ListView.view.width
+                height: 40
+                color: Theme.surface
+                z: 2
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 16
+                    spacing: 16
+                    Label { text: qsTr("Channel"); color: Theme.muted; font.pixelSize: 12; Layout.preferredWidth: 220 }
+                    Label { text: qsTr("Now"); color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; Layout.preferredWidth: 1 }
+                    Label { text: qsTr("Next"); color: Theme.muted; font.pixelSize: 12; Layout.fillWidth: true; Layout.preferredWidth: 1 }
+                }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
+            }
+            headerPositioning: ListView.OverlayHeader
+            delegate: ItemDelegate {
+                id: nnRow
+                required property int channelIndex
+                required property string name
+                required property string logo
+                readonly property var events: { grid.revision; return Tv.guideRange(channelIndex, grid.nowMs, grid.nowMs + 6 * 3600000) }
+                readonly property var now: events.length > 0 && events[0].running ? events[0] : null
+                readonly property var next: now ? events[1] ?? null : events[0] ?? null
+                readonly property bool nextPlanned: { Tv.recorder.recordings; return next !== null && Tv.isPlanned(channelIndex, next.startMs) }
+                width: ListView.view.width
+                height: 60
+                padding: 0
+                leftPadding: 16
+                rightPadding: 16
+                onClicked: if (now) grid.pick(now, channelIndex, name)
+                onDoubleClicked: { Tv.play(channelIndex); grid.close() }
+                background: Rectangle {
+                    color: nnRow.hovered ? Theme.selected : "transparent"
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
+                }
+                contentItem: RowLayout {
+                    spacing: 16
+                    RowLayout {
+                        Layout.preferredWidth: 220
+                        Layout.maximumWidth: 220
+                        spacing: 10
+                        ChannelLogo {
+                            logo: nnRow.logo
+                            name: nnRow.name
+                            initials: Tv.channels.initials(nnRow.name)
+                            Layout.preferredWidth: 40
+                            Layout.preferredHeight: 30
+                        }
+                        Label { text: nnRow.name; font.weight: Font.Medium; elide: Text.ElideRight; Layout.fillWidth: true }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        spacing: 5
+                        Label {
+                            text: nnRow.now ? nnRow.now.title : "–"
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                        Rectangle {
+                            visible: nnRow.now !== null
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 3
+                            radius: 1.5
+                            color: Theme.line
+                            Rectangle {
+                                width: parent.width * Math.max(0, nnRow.now ? nnRow.now.progress : 0)
+                                height: parent.height
+                                radius: 1.5
+                                color: Theme.accentText
+                            }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        textFormat: Text.StyledText
+                        elide: Text.ElideRight
+                        color: Theme.muted
+                        text: nnRow.next ? nnRow.next.startTime + "  <font color=\"" + palette.windowText + "\">" + nnRow.next.title + "</font>"
+                                           + (nnRow.nextPlanned ? "  <font color=\"#ff7a70\">● " + qsTr("Planned") + "</font>" : "") : ""
+                    }
+                }
+            }
+        }
+
+        // Search results.
+        ListView {
+            id: resultList
+            anchors.fill: parent
+            anchors.margins: 1
+            visible: grid.searching
+            clip: true
+            model: grid.results
+            ScrollBar.vertical: ScrollBar {}
+            header: Label {
+                width: ListView.view.width
+                visible: !searchTimer.running
+                padding: 16
+                color: Theme.muted
+                font.pixelSize: 12
+                text: qsTr("%n programme(s) for “%1”, from now on", "", grid.results.length).arg(searchField.text)
+            }
+            delegate: ItemDelegate {
+                id: resultRow
+                required property var modelData
+                readonly property bool planned: { Tv.recorder.recordings; return Tv.isPlanned(modelData.channelIndex, modelData.startMs) }
+                width: ListView.view.width
+                leftPadding: 16
+                rightPadding: 16
+                topPadding: 10
+                bottomPadding: 10
+                onClicked: grid.pick(modelData, modelData.channelIndex, modelData.channelName)
+                onDoubleClicked: if (modelData.running) { Tv.play(modelData.channelIndex); grid.close() }
+                background: Rectangle {
+                    color: resultRow.hovered ? Theme.selected : "transparent"
+                    Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: Theme.line }
+                }
+                contentItem: RowLayout {
+                    spacing: 16
+                    Label {
+                        text: resultRow.modelData.day + " " + resultRow.modelData.startTime
+                        color: Theme.muted
+                        font.pixelSize: 12
+                        Layout.preferredWidth: 150
+                        elide: Text.ElideRight
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        Label { text: resultRow.modelData.title; font.weight: Font.Medium; elide: Text.ElideRight; Layout.fillWidth: true }
+                        Label { text: resultRow.modelData.channelName; color: Theme.muted; font.pixelSize: 12; elide: Text.ElideRight; Layout.fillWidth: true }
+                    }
+                    Label {
+                        visible: resultRow.planned
+                        text: "● " + qsTr("Planned")
+                        color: "#ff7a70"
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                    }
+                }
+            }
+            Label {
+                anchors.centerIn: parent
+                visible: resultList.count === 0 && !searchTimer.running
+                color: Theme.muted
+                text: qsTr("Nothing found")
+            }
+        }
+        }
+
         // Details of the selected programme.
-        Pane {
+        Rectangle {
             visible: grid.selected !== null
-            Layout.fillWidth: true
-            Layout.maximumHeight: grid.height * 0.4
-            background: Rectangle { color: palette.base }
+            Layout.fillHeight: true
+            Layout.preferredWidth: 340
+            color: Theme.surface
+            Rectangle { width: 1; height: parent.height; color: Theme.line }
+
             ColumnLayout {
                 anchors.fill: parent
-                spacing: 4
+                anchors.margins: 22
+                anchors.leftMargin: 23
+                spacing: 14
+
                 RowLayout {
                     Layout.fillWidth: true
                     Label {
-                        text: grid.selected ? grid.selected.title : ""
-                        font.bold: true
-                        font.pixelSize: 16
-                        elide: Text.ElideRight
+                        text: {
+                            const m = grid.selected
+                            if (!m) return ""
+                            let parts = [m.channelName, m.day + " " + m.timeText]
+                            if (m.genre) parts.push(m.genre)
+                            if (m.age > 0) parts.push(qsTr("from %1").arg(m.age))
+                            return parts.join(" · ")
+                        }
+                        color: Theme.muted
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
                         Layout.fillWidth: true
                     }
-                    Button {
-                        visible: grid.selected !== null && grid.selected.running
-                        text: qsTr("Watch")
-                        highlighted: true
-                        onClicked: { Tv.play(grid.selected.channelIndex); grid.close() }
-                    }
-                    Button {
+                    IconButton { iconName: "close"; iconColor: Theme.muted; tip: qsTr("Close"); onClicked: grid.selected = null }
+                }
+                Label {
+                    text: grid.selected ? grid.selected.title : ""
+                    font.pixelSize: 21
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    ActionButton {
                         readonly property bool planned: {
                             Tv.recorder.recordings
                             return grid.selected !== null && Tv.isPlanned(grid.selected.channelIndex, grid.selected.startMs)
                         }
-                        text: planned ? qsTr("Planned") : qsTr("Record")
+                        Layout.fillWidth: true
+                        text: planned ? "● " + qsTr("Planned") : qsTr("Record")
+                        danger: !planned
                         enabled: grid.selected !== null && !planned
                         onClicked: Tv.recordEvent(grid.selected.channelIndex, grid.selected)
                     }
-                    IconButton { iconName: "close"; onClicked: grid.selected = null }
-                }
-                Label {
-                    text: {
-                        const m = grid.selected
-                        if (!m) return ""
-                        let parts = [m.channelName, m.day + " " + m.timeText, qsTr("%1 min").arg(m.minutes)]
-                        if (m.genre) parts.push(m.genre)
-                        if (m.age > 0) parts.push(qsTr("from %1").arg(m.age))
-                        return parts.join("  ·  ")
+                    ActionButton {
+                        visible: grid.selected !== null && grid.selected.running
+                        primary: true
+                        Layout.fillWidth: true
+                        text: qsTr("Watch")
+                        onClicked: { Tv.play(grid.selected.channelIndex); grid.close() }
                     }
-                    opacity: 0.7
-                    font.pixelSize: 12
-                    wrapMode: Text.Wrap
-                    Layout.fillWidth: true
                 }
                 ScrollView {
                     Layout.fillWidth: true
@@ -456,6 +806,8 @@ Pane {
                     Label {
                         width: parent.width
                         wrapMode: Text.Wrap
+                        lineHeight: 1.25
+                        color: Theme.dark ? "#c3c6cd" : "#3a3d44"
                         text: {
                             const m = grid.selected
                             if (!m) return ""
@@ -464,6 +816,7 @@ Pane {
                     }
                 }
             }
+        }
         }
     }
 }

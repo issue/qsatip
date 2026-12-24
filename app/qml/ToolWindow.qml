@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls
+import QSatip
 
 // A window of its own for settings, recordings and setup, so it can be moved,
 // resized and closed like any other. Opens centred on the main window.
 ApplicationWindow {
     id: window
     flags: Qt.Dialog
+    color: Theme.ground
     property bool closeOnEscape: true
 
     signal aboutToOpen()

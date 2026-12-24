@@ -58,18 +58,6 @@
         <translation>Suche nach Servern…</translation>
     </message>
     <message>
-        <source>Recordings (%1 running)</source>
-        <translation>Aufnahmen (%1 laufen)</translation>
-    </message>
-    <message>
-        <source>Recordings</source>
-        <translation>Aufnahmen</translation>
-    </message>
-    <message>
-        <source>Settings</source>
-        <translation>Einstellungen</translation>
-    </message>
-    <message>
         <source>Channel list</source>
         <translation>Senderliste</translation>
     </message>
@@ -114,6 +102,10 @@
         <translation>Senderliste des Servers laden</translation>
     </message>
     <message>
+        <source>Channels</source>
+        <translation>Sender</translation>
+    </message>
+    <message>
         <source>Export for other players (M3U)…</source>
         <translation>Für andere Player exportieren (M3U)…</translation>
     </message>
@@ -124,6 +116,25 @@
     <message>
         <source>Import a channel list…</source>
         <translation>Senderliste importieren…</translation>
+    </message>
+    <message>
+        <source>Hide the channel list</source>
+        <translation>Senderliste ausblenden</translation>
+    </message>
+    <message>
+        <source>Server: %1</source>
+        <translation>Server: %1</translation>
+    </message>
+    <message>
+        <source>Pick a server</source>
+        <translation>Server wählen</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n channel(s)</source>
+        <translation>
+            <numerusform>%n Sender</numerusform>
+            <numerusform>%n Sender</numerusform>
+        </translation>
     </message>
     <message>
         <source>New favourites list…</source>
@@ -148,10 +159,6 @@
     <message>
         <source>Delete this favourites list</source>
         <translation>Diese Favoritenliste löschen</translation>
-    </message>
-    <message>
-        <source>Filter •</source>
-        <translation>Filter •</translation>
     </message>
     <message>
         <source>Filter</source>
@@ -194,6 +201,10 @@
         <translation>Fertig</translation>
     </message>
     <message>
+        <source>REC</source>
+        <translation>REC</translation>
+    </message>
+    <message>
         <source>Show</source>
         <translation>Einblenden</translation>
     </message>
@@ -212,6 +223,10 @@
     <message>
         <source>No channels</source>
         <translation>Keine Sender</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Stopp</translation>
     </message>
     <message numerus="yes">
         <source>%n channel(s), from a search</source>
@@ -376,8 +391,55 @@
         <translation>20:15</translation>
     </message>
     <message>
+        <source>Grid</source>
+        <translation>Raster</translation>
+    </message>
+    <message>
+        <source>Now and next</source>
+        <translation>Jetzt und danach</translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation>Heute</translation>
+    </message>
+    <message>
+        <source>Tomorrow</source>
+        <translation>Morgen</translation>
+    </message>
+    <message>
+        <source>Title or description</source>
+        <translation>Titel oder Beschreibung</translation>
+    </message>
+    <message>
+        <source>Close (Esc)</source>
+        <translation>Schließen (Esc)</translation>
+    </message>
+    <message>
         <source>No channels in this view.</source>
         <translation>Keine Sender in dieser Ansicht.</translation>
+    </message>
+    <message>
+        <source>Channel</source>
+        <translation>Sender</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Danach</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n programme(s) for “%1”, from now on</source>
+        <translation>
+            <numerusform>%n Sendung für „%1“, ab jetzt</numerusform>
+            <numerusform>%n Sendungen für „%1“, ab jetzt</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Nothing found</source>
+        <translation>Nichts gefunden</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
     </message>
     <message>
         <source>Watch</source>
@@ -390,10 +452,6 @@
     <message>
         <source>Record</source>
         <translation>Aufnehmen</translation>
-    </message>
-    <message>
-        <source>%1 min</source>
-        <translation>%1 Min.</translation>
     </message>
     <message>
         <source>from %1</source>
@@ -502,6 +560,14 @@
     <message>
         <source>No channel %1</source>
         <translation>Kein Sender %1</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Gestoppt</translation>
+    </message>
+    <message>
+        <source>Watch %1 again</source>
+        <translation>%1 wieder ansehen</translation>
     </message>
     <message>
         <source>Pick a channel</source>
@@ -617,30 +683,26 @@
     </message>
 </context>
 <context>
-    <name>Osd</name>
+    <name>NavRail</name>
     <message>
-        <source>Next: %1 %2</source>
-        <translation>Danach: %1 %2</translation>
+        <source>TV</source>
+        <translation>TV</translation>
     </message>
     <message>
-        <source>lock (the server reports no level)</source>
-        <translation>Lock (der Server meldet keinen Pegel)</translation>
+        <source>Programme guide (G)</source>
+        <translation>TV-Programm (G)</translation>
     </message>
     <message>
-        <source>Level</source>
-        <translation>Pegel</translation>
+        <source>Recordings (%1 running)</source>
+        <translation>Aufnahmen (%1 laufen)</translation>
     </message>
     <message>
-        <source>Quality</source>
-        <translation>Qualität</translation>
+        <source>Recordings</source>
+        <translation>Aufnahmen</translation>
     </message>
     <message>
-        <source>lock</source>
-        <translation>Lock</translation>
-    </message>
-    <message>
-        <source>no lock</source>
-        <translation>kein Lock</translation>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
     </message>
 </context>
 <context>
@@ -682,12 +744,56 @@
         <translation>Tonspur (A)</translation>
     </message>
     <message>
+        <source>REC</source>
+        <translation>REC</translation>
+    </message>
+    <message>
+        <source>Paused, %1 behind live</source>
+        <translation>Angehalten, %1 hinter live</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>Angehalten</translation>
+    </message>
+    <message>
+        <source>%1 behind live</source>
+        <translation>%1 hinter live</translation>
+    </message>
+    <message>
+        <source>lock (the server reports no level)</source>
+        <translation>Lock (der Server meldet keinen Pegel)</translation>
+    </message>
+    <message>
+        <source>Level %1 %, quality %2 %, %3</source>
+        <translation>Pegel %1 %, Qualität %2 %, %3</translation>
+    </message>
+    <message>
+        <source>lock</source>
+        <translation>Lock</translation>
+    </message>
+    <message>
+        <source>no lock</source>
+        <translation>kein Lock</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <translation>Danach</translation>
+    </message>
+    <message>
+        <source>Volume</source>
+        <translation>Lautstärke</translation>
+    </message>
+    <message>
         <source>Subtitles (S)</source>
         <translation>Untertitel (S)</translation>
     </message>
     <message>
         <source>Off</source>
         <translation>Aus</translation>
+    </message>
+    <message>
+        <source>Now and next (I)</source>
+        <translation>Jetzt und danach (I)</translation>
     </message>
     <message>
         <source>Picture</source>
@@ -734,6 +840,10 @@
         <translation>Hardware-Decodierung</translation>
     </message>
     <message>
+        <source>Full screen (F)</source>
+        <translation>Vollbild (F)</translation>
+    </message>
+    <message>
         <source>Unmute (M)</source>
         <translation>Ton an (M)</translation>
     </message>
@@ -756,10 +866,6 @@
     <message>
         <source>Window</source>
         <translation>Fenster</translation>
-    </message>
-    <message>
-        <source>Full screen</source>
-        <translation>Vollbild</translation>
     </message>
     <message>
         <source>Always on top</source>
@@ -1971,6 +2077,32 @@
     <message>
         <source>Teletext %1</source>
         <translation>Videotext %1</translation>
+    </message>
+</context>
+<context>
+    <name>UpNext</name>
+    <message>
+        <source>Up next on %1</source>
+        <translation>Demnächst auf %1</translation>
+    </message>
+    <message>
+        <source>Open guide</source>
+        <translation>TV-Programm öffnen</translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation>Heute</translation>
+    </message>
+    <message>
+        <source>Planned</source>
+        <translation>Geplant</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n min</source>
+        <translation>
+            <numerusform>%n Min.</numerusform>
+            <numerusform>%n Min.</numerusform>
+        </translation>
     </message>
 </context>
 <context>

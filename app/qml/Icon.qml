@@ -35,12 +35,31 @@ Item {
         "picture": { stroke: "M3.5 6.5H20.5V17.5H3.5Z M7 9.5V12 M7 9.5H9.5 M17 14.5V12 M17 14.5H14.5", fill: "" },
         // A grid of programmes.
         "guide": { stroke: "M3.5 5.5H20.5V18.5H3.5Z M3.5 10H20.5 M3.5 14.5H20.5 M10 5.5V10 M14 10V14.5 M8 14.5V18.5", fill: "" },
+        // A dish on a stand.
+        "dish": { stroke: "M5 6.5a8 8 0 0 0 11.5 11.5Z M10.75 12.25L15 8 M9 16L6.5 20.5H13", fill: "M15.8 7.2m-1.7 0a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0-3.4 0" },
+        // A frame with a hill and a sun.
+        "image": { stroke: "M3.5 5.5H20.5V18.5H3.5Z M3.5 16L9 11L14 15.5L16.5 13.5L20.5 17", fill: "M16 9m-1.6 0a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0" },
         "info": { stroke: "M12 12m-8.5 0a8.5 8.5 0 1 0 17.0 0a8.5 8.5 0 1 0-17.0 0 M12 11V16.5", fill: "M12 7.8m-1.2 0a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0" },
         // A page with lines.
         "teletext": { stroke: "M5.5 3.5H18.5V20.5H5.5Z M8.5 7.5H15.5 M8.5 11H15.5 M8.5 14.5H13", fill: "" },
         // Corners of a full screen.
         "window": { stroke: "M4 9V4H9 M15 4H20V9 M20 15V20H15 M9 20H4V15", fill: "" },
         "close": { stroke: "M6 6L18 18 M18 6L6 18", fill: "" },
+        // A screen on a stand.
+        "tv": { stroke: "M3.5 5.5H20.5V16.5H3.5Z M8 20.5H16 M12 16.5V20.5", fill: "" },
+        "edit": { stroke: "M4.5 19.5H8.5L19 9L15 5L4.5 15.5Z", fill: "" },
+        // A panel on the left of a frame.
+        "sidebar": { stroke: "M3.5 4.5H20.5V19.5H3.5Z M9.5 4.5V19.5", fill: "" },
+        "down": { stroke: "M7 10L12 15L17 10", fill: "" },
+        "list": { stroke: "M4 6H20 M4 12H14 M4 18H17", fill: "" },
+        "filter": { stroke: "M4 7H20 M7 12H17 M10 17H14", fill: "" },
+        "search": { stroke: "M11 11m-6.5 0a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0 M16 16L20 20", fill: "" },
+        "lock": { stroke: "M5.5 11H18.5V20H5.5Z M8.5 11V8a3.5 3.5 0 0 1 7 0V11", fill: "" },
+        "plus": { stroke: "M12 5V19 M5 12H19", fill: "" },
+        // Two boxes on top of each other.
+        "server": { stroke: "M3.5 4.5H20.5V10.5H3.5Z M3.5 13.5H20.5V19.5H3.5Z", fill: "M7 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0 M7 16.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0-2 0" },
+        // A small picture in a big one.
+        "mini": { stroke: "M3.5 5.5H20.5V18.5H3.5Z", fill: "M12 11H18.5V16.5H12Z" },
         // An arrow out of a box.
         "expand": { stroke: "M11 4.5H4.5V19.5H19.5V13 M14 4.5H19.5V10 M19.5 4.5L11.5 12.5", fill: "" }
     })
