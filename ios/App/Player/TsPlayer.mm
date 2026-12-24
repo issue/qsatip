@@ -10,11 +10,16 @@
 
 // AVFoundation has an AVMediaType of its own.
 #define AVMediaType FFMediaType
+// FFmpeg's doc comments don't match all of its declarations.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdocumentation"
+#pragma clang diagnostic ignored "-Wdocumentation-html"
 #include "session.h"
 #include "sound.h"
 extern "C" {
 #include <libavutil/pixdesc.h>
 }
+#pragma clang diagnostic pop
 #undef AVMediaType
 
 #include <mach/mach_time.h>

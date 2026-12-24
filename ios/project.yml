@@ -8,10 +8,6 @@ options:
   deploymentTarget:
     iOS: "18.0"
   createIntermediateGroups: true
-packages:
-  MPVKit:
-    url: https://github.com/mpvkit/MPVKit
-    exactVersion: 1.1.1
 targets:
   qsatip:
     type: application
@@ -27,9 +23,6 @@ targets:
     dependencies:
       - framework: ../build-ios-core/QSatipCore.xcframework
         embed: false
-      # The LGPL build, not MPVKit-GPL.
-      - package: MPVKit
-        product: MPVKit
     info:
       path: App/Info.plist
       properties:
@@ -59,13 +52,14 @@ targets:
         SWIFT_OBJC_INTEROP_MODE: objcxx
         CLANG_CXX_LANGUAGE_STANDARD: c++17
         SWIFT_OBJC_BRIDGING_HEADER: App/Player/BridgingHeader.h
-        # FFmpeg's headers; the libraries come with MPVKit.
-        HEADER_SEARCH_PATHS: $(SRCROOT)/../build-ios-core/ffmpeg/include
+        # FFmpeg's headers, from build-core.sh; its libraries are in the core.
+        HEADER_SEARCH_PATHS: $(SRCROOT)/../build-ios-core/ffmpeg/$(PLATFORM_NAME)/include
         TARGETED_DEVICE_FAMILY: "1,2"
         # Qt for iOS has only an arm64 simulator build.
         EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
         # From build-ios-core/linker-flags.txt.
         OTHER_LDFLAGS: >-
           -framework CFNetwork -framework Network -framework Security -lz
-          -framework IOKit -framework CoreFoundation -framework UniformTypeIdentifiers
-          -lm -framework MobileCoreServices -framework Foundation -framework UIKit
+          -framework IOKit -framework UniformTypeIdentifiers -lm -framework MobileCoreServices
+          -framework Foundation -framework UIKit -framework VideoToolbox -framework CoreMedia
+          -framework CoreVideo -framework CoreFoundation

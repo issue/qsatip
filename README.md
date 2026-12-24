@@ -50,8 +50,9 @@ build, both of the same version (6.12.1 for the released app).
     open ios/qsatip.xcodeproj
 
 For a device build, put your team in `ios/Local.xcconfig` as `DEVELOPMENT_TEAM = <team ID>`. The app has
-its own player on FFmpeg and AVFoundation. FFmpeg comes from [MPVKit](https://github.com/mpvkit/MPVKit)
-(its LGPL build), which Xcode fetches.
+the player the apps share, with Core Audio for the sound. `ios/build-core.sh` also builds FFmpeg
+9.1 from its released source (LGPL, without its GPL parts) and links it statically into the core. To
+use a changed FFmpeg, change the script to build it and build the app again as above.
 
 Qt is linked statically into the app, under the LGPL-3.0. To run the app with a changed Qt, build that
 Qt for macOS, for iOS devices and for the arm64 simulator, install the three into one folder as `macos`,

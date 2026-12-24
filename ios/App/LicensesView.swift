@@ -20,7 +20,6 @@ private let qtNote = """
     that Qt with ios/build-core.sh and build the app in Xcode; the README says how.
     """
 
-private let fromMPVKit = "from MPVKit 1.1.1"
 
 private let qtParts: [LicensedPart] = [
     LicensedPart(name: "Qt Core, Qt Network, Qt SQL", version: "6.12.1", license: "LGPL-3.0-only",
@@ -39,55 +38,10 @@ private let qtParts: [LicensedPart] = [
 }
 
 private let playbackParts: [LicensedPart] = [
-    LicensedPart(name: "FFmpeg", version: "n9.1", license: "LGPL-2.1-or-later",
-                 source: "https://github.com/FFmpeg/FFmpeg/tree/n9.1", files: ["ffmpeg", "LGPL-2.1"]),
-    LicensedPart(name: "mpv", version: "0.42.0", license: "LGPL-2.1-or-later",
-                 source: "https://github.com/mpv-player/mpv/tree/v0.42.0", files: ["mpv", "LGPL-2.1"]),
-    LicensedPart(name: "MPVKit", version: "1.1.1", license: "LGPL-3.0",
-                 source: "https://github.com/mpvkit/MPVKit/tree/1.1.1",
-                 note: "Builds of mpv, FFmpeg and the libraries below, as the app uses them.",
-                 files: ["LGPL-3.0", "GPL-3.0"]),
-    LicensedPart(name: "libplacebo", version: "7.387.0", license: "LGPL-2.1-or-later",
-                 source: "https://code.videolan.org/videolan/libplacebo", files: ["LGPL-2.1"]),
-    LicensedPart(name: "libass", version: "0.17.5", license: "ISC",
-                 source: "https://github.com/libass/libass", files: ["libass"]),
-    LicensedPart(name: "FreeType", version: "2.14.3", license: "FTL",
-                 source: "https://freetype.org",
-                 note: "Portions of this software are copyright © 2026 The FreeType Project (https://freetype.org). All rights reserved.",
-                 files: ["freetype", "freetype-ftl"]),
-    LicensedPart(name: "HarfBuzz", version: "14.2.0", license: "MIT (Old MIT)",
-                 source: "https://github.com/harfbuzz/harfbuzz", files: ["harfbuzz"]),
-    LicensedPart(name: "GNU FriBidi", version: "1.0.16", license: "LGPL-2.1-or-later",
-                 source: "https://github.com/fribidi/fribidi", files: ["LGPL-2.1"]),
-    LicensedPart(name: "libunibreak", version: "6.1", license: "Zlib",
-                 source: "https://github.com/adah1972/libunibreak", files: ["libunibreak"]),
-    LicensedPart(name: "dav1d", version: fromMPVKit, license: "BSD-2-Clause",
-                 source: "https://code.videolan.org/videolan/dav1d", files: ["dav1d"]),
-    LicensedPart(name: "uavs3d", version: fromMPVKit, license: "BSD-3-Clause",
-                 source: "https://github.com/uavs3/uavs3d", files: ["uavs3d"]),
-    LicensedPart(name: "Little CMS", version: "2.17", license: "MIT",
-                 source: "https://github.com/mm2/Little-CMS", files: ["lcms2"]),
-    LicensedPart(name: "libdovi", version: fromMPVKit, license: "MIT",
-                 source: "https://github.com/quietvoid/dovi_tool", files: ["libdovi"]),
-    LicensedPart(name: "libbluray", version: "1.4.0", license: "LGPL-2.1-or-later",
-                 source: "https://code.videolan.org/videolan/libbluray", files: ["LGPL-2.1"]),
-    LicensedPart(name: "uchardet", version: "0.0.8", license: "MPL-1.1 or GPL-2.0-or-later or LGPL-2.1-or-later",
-                 source: "https://gitlab.freedesktop.org/uchardet/uchardet", files: ["uchardet"]),
-    LicensedPart(name: "OpenSSL", version: "3.3.5", license: "Apache-2.0",
-                 source: "https://github.com/openssl/openssl", files: ["Apache-2.0"]),
-    LicensedPart(name: "GnuTLS", version: "3.8.11", license: "LGPL-2.1-or-later",
-                 source: "https://gitlab.com/gnutls/gnutls", files: ["LGPL-2.1"]),
-    LicensedPart(name: "GNU Nettle", version: "3.10", license: "LGPL-3.0-or-later or GPL-2.0-or-later",
-                 source: "https://www.lysator.liu.se/~nisse/nettle/", files: ["LGPL-3.0", "GPL-3.0", "GPL-2.0"]),
-    LicensedPart(name: "GNU MP", version: "6.2.1", license: "LGPL-3.0-or-later or GPL-2.0-or-later",
-                 source: "https://gmplib.org", files: ["LGPL-3.0", "GPL-3.0", "GPL-2.0"]),
-    LicensedPart(name: "MoltenVK", version: fromMPVKit, license: "Apache-2.0",
-                 source: "https://github.com/KhronosGroup/MoltenVK",
-                 note: "With SPIRV-Cross, also under the Apache License 2.0.", files: ["Apache-2.0"]),
-    LicensedPart(name: "shaderc", version: "2025.5", license: "Apache-2.0",
-                 source: "https://github.com/google/shaderc",
-                 note: "With glslang (licences below) and SPIRV-Tools (Apache License 2.0).",
-                 files: ["Apache-2.0", "glslang"]),
+    LicensedPart(name: "FFmpeg", version: "9.1", license: "LGPL-2.1-or-later",
+                 source: "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
+                 note: "Built without its GPL parts and linked statically, by ios/build-core.sh. To use a changed FFmpeg, build the core with it and build the app in Xcode; the README says how.",
+                 files: ["ffmpeg", "LGPL-2.1"]),
 ]
 
 private let dataParts: [LicensedPart] = [

@@ -11,27 +11,49 @@ src=$(dirname "$here")
 out=${2:-$src/build-ios-core}
 host=$qt/macos
 
-# FFmpeg's headers for the shared player, from the MPVKit release the
-# app links (LGPL build).
-ffmpeg_base=https://github.com/mpvkit/MPVKit/releases/download/1.1.1
-ffmpeg_libs="
-avcodec e597b100ea857e45dacad62672009a6370b0964ce1c39d0af79863708934b985
-avfilter aebc37aa113344c4f153614e6f54ca605343b936f56dde4caaa4179be21a5091
-avformat 1cfb7753d4b22a6e16ad25e575a3ad1d6c8198bd853d5b91e41e356bd35551f9
-avutil 116a9a04bd6b5ff806bf81bfbf9522d9574a22fe734f79b9091afc1ae3c41e36
-swresample 5bce241b231e006c31abb3023082b7b7474f8201bb126dfa93fc929ddf3aaef4
-swscale d81d4604a1020d4748e348d5316b4ab94efa04dced90a20fdd82a31ec99cd197
-"
-echo "$ffmpeg_libs" | while read -r lib sum; do
-    [ -n "$lib" ] || continue
-    [ -f "$out/ffmpeg/include/lib$lib/version.h" ] && continue
-    name=Lib$lib
-    mkdir -p "$out/ffmpeg/include"
-    curl -fsSL -o "$out/ffmpeg/$name.zip" "$ffmpeg_base/$name.xcframework.zip"
-    echo "$sum  $out/ffmpeg/$name.zip" | shasum -a 256 -c - >/dev/null
-    unzip -q -o "$out/ffmpeg/$name.zip" -d "$out/ffmpeg"
-    cp -R "$out/ffmpeg/$name.xcframework/ios-arm64/$name.framework/Headers" "$out/ffmpeg/include/lib$lib"
-    rm -rf "$out/ffmpeg/$name.zip" "$out/ffmpeg/$name.xcframework"
+# FFmpeg for the shared player, from its released source: LGPL, static,
+# with only what DVB needs, as packaging/build-ffmpeg.sh builds it for the
+# desktop. Checked against its signature by the FFmpeg release key
+# FCF986EA15E6E293A5644F10B4322F04D67658D8.
+ffmpeg=ffmpeg-9.1
+ffmpeg_sha256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
+ffmpeg_stamp=.$ffmpeg-$(sed -n '/\.\/configure --prefix/,/>\/dev\/null/p' "$0" | shasum | cut -c1-12)
+mkdir -p "$out/ffmpeg"
+for sdk in iphoneos iphonesimulator; do
+    prefix=$out/ffmpeg/$sdk
+    [ -f "$prefix/$ffmpeg_stamp" ] && continue
+    if [ ! -f "$out/ffmpeg/$ffmpeg.tar.xz" ]; then
+        curl -fsSL -o "$out/ffmpeg/$ffmpeg.tar.xz.part" "https://ffmpeg.org/releases/$ffmpeg.tar.xz"
+        mv "$out/ffmpeg/$ffmpeg.tar.xz.part" "$out/ffmpeg/$ffmpeg.tar.xz"
+    fi
+    echo "$ffmpeg_sha256  $out/ffmpeg/$ffmpeg.tar.xz" | shasum -a 256 -c - >/dev/null
+    if [ "$sdk" = iphoneos ]; then target=arm64-apple-ios18.0; else target=arm64-apple-ios18.0-simulator; fi
+    work=$out/ffmpeg/build-$sdk
+    rm -rf "$work" "$prefix"
+    mkdir -p "$work"
+    tar -xJf "$out/ffmpeg/$ffmpeg.tar.xz" -C "$work"
+    (
+        cd "$work/$ffmpeg"
+        ./configure --prefix="$prefix" \
+            --enable-cross-compile --target-os=darwin --arch=aarch64 \
+            --cc="xcrun -sdk $sdk clang" --sysroot="$(xcrun -sdk $sdk --show-sdk-path)" \
+            --extra-cflags="-target $target" --extra-ldflags="-target $target" \
+            --enable-static --disable-shared --enable-pic \
+            --disable-programs --disable-doc --disable-debug --disable-autodetect \
+            --disable-everything \
+            --enable-videotoolbox --enable-hwaccel=h264_videotoolbox,hevc_videotoolbox,mpeg2_videotoolbox \
+            --enable-protocol=file \
+            --enable-demuxer=mpegts \
+            --enable-parser=h264,hevc,mpegvideo,mpegaudio,ac3,aac,aac_latm,dvbsub \
+            --enable-decoder=h264,hevc,mpeg2video,mp2,mp2float,mp3,mp3float,ac3,eac3,aac,aac_latm,dvbsub \
+            --enable-filter=buffer,buffersink,bwdif,scale,format \
+            --enable-bsf=extract_extradata,h264_mp4toannexb,hevc_mp4toannexb \
+            --enable-swresample --enable-swscale --disable-avdevice >/dev/null
+        make -j "$(sysctl -n hw.ncpu)" >/dev/null
+        make install >/dev/null
+    )
+    rm -rf "$work"
+    touch "$prefix/$ffmpeg_stamp"
 done
 
 # Qt kit, build folder, SDK and architecture.
@@ -46,7 +68,7 @@ for target in ios_device:device:iphoneos:arm64 ios_simulator_arm64:simulator:iph
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_OSX_SYSROOT="$sysroot" -DCMAKE_OSX_ARCHITECTURES="$arch" \
         -DQT_HOST_PATH="$host" \
-        -DSATIP_BUILD_CLI=OFF -DSATIP_BUILD_TESTS=OFF -DQSATIP_IOS_FFMPEG="$out/ffmpeg/include" >/dev/null
+        -DSATIP_BUILD_CLI=OFF -DSATIP_BUILD_TESTS=OFF -DQSATIP_IOS_FFMPEG="$out/ffmpeg/$sysroot" >/dev/null
     cmake --build "$out/$name" -j "$(sysctl -n hw.ncpu)" --target qsatip_bridge qsatip_player
 
     # Everything the bridge needs, as listed on the link line of a test
