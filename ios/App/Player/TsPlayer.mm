@@ -18,7 +18,6 @@ extern "C" {
 #undef AVMediaType
 
 #include <mach/mach_time.h>
-#include <os/log.h>
 
 #include <algorithm>
 #include <atomic>
@@ -420,10 +419,7 @@ public:
         });
     }
 
-    void failed(const std::string &message) override
-    {
-        os_log(OS_LOG_DEFAULT, "player: %{public}s", message.c_str());
-    }
+    void failed(const std::string &message) override { qsatip::playerLog(message); }
 
     void tracks(const std::vector<player::AudioTrack> &tracks, int selected) override
     {
@@ -543,9 +539,9 @@ private:
     SwsContext *m_sws = nullptr;
 };
 
-void logToSystem(const char *message)
+void logToApp(const char *message)
 {
-    os_log(OS_LOG_DEFAULT, "player: %{public}s", message);
+    qsatip::playerLog(message);
 }
 
 }
@@ -563,7 +559,7 @@ void logToSystem(const char *message)
 {
     self = [super init];
     if (self) {
-        player::setLogger(logToSystem);
+        player::setLogger(logToApp);
         _host = std::make_unique<Host>(self, layer);
         _player = std::make_unique<player::Player>(_host.get());
         _queue = dispatch_queue_create("qsatip.player", DISPATCH_QUEUE_SERIAL);

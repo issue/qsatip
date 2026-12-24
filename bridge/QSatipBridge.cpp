@@ -922,6 +922,11 @@ Stream currentStream()
     return s;
 }
 
+void playerLog(const std::string &message)
+{
+    qInfo("player: %s", message.c_str());
+}
+
 void videoStarted(const std::string &info)
 {
     Core &c = core();

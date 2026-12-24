@@ -379,5 +379,7 @@ private:
 
 // From the player: the picture shows. info is like "720×576 MPEG-2".
 void videoStarted(const std::string &info);
+// A message of the player, into the app's log.
+void playerLog(const std::string &message);
 
 }
