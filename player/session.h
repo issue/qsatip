@@ -170,6 +170,9 @@ public:
     // The next sound comes from a new Sound of the host, as after a change
     // of the output device.
     void renewSound();
+    // Off while nothing shows the picture, as in the background: only the
+    // sound plays. Kept for the next play().
+    void setVideo(bool on);
 
     // Position, length, at the live edge, ended: on a timeline in seconds, a
     // file from its start, timeshift from the oldest second kept.
@@ -184,6 +187,7 @@ private:
     bool m_paused = false;
     float m_volume = 1;
     Deinterlace m_deinterlace = Deinterlace::Auto;
+    bool m_video = true;
     mutable double m_duration = 0;
 };
 

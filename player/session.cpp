@@ -247,7 +247,7 @@ class Session
 {
 public:
     Session(Host *host, std::shared_ptr<TsSource> source, Options options, bool paused, float volume,
-            Deinterlace deinterlace);
+            Deinterlace deinterlace, bool video);
     ~Session();
 
     void setPaused(bool paused);
@@ -261,6 +261,7 @@ public:
     }
     void setDeinterlace(Deinterlace mode) { m_deinterlace = mode; }
     void renewSound() { m_renewSound = true; }
+    void setVideo(bool on) { m_wantVideo = on ? 1 : 0; }
 
     TsSource &source() const { return *m_input; }
     // Done on the session's thread, before the next packet.
@@ -306,6 +307,7 @@ private:
     AVCodecContext *openCodec(int index);
     int pickAudio() const;
     void switchAudio(int index);
+    void switchVideo(bool on);
     void reportTracks();
     std::vector<SubtitleTrack> subtitleTracks() const;
     void switchSubtitles(int id);
@@ -346,6 +348,7 @@ private:
     std::atomic<bool> m_stop{false};
     std::atomic<bool> m_paused;
     std::atomic<int> m_wantAudio{-1};
+    std::atomic<int> m_wantVideo{-1};
     std::atomic<int> m_wantSubtitles{-2};
     std::atomic<int64_t> m_seekOffset{-1};
     std::atomic<bool> m_ended{false};
@@ -364,6 +367,11 @@ private:
     AVCodecContext *m_audioCtx = nullptr;
     int m_videoIndex = -1;
     int m_audioIndex = -1;
+    // The video isn't decoded, as while the app is in the background; the
+    // sound keeps the clock.
+    bool m_videoOff = false;
+    // FFmpeg's decoder waits for a keyframe after the video comes back.
+    bool m_softWaitKey = false;
     // Subtitles: the track, its stream, and DVB's decoder or teletext's.
     int m_subtitleId = -1;
     int m_subtitleIndex = -1;
@@ -428,9 +436,9 @@ private:
 };
 
 Session::Session(Host *host, std::shared_ptr<TsSource> source, Options options, bool paused, float volume,
-                 Deinterlace deinterlace)
+                 Deinterlace deinterlace, bool video)
     : m_host(host), m_input(std::move(source)), m_options(std::move(options)), m_sound(host->makeSound()),
-      m_volume(volume), m_deinterlace(deinterlace), m_paused(paused)
+      m_volume(volume), m_deinterlace(deinterlace), m_paused(paused), m_videoOff(!video)
 {
     m_sound->setVolume(volume);
     m_thread = std::thread([this] { run(); });
@@ -614,17 +622,24 @@ void Session::run()
             const int want = m_wantAudio.exchange(-1);
             if (want >= 0 && want != m_audioIndex)
                 switchAudio(want);
+            const int wantVideo = m_wantVideo.exchange(-1);
+            if (wantVideo >= 0 && (wantVideo == 1) == m_videoOff)
+                switchVideo(wantVideo == 1);
             const int wantSubtitles = m_wantSubtitles.exchange(-2);
             if (wantSubtitles != -2 && wantSubtitles != m_subtitleId)
                 switchSubtitles(wantSubtitles);
             if (packet->stream_index == (m_videoIndex >= 0 ? m_videoIndex : m_audioIndex))
                 notePosition(packet);
-            if (packet->stream_index == m_videoIndex && m_useHardware)
-                feedHardware(packet);
-            else if (packet->stream_index == m_videoIndex)
-                decodeVideo(packet);
-            else if (m_useHardware)
+            if (packet->stream_index == m_videoIndex) {
+                if (m_useHardware) {
+                    feedHardware(packet);
+                } else if (m_videoCtx && (!m_softWaitKey || (packet->flags & AV_PKT_FLAG_KEY))) {
+                    m_softWaitKey = false;
+                    decodeVideo(packet);
+                }
+            } else if (m_useHardware) {
                 pumpHardware();
+            }
             if (packet->stream_index == m_audioIndex)
                 decodeAudio(packet);
             else if (packet->stream_index == m_subtitleIndex)
@@ -669,13 +684,16 @@ bool Session::open()
 
     m_videoIndex = av_find_best_stream(m_format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     m_audioIndex = pickAudio();
-    if (m_videoIndex >= 0) {
+    if (m_videoIndex >= 0 && !m_videoOff) {
         m_useHardware = openHardware(m_videoIndex);
         if (!m_useHardware)
             m_videoCtx = openVideo(m_videoIndex);
     }
     m_audioCtx = openCodec(m_audioIndex);
-    if (!m_videoCtx && !m_useHardware)
+    if (!m_videoCtx && !m_useHardware && !m_videoOff)
+        m_videoIndex = -1;
+    // Without sound there is no clock to keep while the video is off.
+    if (m_videoOff && !m_audioCtx)
         m_videoIndex = -1;
     if (!m_audioCtx)
         m_audioIndex = -1;
@@ -693,6 +711,34 @@ bool Session::open()
     }
     switchSubtitles(subtitles);
     return m_videoCtx || m_useHardware || m_audioCtx;
+}
+
+// Off: the decoder and its pictures go, and the sound keeps the clock. On:
+// a new decoder, from the next keyframe.
+void Session::switchVideo(bool on)
+{
+    if (m_videoIndex < 0)
+        return;
+    if (!on) {
+        closeHardware();
+        avcodec_free_context(&m_videoCtx);
+        avfilter_graph_free(&m_graph);
+        std::lock_guard lock(m_mutex);
+        for (Picture &p : m_pictures)
+            drop(p);
+        m_pictures.clear();
+        m_videoOff = true;
+        m_changed.notify_all();
+        log("video off");
+        return;
+    }
+    m_videoOff = false;
+    m_useHardware = openHardware(m_videoIndex);
+    if (!m_useHardware) {
+        m_videoCtx = openVideo(m_videoIndex);
+        m_softWaitKey = true;
+    }
+    log("video on");
 }
 
 void Session::close()
@@ -1319,7 +1365,7 @@ void Session::playAudio(const AVFrame *frame)
     if (m_stop || m_seekOffset >= 0)
         return;
     // With a picture, the video sets the clock.
-    if (m_videoIndex < 0)
+    if (m_videoIndex < 0 || m_videoOff)
         queued(at);
     else if (std::isnan(m_firstAudio))
         m_firstAudio = at;
@@ -1466,7 +1512,7 @@ void Player::play(std::shared_ptr<TsSource> source, Options options)
 {
     stop();
     m_session = std::make_unique<Session>(m_host, std::move(source), std::move(options), m_paused, m_volume,
-                                          m_deinterlace);
+                                          m_deinterlace, m_video);
 }
 
 void Player::stop()
@@ -1498,6 +1544,13 @@ void Player::setDeinterlace(Deinterlace mode)
     m_deinterlace = mode;
     if (m_session)
         m_session->setDeinterlace(mode);
+}
+
+void Player::setVideo(bool on)
+{
+    m_video = on;
+    if (m_session)
+        m_session->setVideo(on);
 }
 
 void Player::renewSound()
