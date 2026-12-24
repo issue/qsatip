@@ -119,8 +119,7 @@ struct SettingsView: View {
                         }
                     }
                 } footer: {
-                    Text("Automatic takes the country from the network's time table, else from the channel names, else from the region of this device. ")
-                    + Text("Logos come from [github.com/tv-logo/tv-logos](https://github.com/tv-logo/tv-logos) and are kept on this device. They are not part of this app: the collection is free for personal use, and the logos are trademarks of their owners. Only GitHub sees which logos are loaded. A channel's logo can be chosen in its menu in the channel list.")
+                    Text("Logos come from the [tv-logos](https://github.com/tv-logo/tv-logos) collection, free for personal use, and are saved on this device. They are trademarks of their channels. Touch and hold a channel to choose another logo.")
                 }
 
                 Section {

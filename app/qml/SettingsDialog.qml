@@ -442,10 +442,9 @@ ToolWindow {
                 Note {
                     textFormat: Text.StyledText
                     onLinkActivated: (link) => Qt.openUrlExternally(link)
-                    text: qsTr("Logos come from <a href=\"https://github.com/tv-logo/tv-logos\">github.com/tv-logo/tv-logos</a> "
-                               + "and are stored on this computer. They are not part of this app: the collection is free for "
-                               + "personal use, and the logos are trademarks of their owners. Only GitHub sees which logos "
-                               + "are loaded. The logo of each channel can be chosen in its right-click menu.")
+                    text: qsTr("Logos come from the <a href=\"https://github.com/tv-logo/tv-logos\">tv-logos</a> collection, "
+                               + "free for personal use, and are saved on this computer. They are trademarks of their "
+                               + "channels. Right-click a channel to choose another logo.")
                 }
                 RowLayout {
                     visible: Tv.logos.enabled
@@ -476,11 +475,6 @@ ToolWindow {
                         currentIndex: Math.max(0, indexOfValue(Tv.logos.country))
                         onActivated: Tv.logos.country = currentValue
                     }
-                }
-                Note {
-                    visible: Tv.logos.enabled && Tv.logos.ready
-                    text: qsTr("Automatic takes the country from the network's time table, else from the channel names, "
-                               + "else from the system settings.")
                 }
                 Item { Layout.fillHeight: true }
             }

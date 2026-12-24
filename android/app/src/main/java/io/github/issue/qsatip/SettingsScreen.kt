@@ -140,10 +140,8 @@ private fun SettingsHome(tv: TvState, open: (String) -> Unit) {
                     Choice("Logos of", names, selected) { Core.setLogoCountry(if (it == 0) "" else countries[it - 1].code) }
                 }
             }
-            Footnote("Automatic takes the country from the network's time table, else from the channel names, " +
-                "else from the region of this device. Logos come from github.com/tv-logo/tv-logos and are kept on " +
-                "this device. They are not part of this app: the collection is free for personal use, and the " +
-                "logos are trademarks of their owners. Only GitHub sees which logos are loaded.")
+            Footnote("Logos come from the tv-logos collection on GitHub, free for personal use, and are saved " +
+                "on this device. They are trademarks of their channels.")
 
             SectionHeader("Help")
             ListItem(

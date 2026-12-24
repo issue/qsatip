@@ -1455,8 +1455,8 @@
         <translation>Logos aus der tv-logos-Sammlung laden</translation>
     </message>
     <message>
-        <source>Logos come from &lt;a href=&quot;https://github.com/tv-logo/tv-logos&quot;&gt;github.com/tv-logo/tv-logos&lt;/a&gt; and are stored on this computer. They are not part of this app: the collection is free for personal use, and the logos are trademarks of their owners. Only GitHub sees which logos are loaded. The logo of each channel can be chosen in its right-click menu.</source>
-        <translation>Die Logos kommen von &lt;a href=&quot;https://github.com/tv-logo/tv-logos&quot;&gt;github.com/tv-logo/tv-logos&lt;/a&gt; und werden auf diesem Computer gespeichert. Sie gehören nicht zu dieser App: Die Sammlung ist für den privaten Gebrauch frei, und die Logos sind Marken ihrer Inhaber. Nur GitHub sieht, welche Logos geladen werden. Das Logo jedes Senders lässt sich in seinem Rechtsklickmenü wählen.</translation>
+        <source>Logos come from the &lt;a href=&quot;https://github.com/tv-logo/tv-logos&quot;&gt;tv-logos&lt;/a&gt; collection, free for personal use, and are saved on this computer. They are trademarks of their channels. Right-click a channel to choose another logo.</source>
+        <translation>Die Logos kommen aus der Sammlung &lt;a href=&quot;https://github.com/tv-logo/tv-logos&quot;&gt;tv-logos&lt;/a&gt;, frei für den privaten Gebrauch, und werden auf diesem Computer gespeichert. Sie sind Marken ihrer Sender. Ein Rechtsklick auf einen Sender wählt ein anderes Logo.</translation>
     </message>
     <message>
         <source>%1 logos in the list</source>
@@ -1473,10 +1473,6 @@
     <message>
         <source>Automatic (%1)</source>
         <translation>Automatisch (%1)</translation>
-    </message>
-    <message>
-        <source>Automatic takes the country from the network&apos;s time table, else from the channel names, else from the system settings.</source>
-        <translation>Automatisch nimmt das Land aus der Programmzeitschrift des Netzes, sonst aus den Sendernamen, sonst aus den Systemeinstellungen.</translation>
     </message>
     <message>
         <source>Detailed log of the protocol and the app</source>
