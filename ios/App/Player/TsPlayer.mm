@@ -52,6 +52,7 @@ extern "C" {
 
 @interface TsPlayer ()
 - (void)reportGeneration:(NSInteger)generation videoSize:(CGSize)size;
+- (void)reportGeneration:(NSInteger)generation started:(const std::string &)info;
 - (void)reportGeneration:(NSInteger)generation subtitle:(nullable id)image;
 - (void)reportGeneration:(NSInteger)generation
              audioTracks:(NSArray<TsAudioTrack *> *)tracks
@@ -419,8 +420,12 @@ public:
 
     void started(const std::string &info) override
     {
+        // A copy: the block runs after the caller's string is gone.
+        const std::string text = info;
+        const NSInteger g = generation;
+        TsPlayer *owner = m_owner;
         dispatch_async(dispatch_get_main_queue(), ^{
-            qsatip::videoStarted(info);
+            [owner reportGeneration:g started:text];
         });
     }
 
@@ -697,6 +702,12 @@ void logToApp(const char *message)
     if (_subtitleTracksChanged)
         _subtitleTracksChanged(@[], -1);
     [self setSubtitleImage:nil];
+}
+
+- (void)reportGeneration:(NSInteger)generation started:(const std::string &)info
+{
+    if (generation == _generation)
+        qsatip::videoStarted(info);
 }
 
 - (void)reportGeneration:(NSInteger)generation videoSize:(CGSize)size
