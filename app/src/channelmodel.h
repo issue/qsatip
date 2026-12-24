@@ -58,6 +58,8 @@ public:
 
     // After the store was replaced or loaded.
     void reset();
+    // After one channel of the store changed.
+    void channelChanged(int channelIndex) { emitRowChanged(channelIndex); }
     void setEpg(EpgStore *epg);
     void setLogos(LogoProvider *logos);
     int indexOfServiceRef(const QString &ref) const;
@@ -108,7 +110,7 @@ public:
     Q_INVOKABLE void renameFavouriteList(int list, const QString &name);
     Q_INVOKABLE void removeFavouriteList(int list);
 
-    static QString initials(const QString &name);
+    Q_INVOKABLE static QString initials(const QString &name);
 
 signals:
     void filterChanged();

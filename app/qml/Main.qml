@@ -306,6 +306,43 @@ ApplicationWindow {
                 player: player
             }
 
+            // Radio: the station in place of a picture.
+            ColumnLayout {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 48, 520)
+                spacing: 12
+                visible: player.videoRunning && player.videoInfo === "" && Tv.currentChannel >= 0
+
+                ChannelLogo {
+                    logo: Tv.channelLogo
+                    name: Tv.channelName
+                    initials: Tv.channels.initials(Tv.channelName)
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: window.mini ? 120 : 200
+                    Layout.preferredHeight: window.mini ? 80 : 130
+                }
+                Label {
+                    text: Tv.channelName
+                    color: "white"
+                    font.pixelSize: window.mini ? 18 : 26
+                    font.bold: true
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+                Label {
+                    visible: Tv.nowTitle !== ""
+                    text: Tv.nowTitle
+                    color: "#c0c0c0"
+                    font.pixelSize: window.mini ? 13 : 16
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+            }
+
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
