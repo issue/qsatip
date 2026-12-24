@@ -138,7 +138,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
-            .sheet(isPresented: $scanning) { ScanView() }
+            .sheet(isPresented: $scanning) { ScanView().environmentObject(core) }
         }
     }
 

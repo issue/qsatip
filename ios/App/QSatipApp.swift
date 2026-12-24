@@ -66,11 +66,16 @@ struct RootView: View {
                 SettingsView()
             }
         }
+        // Presentations get the core passed on: as an iPad app on a Mac they
+        // don't inherit it.
         .fullScreenCover(item: target) { target in
-            switch target {
-            case .channel(let channel): PlayerView(channel: channel)
-            case .recording(let recording): PlayerView(recording: recording)
+            Group {
+                switch target {
+                case .channel(let channel): PlayerView(channel: channel)
+                case .recording(let recording): PlayerView(recording: recording)
+                }
             }
+            .environmentObject(core)
         }
     }
 }

@@ -55,8 +55,8 @@ struct ChannelsView: View {
                     list
                 }
             }
-            .sheet(isPresented: $scanning) { ScanView() }
-            .sheet(item: $choosingLogo) { LogoPickerView(channel: $0) }
+            .sheet(isPresented: $scanning) { ScanView().environmentObject(core) }
+            .sheet(item: $choosingLogo) { LogoPickerView(channel: $0).environmentObject(core) }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, prompt: "Search channels")
