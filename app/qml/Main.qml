@@ -78,7 +78,7 @@ ApplicationWindow {
         id: trayIcon
         visible: uiSettings.tray || window.startHidden || !window.visible
         onShowRequested: window.showFromTray()
-        onRecordingsRequested: { window.showFromTray(); recordingsDialog.open() }
+        onRecordingsRequested: { window.showFromTray(); window.openRecordings() }
         onQuitRequested: window.quitApp()
     }
 
@@ -114,7 +114,7 @@ ApplicationWindow {
     }
     // Something over the picture that takes the keys.
     readonly property bool overlayOpen: channelOverlay.visible || tvMenu.visible || teletext.visible
-                                        || guide.visible || guideGrid.visible
+                                        || guide.visible || guideGrid.visible || recordingsPage.visible
     property bool stayOnTop: false
     // A small borderless window on top with only the picture.
     property bool mini: false
@@ -183,6 +183,20 @@ ApplicationWindow {
         function onPlayingFileChanged() { window.stopped = false }
     }
 
+    // The guide and the recordings are pages over the same place.
+    function toggleGuide() {
+        if (guideGrid.visible) {
+            guideGrid.close()
+        } else {
+            recordingsPage.close()
+            guideGrid.open()
+        }
+    }
+    function openRecordings() {
+        guideGrid.close()
+        recordingsPage.open()
+    }
+
     function toggleFullScreen() {
         if (mini)
             mini = false
@@ -219,7 +233,7 @@ ApplicationWindow {
     }
 
     Shortcut { sequences: ["F", "F11"]; enabled: !window.typing; onActivated: window.toggleFullScreen() }
-    Shortcut { sequence: "G"; enabled: !window.typing; onActivated: guideGrid.visible ? guideGrid.close() : guideGrid.open() }
+    Shortcut { sequence: "G"; enabled: !window.typing; onActivated: window.toggleGuide() }
     Shortcut { sequence: "I"; enabled: !window.typing; onActivated: guide.visible ? guide.close() : guide.open() }
     Shortcut { sequence: "Z"; enabled: !window.typing; onActivated: player.fill = !player.fill }
     Shortcut { sequence: "Shift+T"; enabled: !window.typing; onActivated: window.stayOnTop = !window.stayOnTop }
@@ -231,7 +245,7 @@ ApplicationWindow {
     Shortcut { sequence: "P"; enabled: !window.typing; onActivated: window.mini = !window.mini }
     Shortcut { sequence: "D"; enabled: !window.typing; onActivated: streamInfo.toggle() }
     Shortcut { sequence: "R"; enabled: !window.typing; onActivated: Tv.toggleRecording() }
-    Shortcut { sequence: "Ctrl+R"; onActivated: recordingsDialog.open() }
+    Shortcut { sequence: "Ctrl+R"; onActivated: recordingsPage.visible ? recordingsPage.close() : window.openRecordings() }
     Shortcut { sequence: "A"; enabled: !window.typing; onActivated: { player.cycleAudio(); controls.show() } }
     Shortcut { sequence: "S"; enabled: !window.typing; onActivated: { player.cycleSubtitle(); controls.show() } }
     Shortcut { sequence: "X"; enabled: !window.typing; onActivated: window.stopWatching() }
@@ -257,9 +271,17 @@ ApplicationWindow {
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         guideOpen: guideGrid.visible
-        onTvClicked: guideGrid.visible ? guideGrid.close() : uiSettings.channelList = !uiSettings.channelList
-        onGuideClicked: guideGrid.visible ? guideGrid.close() : guideGrid.open()
-        onRecordingsClicked: recordingsDialog.open()
+        recordingsOpen: recordingsPage.visible
+        onTvClicked: {
+            if (guideGrid.visible || recordingsPage.visible) {
+                guideGrid.close()
+                recordingsPage.close()
+            } else {
+                uiSettings.channelList = !uiSettings.channelList
+            }
+        }
+        onGuideClicked: window.toggleGuide()
+        onRecordingsClicked: recordingsPage.visible ? recordingsPage.close() : window.openRecordings()
         onSettingsClicked: settingsDialog.open()
     }
 
@@ -548,7 +570,7 @@ ApplicationWindow {
                     let list = [[qsTr("Channels"), () => channelOverlay.open()],
                                 [qsTr("Programme guide"), () => guideGrid.open()],
                                 [qsTr("Now and next"), () => guide.open()],
-                                [qsTr("Recordings"), () => recordingsDialog.open()]]
+                                [qsTr("Recordings"), () => window.openRecordings()]]
                     if (Tv.teletext.available)
                         list.push([qsTr("Teletext"), () => teletext.open()])
                     if (player.audioTracks.length > 1)
@@ -662,8 +684,19 @@ ApplicationWindow {
         anchors.left: rail.visible ? rail.right : parent.left
         closeButton: !rail.visible
         z: 10
-        onVisibleChanged: if (!visible) videoArea.forceActiveFocus()
+        onVisibleChanged: visible ? recordingsPage.close() : videoArea.forceActiveFocus()
         onChannelInfoRequested: (index) => { guideGrid.close(); guide.openFor(index) }
+    }
+
+    RecordingsPage {
+        id: recordingsPage
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.right: parent.right
+        anchors.left: rail.visible ? rail.right : parent.left
+        closeButton: !rail.visible
+        z: 10
+        onVisibleChanged: if (!visible) videoArea.forceActiveFocus()
     }
 
     ScanDialog {
@@ -680,9 +713,7 @@ ApplicationWindow {
         id: serverDialog
     }
 
-    RecordingsDialog {
-        id: recordingsDialog
-    }
+
 
     // A recording or live TV found no free tuner.
     Dialog {

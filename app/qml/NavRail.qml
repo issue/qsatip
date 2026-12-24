@@ -9,6 +9,7 @@ import QSatip
 Rectangle {
     id: rail
     property bool guideOpen: false
+    property bool recordingsOpen: false
     signal tvClicked()
     signal guideClicked()
     signal recordingsClicked()
@@ -82,7 +83,7 @@ Rectangle {
         RailButton {
             iconName: "tv"
             tip: qsTr("TV")
-            current: !rail.guideOpen
+            current: !rail.guideOpen && !rail.recordingsOpen
             onClicked: rail.tvClicked()
         }
         RailButton {
@@ -95,6 +96,7 @@ Rectangle {
             iconName: "record"
             tip: Tv.recorder.activeCount > 0 ? qsTr("Recordings (%1 running)").arg(Tv.recorder.activeCount) : qsTr("Recordings")
             badge: Tv.recorder.activeCount > 0
+            current: rail.recordingsOpen
             onClicked: rail.recordingsClicked()
         }
         Item { Layout.fillHeight: true }

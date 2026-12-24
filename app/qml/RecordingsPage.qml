@@ -5,23 +5,61 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QSatip
 
-// Running, planned and finished recordings.
-ToolWindow {
+// Running, planned and finished recordings, as a page in the main window.
+Pane {
     id: dialog
-    title: qsTr("Recordings")
-    width: 680
-    height: 540
-    minimumWidth: 480
-    minimumHeight: 320
+    padding: 0
+    visible: false
 
     property var editing: null
+    property bool closeButton: false
+    // "": all, or "recording", "scheduled", "done".
+    property string filter: ""
+    readonly property var shown: Tv.recorder.recordings.filter(r => filter === "" || group(r) === filter)
 
+    function open() {
+        visible = true
+        list.forceActiveFocus()
+    }
+    function close() {
+        visible = false
+    }
     function play(file) {
         Tv.playFile(file)
         close()
-        if (transientParent) {
-            transientParent.raise()
-            transientParent.requestActivate()
+    }
+    // Missed and failed ones are finished too.
+    function group(r) {
+        return r.state === "recording" || r.state === "scheduled" ? r.state : "done"
+    }
+    function count(g) {
+        return Tv.recorder.recordings.filter(r => group(r) === g).length
+    }
+
+    Keys.onEscapePressed: close()
+    background: Rectangle { color: Theme.ground }
+
+    component Chip: AbstractButton {
+        id: chip
+        property bool current: false
+        implicitHeight: 32
+        leftPadding: 13
+        rightPadding: 13
+        hoverEnabled: true
+        font.pixelSize: 13
+        font.weight: Font.Medium
+        background: Rectangle {
+            radius: height / 2
+            color: chip.current ? Theme.dark ? "#e9eaee" : "#1d1d20" : chip.hovered ? Theme.selected : "transparent"
+            border.width: chip.current ? 0 : 1
+            border.color: Theme.line
+        }
+        contentItem: Label {
+            text: chip.text
+            font: chip.font
+            color: chip.current ? Theme.dark ? "#0d0e11" : "white" : palette.windowText
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
         }
     }
 
@@ -46,21 +84,44 @@ ToolWindow {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 22
-        spacing: 6
+        anchors.margins: 20
+        spacing: 14
 
-        Label {
-            text: qsTr("Recordings")
-            font.pixelSize: 21
-            font.weight: Font.DemiBold
-        }
-        Label {
-            text: qsTr("Recordings only run while the app is open.")
-            font.pixelSize: 12
-            color: Theme.muted
-            wrapMode: Text.Wrap
+        RowLayout {
             Layout.fillWidth: true
-            Layout.bottomMargin: 10
+            spacing: 10
+            Label {
+                text: qsTr("Recordings")
+                font.pixelSize: 19
+                font.weight: Font.DemiBold
+                Layout.rightMargin: 6
+            }
+            Chip { text: qsTr("All"); current: dialog.filter === ""; onClicked: dialog.filter = "" }
+            Chip {
+                text: qsTr("Running") + (dialog.count("recording") > 0 ? "  " + dialog.count("recording") : "")
+                current: dialog.filter === "recording"
+                onClicked: dialog.filter = "recording"
+            }
+            Chip {
+                text: qsTr("Planned") + (dialog.count("scheduled") > 0 ? "  " + dialog.count("scheduled") : "")
+                current: dialog.filter === "scheduled"
+                onClicked: dialog.filter = "scheduled"
+            }
+            Chip { text: qsTr("Finished"); current: dialog.filter === "done"; onClicked: dialog.filter = "done" }
+            Label {
+                text: qsTr("Recordings only run while the app is open.")
+                font.pixelSize: 12
+                color: Theme.muted
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignRight
+            }
+            IconButton {
+                visible: dialog.closeButton
+                iconName: "close"
+                tip: qsTr("Close (Esc)")
+                onClicked: dialog.close()
+            }
         }
 
         ListView {
@@ -69,8 +130,9 @@ ToolWindow {
             Layout.fillHeight: true
             clip: true
             spacing: 8
-            model: Tv.recorder.recordings
+            model: dialog.shown
             ScrollBar.vertical: ScrollBar {}
+            Keys.onEscapePressed: dialog.close()
 
             delegate: ItemDelegate {
                 id: item
@@ -146,10 +208,11 @@ ToolWindow {
                         onClicked: Tv.recorder.stop(item.modelData.id)
                     }
                     IconButton {
+                        id: moreButton
                         visible: item.modelData.state !== "recording"
                         iconName: "more"
                         iconColor: Theme.muted
-                        onClicked: menu.popup()
+                        onClicked: menu.popup(moreButton, moreButton.width - menu.width, moreButton.height)
                         Menu {
                             id: menu
                             MenuItem {
@@ -175,7 +238,9 @@ ToolWindow {
             Label {
                 anchors.centerIn: parent
                 visible: list.count === 0
-                text: qsTr("No recordings yet. Press R while watching, or plan one from the guide.")
+                text: Tv.recorder.recordings.length === 0
+                      ? qsTr("No recordings yet. Press R while watching, or plan one from the guide.")
+                      : qsTr("Nothing here.")
                 color: Theme.muted
                 wrapMode: Text.Wrap
                 width: parent.width - 40
@@ -187,6 +252,7 @@ ToolWindow {
     Dialog {
         id: renameDialog
         modal: true
+        parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(420, dialog.width - 40)
         title: qsTr("Rename recording")
@@ -202,6 +268,7 @@ ToolWindow {
     Dialog {
         id: renameFailed
         modal: true
+        parent: Overlay.overlay
         anchors.centerIn: parent
         title: qsTr("Could not rename the file")
         standardButtons: Dialog.Ok
@@ -210,6 +277,7 @@ ToolWindow {
     Dialog {
         id: deleteDialog
         modal: true
+        parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(420, dialog.width - 40)
         title: qsTr("Delete recording")

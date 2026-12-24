@@ -916,11 +916,7 @@
     </message>
 </context>
 <context>
-    <name>RecordingsDialog</name>
-    <message>
-        <source>Recordings</source>
-        <translation>Aufnahmen</translation>
-    </message>
+    <name>RecordingsPage</name>
     <message>
         <source>%1 GB</source>
         <translation>%1 GB</translation>
@@ -950,8 +946,28 @@
         <translation>Fehlgeschlagen</translation>
     </message>
     <message>
+        <source>Recordings</source>
+        <translation>Aufnahmen</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Alle</translation>
+    </message>
+    <message>
+        <source>Running</source>
+        <translation>Läuft</translation>
+    </message>
+    <message>
+        <source>Finished</source>
+        <translation>Fertig</translation>
+    </message>
+    <message>
         <source>Recordings only run while the app is open.</source>
         <translation>Aufnahmen laufen nur, solange die App geöffnet ist.</translation>
+    </message>
+    <message>
+        <source>Close (Esc)</source>
+        <translation>Schließen (Esc)</translation>
     </message>
     <message>
         <source>Play</source>
@@ -984,6 +1000,10 @@
     <message>
         <source>No recordings yet. Press R while watching, or plan one from the guide.</source>
         <translation>Noch keine Aufnahmen. Beim Fernsehen R drücken oder im TV-Programm eine planen.</translation>
+    </message>
+    <message>
+        <source>Nothing here.</source>
+        <translation>Hier ist nichts.</translation>
     </message>
     <message>
         <source>Rename recording</source>
