@@ -4,6 +4,7 @@
 # Builds FFmpeg for the desktop app from its released source: LGPL, with
 # only what DVB and the app's recordings need.
 # Usage: packaging/build-ffmpeg.sh <install folder>
+# On Windows it runs in an MSYS2 shell with the MSVC compiler on the PATH.
 set -eu
 prefix=${1:?usage: build-ffmpeg.sh <install folder>}
 mkdir -p "$prefix"
@@ -13,7 +14,9 @@ prefix=$(cd "$prefix" && pwd)
 ffmpeg=ffmpeg-9.1
 ffmpeg_sha256=1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 
-stamp=$prefix/.$ffmpeg-$(sed -n '/\.\/configure --prefix/,/>\/dev\/null/p' "$0" | shasum | cut -c1-12)
+sha256() { if command -v shasum >/dev/null; then shasum -a 256 "$@"; else sha256sum "$@"; fi; }
+
+stamp=$prefix/.$ffmpeg-$(sed -n '/^case \$(uname/,/>\/dev\/null/p' "$0" | sha256 | cut -c1-12)
 [ -f "$stamp" ] && exit 0
 
 work=$prefix/build
@@ -22,7 +25,7 @@ if [ ! -f "$work/$ffmpeg.tar.xz" ]; then
     curl -fsSL -o "$work/$ffmpeg.tar.xz.part" "https://ffmpeg.org/releases/$ffmpeg.tar.xz"
     mv "$work/$ffmpeg.tar.xz.part" "$work/$ffmpeg.tar.xz"
 fi
-echo "$ffmpeg_sha256  $work/$ffmpeg.tar.xz" | shasum -a 256 -c - >/dev/null || {
+echo "$ffmpeg_sha256  $work/$ffmpeg.tar.xz" | sha256 -c - >/dev/null || {
     echo "checksum mismatch: $work/$ffmpeg.tar.xz" >&2
     exit 1
 }
@@ -33,7 +36,7 @@ tar -xJf "$work/$ffmpeg.tar.xz" -C "$work"
 # anything GPL.
 case $(uname -s) in
 Darwin) hw="--enable-videotoolbox --enable-hwaccel=h264_videotoolbox,hevc_videotoolbox,mpeg2_videotoolbox" ;;
-MINGW* | MSYS*) hw="--enable-d3d11va --enable-dxva2 --enable-hwaccel=h264_d3d11va,hevc_d3d11va,mpeg2_d3d11va,h264_dxva2,hevc_dxva2,mpeg2_dxva2" ;;
+MINGW* | MSYS*) hw="--toolchain=msvc --enable-d3d11va --enable-dxva2 --enable-hwaccel=h264_d3d11va,hevc_d3d11va,mpeg2_d3d11va,h264_dxva2,hevc_dxva2,mpeg2_dxva2" ;;
 *) hw="--enable-vaapi --enable-hwaccel=h264_vaapi,hevc_vaapi,mpeg2_vaapi" ;;
 esac
 
@@ -51,5 +54,6 @@ cd "$work/$ffmpeg"
     --enable-swresample --enable-swscale --disable-avdevice >/dev/null
 make -j "$(getconf _NPROCESSORS_ONLN)" >/dev/null
 make install >/dev/null
-rm -f "$prefix"/.ffmpeg-*
+cd "$prefix"
+rm -rf "$work" "$prefix"/.ffmpeg-*
 touch "$stamp"

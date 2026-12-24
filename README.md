@@ -23,14 +23,16 @@ Packages are on the [releases page](https://github.com/issue/qsatip/releases). T
 
 ## Build
 
-Needs CMake 3.21, a C++17 compiler, Qt 6.5 or later (6.8 recommended) and libmpv.
+Needs CMake 3.21, a C++17 compiler, Qt 6.5 or later (6.8 recommended) and FFmpeg 7 or later (its LGPL parts are enough).
 
     cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
     cmake --build build
     ctest --test-dir build
 
-On Windows without pkg-config, point `MPV_DIR` at the libmpv development files. `SATIP_BUILD_APP`,
-`SATIP_BUILD_CLI` and `SATIP_BUILD_TESTS` turn the parts on and off.
+The packages use their own small FFmpeg build: `packaging/build-ffmpeg.sh <folder>` builds it (on Windows
+in an MSYS2 shell with MSVC on the PATH), and `-DQSATIP_FFMPEG_DIR=<folder>` uses it. Without that, FFmpeg
+is found through pkg-config. `SATIP_BUILD_APP`, `SATIP_BUILD_CLI` and `SATIP_BUILD_TESTS` turn the parts on
+and off.
 
 ### iOS
 

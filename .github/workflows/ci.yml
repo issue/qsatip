@@ -29,20 +29,24 @@ jobs:
             os: ubuntu-24.04
             qt: "6.8.*"
             cmake_args: ""
+            app: true
           - name: Linux ASan+UBSan (library)
             os: ubuntu-24.04
             qt: "6.8.*"
             cmake_args: "-DSATIP_SANITIZE=ON -DSATIP_BUILD_APP=OFF"
+            app: false
           # The Qt of the macOS app. 6.8 would not do: it links AGL, which the
           # macOS 26 SDK no longer has.
           - name: macOS
             os: macos-26
             qt: "6.12.*"
             cmake_args: ""
+            app: true
           - name: Windows
             os: windows-2022
             qt: "6.8.*"
             cmake_args: ""
+            app: true
 
     steps:
       - uses: actions/checkout@v7
@@ -51,11 +55,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libgl1-mesa-dev libxkbcommon-dev libvulkan-dev libmpv-dev
+          sudo apt-get install -y ninja-build libgl1-mesa-dev libxkbcommon-dev libvulkan-dev nasm libva-dev
 
       - name: Install macOS packages
         if: runner.os == 'macOS'
-        run: brew install ninja mpv pkgconf
+        run: brew install ninja
 
       - name: Install Ninja
         if: runner.os == 'Windows'
@@ -65,11 +69,31 @@ jobs:
         if: runner.os == 'Windows'
         run: .github/scripts/msvc-env.ps1
 
-      - name: Get libmpv
-        if: runner.os == 'Windows'
+      # FFmpeg from its source, LGPL, as in the packages; kept until the
+      # script changes.
+      - uses: actions/cache@v5
+        id: ffmpeg
+        if: matrix.app
+        with:
+          path: ffmpeg
+          key: ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packaging/build-ffmpeg.sh') }}
+
+      - name: Build FFmpeg
+        if: matrix.app && runner.os != 'Windows' && steps.ffmpeg.outputs.cache-hit != 'true'
+        run: packaging/build-ffmpeg.sh ffmpeg
+
+      # MSYS2's shell with the MSVC compiler from above. Its own link.exe
+      # would come before MSVC's, so it goes.
+      - name: Build FFmpeg (Windows)
+        if: matrix.app && runner.os == 'Windows' && steps.ffmpeg.outputs.cache-hit != 'true'
+        shell: C:\msys64\usr\bin\bash.exe --login -eo pipefail {0}
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/fetch-mpv-windows.ps1
+          MSYS2_PATH_TYPE: inherit
+          CHERE_INVOKING: "1"
+        run: |
+          pacman -S --noconfirm --needed make nasm diffutils >/dev/null
+          mv /usr/bin/link.exe /usr/bin/link-msys.exe
+          packaging/build-ffmpeg.sh ffmpeg
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -78,7 +102,7 @@ jobs:
           cache: true
 
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug ${{ matrix.cmake_args }}
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DQSATIP_FFMPEG_DIR="${{ github.workspace }}/ffmpeg" ${{ matrix.cmake_args }}
 
       - name: Build
         run: cmake --build build

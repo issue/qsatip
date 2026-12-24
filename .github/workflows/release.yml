@@ -49,14 +49,20 @@ jobs:
     needs: version
     if: inputs.only == '' || inputs.only == 'all' || inputs.only == 'macos'
     timeout-minutes: 60
-    # Homebrew builds its libraries for the runner's macOS, so the oldest
-    # runner sets the oldest macOS the dmg runs on. Homebrew has no Intel
-    # packages any more, so there is no Intel dmg for now.
+    # The runner's macOS is the oldest the dmg runs on.
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
       - name: Install packages
-        run: brew install ninja mpv pkgconf
+        run: brew install ninja
+      - uses: actions/cache@v5
+        id: ffmpeg
+        with:
+          path: ffmpeg
+          key: ffmpeg-release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packaging/build-ffmpeg.sh') }}
+      - name: Build FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: packaging/build-ffmpeg.sh ffmpeg
       - uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION_MACOS }}
@@ -64,7 +70,7 @@ jobs:
       - name: Build
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSATIP_BUILD_TESTS=OFF -DSATIP_BUILD_CLI=OFF \
-            -DQSATIP_MACOS_MINIMUM=$(sw_vers -productVersion | cut -d. -f1).0
+            -DQSATIP_FFMPEG_DIR="$PWD/ffmpeg" -DQSATIP_MACOS_MINIMUM=$(sw_vers -productVersion | cut -d. -f1).0
           cmake --build build
       - name: Package
         run: cd build && cpack
@@ -86,17 +92,30 @@ jobs:
         run: pip install ninja
       - name: Set up MSVC
         run: .github/scripts/msvc-env.ps1
-      - name: Get libmpv
+      - uses: actions/cache@v5
+        id: ffmpeg
+        with:
+          path: ffmpeg
+          key: ffmpeg-release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packaging/build-ffmpeg.sh') }}
+      # MSYS2's shell with the MSVC compiler from above. Its own link.exe
+      # would come before MSVC's, so it goes.
+      - name: Build FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        shell: C:\msys64\usr\bin\bash.exe --login -eo pipefail {0}
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/fetch-mpv-windows.ps1
+          MSYS2_PATH_TYPE: inherit
+          CHERE_INVOKING: "1"
+        run: |
+          pacman -S --noconfirm --needed make nasm diffutils >/dev/null
+          mv /usr/bin/link.exe /usr/bin/link-msys.exe
+          packaging/build-ffmpeg.sh ffmpeg
       - uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
           cache: true
       - name: Build
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSATIP_BUILD_TESTS=OFF -DSATIP_BUILD_CLI=OFF
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSATIP_BUILD_TESTS=OFF -DSATIP_BUILD_CLI=OFF -DQSATIP_FFMPEG_DIR="${{ github.workspace }}/ffmpeg"
           cmake --build build
       - name: Package
         run: cd build; cpack
@@ -120,7 +139,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 \
             libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 \
-            libxcb-shape0 libvulkan-dev libmpv-dev libfuse2 file
+            libxcb-shape0 libvulkan-dev nasm libva-dev libfuse2 file
+      - uses: actions/cache@v5
+        id: ffmpeg
+        with:
+          path: ffmpeg
+          key: ffmpeg-release-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packaging/build-ffmpeg.sh') }}
+      - name: Build FFmpeg
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: packaging/build-ffmpeg.sh ffmpeg
       - uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
@@ -128,7 +155,7 @@ jobs:
       - name: Build
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSATIP_BUILD_TESTS=OFF \
-            -DSATIP_BUILD_CLI=OFF -DCMAKE_INSTALL_PREFIX=/usr
+            -DSATIP_BUILD_CLI=OFF -DCMAKE_INSTALL_PREFIX=/usr -DQSATIP_FFMPEG_DIR="$PWD/ffmpeg"
           cmake --build build
           DESTDIR=$PWD/AppDir cmake --install build
       - name: Package
@@ -143,6 +170,8 @@ jobs:
           # Only SQLite is used; the other drivers want client libraries that are not installed.
           find "$QT_ROOT_DIR/plugins/sqldrivers" -name 'libqsql*.so' ! -name 'libqsqlite.so' -delete
           export QMAKE=$QT_ROOT_DIR/bin/qmake
+          # So linuxdeploy finds FFmpeg's libraries and puts them in.
+          export LD_LIBRARY_PATH=$PWD/ffmpeg/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
           version=$(grep -oP 'project\(qsatip VERSION \K[0-9.]+' CMakeLists.txt)
           export LDAI_OUTPUT=qsatip-$version-linux-x86_64.AppImage
           ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage \
