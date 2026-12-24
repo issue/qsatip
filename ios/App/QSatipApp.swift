@@ -36,6 +36,7 @@ enum PlayerTarget: Identifiable {
 
 struct RootView: View {
     @EnvironmentObject private var core: TvCore
+    @State private var tab = ["guide": 1, "recordings": 2].first { $0.key == Demo.screen }?.value ?? 0
 
     private var target: Binding<PlayerTarget?> {
         Binding {
@@ -51,17 +52,17 @@ struct RootView: View {
     }
 
     var body: some View {
-        TabView {
-            Tab("Channels", systemImage: "tv") {
+        TabView(selection: $tab) {
+            Tab("Channels", systemImage: "tv", value: 0) {
                 ChannelsView(playing: $core.presented)
             }
-            Tab("Guide", systemImage: "calendar") {
+            Tab("Guide", systemImage: "calendar", value: 1) {
                 GuideView()
             }
-            Tab("Recordings", systemImage: "record.circle") {
+            Tab("Recordings", systemImage: "record.circle", value: 2) {
                 RecordingsView()
             }
-            Tab("Settings", systemImage: "gearshape") {
+            Tab("Settings", systemImage: "gearshape", value: 3) {
                 SettingsView()
             }
         }

@@ -2,16 +2,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
 
+/// What the guide shows next to the list: a channel's programmes, or one
+/// programme from the search.
+enum GuideSelection: Hashable {
+    case channel(Int)
+    case event(GuideEventItem)
+}
+
+/// Channels and programmes side by side on the iPad; on the iPhone the
+/// programmes come after the list.
 struct GuideView: View {
     @EnvironmentObject private var core: TvCore
     @State private var search = ""
     @State private var results: [GuideEventItem] = []
     @State private var confirmUpdate = false
+    @State private var selection: GuideSelection?
 
     private var guideChannels: [ChannelItem] { core.channels.filter(\.hasGuide) }
 
     var body: some View {
-        NavigationStack {
+        NavigationSplitView {
             Group {
                 if !search.isEmpty {
                     searchResults
@@ -25,12 +35,12 @@ struct GuideView: View {
                             .disabled(core.channels.isEmpty)
                     }
                 } else {
-                    List {
+                    List(selection: $selection) {
                         if core.guideUpdate.running {
                             UpdateSection()
                         }
                         ForEach(guideChannels) { channel in
-                            NavigationLink(value: channel) {
+                            NavigationLink(value: GuideSelection.channel(channel.id)) {
                                 ChannelRow(channel: channel, current: channel.id == core.status.currentChannel)
                             }
                         }
@@ -40,8 +50,6 @@ struct GuideView: View {
             }
             .navigationTitle("Guide")
             .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: ChannelItem.self) { ChannelGuideView(channel: $0) }
-            .navigationDestination(for: GuideEventItem.self) { EventView(event: $0) }
             .searchable(text: $search, prompt: "Search programmes")
             .task(id: "\(search)|\(core.guideVersion)") {
                 guard !search.isEmpty else { return results = [] }
@@ -66,6 +74,26 @@ struct GuideView: View {
             } message: {
                 Text("This visits every transponder and takes a few minutes. TV stops meanwhile.")
             }
+        } detail: {
+            NavigationStack {
+                switch selection {
+                case .channel(let index):
+                    if let channel = core.channel(index) {
+                        ChannelGuideView(channel: channel)
+                    }
+                case .event(let event):
+                    EventView(event: event)
+                case nil:
+                    ContentUnavailableView("Choose a channel", systemImage: "calendar")
+                }
+            }
+            .navigationDestination(for: GuideEventItem.self) { EventView(event: $0) }
+            .id(selection)
+        }
+        .onAppear {
+            if Demo.on && Demo.screen == "guide", selection == nil, let first = guideChannels.first {
+                selection = .channel(first.id)
+            }
         }
     }
 
@@ -73,8 +101,8 @@ struct GuideView: View {
         if results.isEmpty {
             ContentUnavailableView.search(text: search)
         } else {
-            List(results) { event in
-                NavigationLink(value: event) {
+            List(results, selection: $selection) { event in
+                NavigationLink(value: GuideSelection.event(event)) {
                     EventRow(event: event, showChannel: true)
                 }
             }

@@ -205,12 +205,14 @@ final class TvCore: ObservableObject {
     private(set) lazy var pictureInPicture = PictureInPicture(layer: videoView.displayLayer, core: self)
 
     private var started = false
+    private var demoEvents: [Int: [GuideEventItem]] = [:]
 
     private init() {}
 
     func start() {
         guard !started else { return }
         started = true
+        if Demo.on { return showDemo() }
         let context = Unmanaged.passUnretained(self).toOpaque()
         qsatip.start({ context, changes in
             let core = Unmanaged<TvCore>.fromOpaque(context!).takeUnretainedValue()
@@ -288,10 +290,12 @@ final class TvCore: ObservableObject {
     }
 
     func guideEvents(_ channel: ChannelItem) -> [GuideEventItem] {
-        qsatip.guideEvents(Int32(channel.id)).map(Self.event)
+        if Demo.on { return demoEvents[channel.id] ?? [] }
+        return qsatip.guideEvents(Int32(channel.id)).map(Self.event)
     }
     func searchGuide(_ text: String) -> [GuideEventItem] {
-        qsatip.searchGuide(std.string(text)).map(Self.event)
+        if Demo.on { return demoEvents.values.joined().filter { $0.title.localizedCaseInsensitiveContains(text) } }
+        return qsatip.searchGuide(std.string(text)).map(Self.event)
     }
     func updateGuide() {
         stop()
@@ -481,6 +485,26 @@ final class TvCore: ObservableObject {
         player.paused = paused
         qsatip.setPaused(paused)
         pictureInPicture.playbackChanged()
+    }
+
+    /// Invented content for screenshots, with the core never started.
+    private func showDemo() {
+        let c = Demo.content()
+        servers = c.servers
+        channels = c.channels
+        channelViews = ["All Channels", "TV", "Radio", "Favourites"]
+        demoEvents = c.events
+        recordings = c.recordings
+        scan = c.scan
+        status = c.status
+        guideVersion += 1
+        if Demo.screen == "player" {
+            presented = c.channels[0]
+            playerMode = .timeshift
+            duration = 30 * 60
+            position = 22 * 60
+            atLiveEdge = false
+        }
     }
 
     private func refresh(_ changes: Int) {

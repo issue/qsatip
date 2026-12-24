@@ -29,8 +29,12 @@ struct PlayerView: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            VideoView()
-                .ignoresSafeArea()
+            if Demo.on {
+                DemoPicture()
+            } else {
+                VideoView()
+                    .ignoresSafeArea()
+            }
 
             if !core.status.videoRunning && !core.ended {
                 VStack(spacing: 12) {
@@ -50,6 +54,8 @@ struct PlayerView: View {
         .contentShape(Rectangle())
         .onTapGesture { toggleControls() }
         .onAppear { scheduleHide() }
+        // Glass on a black picture: light mode would make the controls grey.
+        .environment(\.colorScheme, .dark)
         .statusBarHidden(!controlsShown)
         .persistentSystemOverlays(controlsShown ? .automatic : .hidden)
     }
@@ -293,6 +299,7 @@ struct PlayerView: View {
 
     private func scheduleHide() {
         hideTask?.cancel()
+        if Demo.on { return }
         hideTask = Task {
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }

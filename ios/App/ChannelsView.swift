@@ -6,7 +6,7 @@ struct ChannelsView: View {
     @EnvironmentObject private var core: TvCore
     @Binding var playing: ChannelItem?
     @State private var search = ""
-    @State private var scanning = false
+    @State private var scanning = Demo.on && Demo.screen == "scan"
     @State private var editMode = EditMode.inactive
 
     // Text prompts: renaming a channel, naming a new list, renaming a list.
@@ -347,6 +347,7 @@ struct ChannelRow: View {
                     ProgressView(value: channel.nowProgress)
                         .tint(.secondary)
                         .scaleEffect(y: 0.6)
+                        .frame(maxWidth: 320)
                 }
             }
             Spacer(minLength: 0)
