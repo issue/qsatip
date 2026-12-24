@@ -85,6 +85,8 @@ struct Scanner::Private
     std::optional<si::Nit> nitActual;
     QList<si::Nit> nitOther;
     bool pmtPidsAdded = false;
+    QList<quint16> pmtQueue; // PMT PIDs not requested yet
+    QList<quint16> pmtBatch; // the ones requested now
 
     QSet<QString> scannedKeys;
     QSet<quint32> scannedStreams; // onid << 16 | tsid
@@ -121,6 +123,11 @@ struct Scanner::Private
         };
         cb.pmt = [this](const si::Pmt &p) {
             pmts.insert(p.programNumber, p);
+            if (!pmtQueue.isEmpty() && batchDone()) {
+                requestPmts();
+                if (phase == Phase::WaitTables)
+                    timer.start(options.tablesTimeoutMs);
+            }
             checkComplete();
         };
         cb.sdt = [this](const si::Sdt &s) {
@@ -216,6 +223,8 @@ struct Scanner::Private
         nitActual.reset();
         nitOther.clear();
         pmtPidsAdded = false;
+        pmtQueue.clear();
+        pmtBatch.clear();
         locked = false;
         lastStatus.reset();
     }
@@ -298,15 +307,31 @@ struct Scanner::Private
         if (pmtPidsAdded || !pat || !stream || phase == Phase::Tuning)
             return;
         pmtPidsAdded = true;
-        QList<quint16> pids{si::Pid::Pat, si::Pid::Nit, si::Pid::Sdt};
         for (const si::Pat::Program &p : pat->programs) {
-            if (!pids.contains(p.pmtPid))
-                pids << p.pmtPid;
+            if (!pmtQueue.contains(p.pmtPid))
+                pmtQueue << p.pmtPid;
         }
-        // Servers take up to about 30 PIDs; a larger PAT still gets SDT and NIT.
+        requestPmts();
+    }
+
+    // Servers take up to about 32 PIDs, and a cable transponder can carry
+    // more programs than that: the PMTs come in batches.
+    void requestPmts()
+    {
+        pmtBatch = pmtQueue.mid(0, 29);
+        pmtQueue.remove(0, pmtBatch.size());
         TuneRequest request = tuned;
-        request.pids = PidList::of(pids.mid(0, 32));
+        request.pids = PidList::of(QList<quint16>{si::Pid::Pat, si::Pid::Nit, si::Pid::Sdt} + pmtBatch);
         stream->retune(request);
+    }
+
+    bool batchDone() const
+    {
+        for (const si::Pat::Program &p : pat->programs) {
+            if (pmtBatch.contains(p.pmtPid) && !pmts.contains(p.programNumber))
+                return false;
+        }
+        return true;
     }
 
     void checkComplete()

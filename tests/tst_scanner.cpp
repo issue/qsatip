@@ -201,6 +201,16 @@ private:
             tunedQueries << query;
             m_index = 0;
             m_cached = muxFor(query) ? muxFor(query)->tsPackets() : QList<QByteArray>{};
+            // Only the PIDs asked for, like a real server.
+            const QString pids = QUrlQuery{QString::fromLatin1(query)}.queryItemValue(QStringLiteral("pids"));
+            if (!pids.isEmpty() && pids != u"all") {
+                QSet<quint16> wanted;
+                for (const QString &p : pids.split(u','))
+                    wanted.insert(p.toUShort());
+                m_cached.removeIf([&](const QByteArray &p) {
+                    return !wanted.contains(quint16((uchar(p[1]) & 0x1f) << 8 | uchar(p[2])));
+                });
+            }
         }
         QByteArray out;
         for (int i = 0; i < count; ++i) {
@@ -360,6 +370,25 @@ private slots:
         // 346 from the list, then 354 and 362 from its NIT; nothing twice.
         QCOMPARE(tuned, (QStringList{"freq=346&msys=dvbc&mtype=256qam&sr=6900", "freq=354&msys=dvbc&mtype=256qam&sr=6900",
                                      "freq=362&msys=dvbc&mtype=256qam&sr=6900"}));
+    }
+
+    void manyPrograms()
+    {
+        // More programs than a server takes PIDs in one request.
+        FakeRtspServer server;
+        FakeAir air(server);
+        FakeMux mux{346, "dvbc", 0x401, 0x0085, {}, {}};
+        for (int i = 0; i < 40; ++i)
+            mux.services << FakeService{quint16(0x10 + i), "TV " + QByteArray::number(i), 0x01, 0};
+        air.muxes << mux;
+
+        Scanner scanner(scanOptions(server));
+        QVERIFY(runScan(scanner, cableTargets(BandPlan::range(346, 346, 8, 8), {6900}, {Modulation::Qam256})));
+
+        const ChannelList list = scanner.result();
+        QCOMPARE(list.services.size(), 40);
+        for (const ScanService &s : list.services)
+            QVERIFY2(s.videoPid, qPrintable(s.name));
     }
 
     void patWithoutLockFlag()
