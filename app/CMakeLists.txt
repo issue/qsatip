@@ -131,9 +131,12 @@ qt_add_resources(qsatip icons
         ${PROJECT_SOURCE_DIR}/packaging/icons/qsatip-tray@2x.png
 )
 
+add_subdirectory(style)
+
 target_link_libraries(qsatip PRIVATE
     qsatip_core
     qsatip_player
+    qsatip_styleplugin
     Qt6::Gui
     Qt6::Qml
     Qt6::Quick

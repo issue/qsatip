@@ -20,11 +20,14 @@
 #include <QTranslator>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QtQml/qqmlextensionplugin.h>
 #include <QQuickWindow>
 #include <QTimer>
 
 #include <atomic>
 #include <csignal>
+
+Q_IMPORT_QML_PLUGIN(QSatipStylePlugin)
 
 
 namespace {
@@ -134,7 +137,7 @@ int main(int argc, char *argv[])
 
     // One style everywhere, with the app's own light and dark palettes.
     if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE"))
-        QQuickStyle::setStyle(QStringLiteral("Fusion"));
+        QQuickStyle::setStyle(QStringLiteral("QSatipStyle"));
 
     QQmlApplicationEngine engine;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
