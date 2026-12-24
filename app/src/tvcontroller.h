@@ -228,6 +228,7 @@ private:
     void setDataMissing(bool missing);
     void checkEncrypted();
     void learnKinds();
+    void learnFromTables(const QString &query, const satip::si::Pat &pat, const satip::si::Sdt &sdt);
     void checkNoPicture();
     void updateStats();
     void restoreLastChannel();

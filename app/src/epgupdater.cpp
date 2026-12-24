@@ -85,6 +85,24 @@ void EpgUpdater::openCurrent()
         m_events += int(eit.events.size());
         m_sinceNew.start();
     };
+    m_pat.reset();
+    m_sdt.reset();
+    auto tables = [this] {
+        if (m_pat && m_sdt)
+            emit tablesSeen(m_targets[m_index].tune.toQuery(), *m_pat, *m_sdt);
+    };
+    cb.pat = [this, tables](const si::Pat &pat) {
+        if (m_pat)
+            return;
+        m_pat = pat;
+        tables();
+    };
+    cb.sdt = [this, tables](const si::Sdt &sdt) {
+        if (m_sdt || !sdt.actual)
+            return;
+        m_sdt = sdt;
+        tables();
+    };
     si::Decoder::Options o;
     o.pmt = false;
     o.nit = false;
@@ -94,7 +112,7 @@ void EpgUpdater::openCurrent()
     m_decoder = std::make_unique<si::Decoder>(cb, o);
 
     m_stream = new Stream(t.options, this);
-    m_stream->buffer()->setTapPids({si::Pid::Eit});
+    m_stream->buffer()->setTapPids({si::Pid::Pat, si::Pid::Sdt, si::Pid::Eit});
     connect(m_stream, &Stream::stateChanged, this, [this](Stream::State s) {
         if (s == Stream::State::Failed && m_running) {
             qCInfo(lcEpg) << "guide update: skipping" << m_targets[m_index].label << m_stream->lastError().message;

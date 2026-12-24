@@ -68,6 +68,7 @@ TvController::TvController(QObject *parent)
         if (!m_guideChangedTimer.isActive())
             m_guideChangedTimer.start();
     });
+    connect(m_updater, &EpgUpdater::tablesSeen, this, &TvController::learnFromTables);
     connect(m_updater, &EpgUpdater::finished, this, [this](int events) {
         setMessage(tr("Programme guide updated: %n programme(s)", nullptr, events));
     });
@@ -1380,35 +1381,45 @@ void TvController::checkNoPicture()
     reconnect();
 }
 
-// An M3U list doesn't say what is radio. The PAT of the tuned transponder
-// names the program of each PMT PID, the SDT its type: that sorts every
-// M3U channel on this transponder, not only the one that plays.
 void TvController::learnKinds()
 {
-    if (!m_pat || !m_sdt || m_tunedQuery.isEmpty())
+    if (m_pat && m_sdt && !m_tunedQuery.isEmpty())
+        learnFromTables(m_tunedQuery, *m_pat, *m_sdt);
+}
+
+// An M3U list says neither what is radio nor which service a line is. The
+// PAT of a transponder names the program of each PMT PID, the SDT its type
+// and the network: that fills in every M3U channel on this transponder, so
+// the guide has programmes for channels that never played.
+void TvController::learnFromTables(const QString &query, const si::Pat &pat, const si::Sdt &sdt)
+{
+    if (!sdt.actual)
         return;
-    auto transponder = [](const QString &query) {
+    auto transponder = [](QStringView query) {
         auto t = TuneRequest::fromQuery(query);
         if (!t)
             return QString();
         t->pids.reset();
         return t->toQuery();
     };
-    const QString tuned = transponder(m_tunedQuery);
+    const QString tuned = transponder(query);
+    if (tuned.isEmpty())
+        return;
     QHash<quint16, quint16> programOfPmt;
-    for (const si::Pat::Program &p : m_pat->programs)
+    for (const si::Pat::Program &p : pat.programs)
         programOfPmt.insert(p.pmtPid, p.programNumber);
     QHash<quint16, Channel::Kind> kindOf;
-    for (const si::Service &s : m_sdt->services) {
+    for (const si::Service &s : sdt.services) {
         if (s.isRadio())
             kindOf.insert(s.serviceId, Channel::Kind::Radio);
         else if (s.isTv())
             kindOf.insert(s.serviceId, Channel::Kind::Tv);
     }
     QList<int> changed;
+    int refs = 0;
     for (int i = 0; i < m_store.channels.size(); ++i) {
         Channel &c = m_store.channels[i];
-        if (c.service || c.kind == Channel::Kind::Other)
+        if (c.service)
             continue;
         const qsizetype q = c.url.indexOf(u'?');
         if (q < 0)
@@ -1420,23 +1431,37 @@ void TvController::learnKinds()
             const auto program = programOfPmt.constFind(pid);
             if (program == programOfPmt.constEnd())
                 continue;
-            const auto kind = kindOf.constFind(*program);
-            if (kind != kindOf.constEnd() && *kind != c.kind) {
-                c.kind = *kind;
-                changed << i;
+            bool change = false;
+            const QString ref = EpgStore::serviceRef(sdt.originalNetworkId, sdt.transportStreamId, *program);
+            if (c.serviceRef.isEmpty()) {
+                c.serviceRef = ref;
+                change = true;
+                ++refs;
             }
+            const auto kind = kindOf.constFind(*program);
+            if (c.kind != Channel::Kind::Other && kind != kindOf.constEnd() && *kind != c.kind) {
+                c.kind = *kind;
+                change = true;
+            }
+            if (change)
+                changed << i;
             break;
         }
     }
     if (changed.isEmpty())
         return;
-    qCInfo(lcTv) << "learned TV or radio for" << changed.size() << "channels";
+    qCInfo(lcTv) << "learned about" << changed.size() << "channels," << refs << "of them for the guide";
     m_saveTimer.start();
     if (m_channels->view() == ChannelModel::AllView) {
         for (int i : std::as_const(changed))
             m_channels->channelChanged(i);
     } else {
         m_channels->reset(); // rows come and go
+    }
+    if (refs > 0) {
+        updateNowNext();
+        if (!m_guideChangedTimer.isActive())
+            m_guideChangedTimer.start();
     }
 }
 

@@ -11,6 +11,7 @@
 #include <QTimer>
 
 #include <memory>
+#include <optional>
 
 class EpgStore;
 
@@ -50,6 +51,8 @@ signals:
     void runningChanged();
     void progressChanged();
     void finished(int events);
+    // The PAT and SDT of a visited transponder, as the query of its tune request.
+    void tablesSeen(const QString &query, const satip::si::Pat &pat, const satip::si::Sdt &sdt);
 
 private:
     void next();
@@ -68,5 +71,7 @@ private:
     QElapsedTimer m_since;
     QElapsedTimer m_sinceNew;
     bool m_gotData = false;
+    std::optional<satip::si::Pat> m_pat;
+    std::optional<satip::si::Sdt> m_sdt;
     int m_events = 0;
 };
