@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 Baris Altuncay -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The dish of packaging/icons/qsatip-ios.svg, scaled into the middle of
+     the icon, where every launcher's shape keeps it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.064"
+        android:scaleY="0.064"
+        android:translateX="19.6"
+        android:translateY="21.7">
+        <path
+            android:pathData="M610,250 a150,150 0 0,1 150,150"
+            android:strokeColor="#ffffff"
+            android:strokeWidth="44"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M610,150 a250,250 0 0,1 250,250"
+            android:strokeColor="#ffffff"
+            android:strokeAlpha="0.75"
+            android:strokeWidth="44"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M330,690 L560,460"
+            android:strokeColor="#ffffff"
+            android:strokeWidth="40"
+            android:strokeLineCap="round" />
+        <path
+            android:pathData="M215,395 A330,330 0 0,0 625,805 Z"
+            android:fillColor="#ffffff" />
+        <path
+            android:pathData="M533,445 a42,42 0 1,0 84,0 a42,42 0 1,0 -84,0 Z"
+            android:fillColor="#ffffff" />
+        <path
+            android:pathData="M370,700 L300,860 L500,860 Z"
+            android:fillColor="#ffffff" />
+    </group>
+</vector>
