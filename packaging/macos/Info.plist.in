@@ -20,9 +20,9 @@
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>qsatip</string>
+    <string>QSatIP</string>
     <key>CFBundleDisplayName</key>
-    <string>qsatip</string>
+    <string>QSatIP</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>NSHumanReadableCopyright</key>
@@ -40,6 +40,6 @@
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>qsatip finds SAT&gt;IP servers on your network and receives TV from them.</string>
+    <string>QSatIP finds SAT&gt;IP servers on your network and receives TV from them.</string>
 </dict>
 </plist>

@@ -1,6 +1,6 @@
 # Privacy
 
-qsatip collects no personal data. It has no account, no ads, no analytics and no crash reporting, and
+QSatIP collects no personal data. It has no account, no ads, no analytics and no crash reporting, and
 it sends nothing to the developer.
 
 ## What the app connects to

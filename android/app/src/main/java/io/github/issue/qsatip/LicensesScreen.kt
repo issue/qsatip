@@ -44,7 +44,7 @@ private class LicensedPart(
 private const val SeeText = "see text"
 
 private const val QtNote = "Qt's libraries are separate files in the app. To use a changed Qt, get the source of " +
-    "qsatip, build the core against that Qt with android/build-core.sh and build the app with Gradle; the README " +
+    "QSatIP, build the core against that Qt with android/build-core.sh and build the app with Gradle; the README " +
     "says how."
 
 private val appPart = LicensedPart(
@@ -124,7 +124,7 @@ private fun LicenseList(back: () -> Unit, open: (LicensedPart) -> Unit) {
         LazyColumn(Modifier.fillMaxSize()) {
             item { Row(appPart, open) }
             item {
-                Footnote("qsatip is free software: you can share and change it under the GNU General Public " +
+                Footnote("QSatIP is free software: you can share and change it under the GNU General Public " +
                     "License, version 3 or later.")
             }
             item { SectionHeader("Qt") }

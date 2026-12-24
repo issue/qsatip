@@ -3,14 +3,14 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <component type="desktop-application">
   <id>io.github.issue.qsatip</id>
-  <name>qsatip</name>
+  <name>QSatIP</name>
   <summary>Watch and record TV from SAT&gt;IP servers</summary>
   <summary xml:lang="de">Fernsehen von SAT&gt;IP-Servern schauen und aufnehmen</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <description>
     <p>
-      qsatip finds SAT&gt;IP servers on the network and plays their satellite, cable and
+      QSatIP finds SAT&gt;IP servers on the network and plays their satellite, cable and
       terrestrial channels. It searches for channels, shows the programme guide and teletext,
       pauses live TV and records programmes.
     </p>

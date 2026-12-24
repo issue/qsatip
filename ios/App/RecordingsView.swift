@@ -29,7 +29,7 @@ struct RecordingsView: View {
                         section("Recordings", finished)
                         Section {
                         } footer: {
-                            Text("Recordings run only while qsatip is open, or while it plays in the background. Keep the app open for planned ones.")
+                            Text("Recordings run only while QSatIP is open, or while it plays in the background. Keep the app open for planned ones.")
                         }
                     }
                 }

@@ -80,7 +80,7 @@ fun RecordingsScreen(tv: TvState) {
             }
             item {
                 Footnote(
-                    "Recordings run only while qsatip is open, or while it plays in the background. " +
+                    "Recordings run only while QSatIP is open, or while it plays in the background. " +
                         "Keep the app open for planned ones.",
                     Modifier.padding(vertical = 12.dp),
                 )

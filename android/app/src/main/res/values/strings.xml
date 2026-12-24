@@ -2,5 +2,5 @@
 <!-- SPDX-FileCopyrightText: 2026 Baris Altuncay -->
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
-    <string name="app_name">qsatip</string>
+    <string name="app_name">QSatIP</string>
 </resources>

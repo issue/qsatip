@@ -31,7 +31,7 @@ struct LogView: View {
                     qsatip.clearLog()
                     load()
                 }
-                ShareLink(item: text, subject: Text("qsatip log")) {
+                ShareLink(item: text, subject: Text("QSatIP log")) {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
                 .disabled(text.isEmpty)

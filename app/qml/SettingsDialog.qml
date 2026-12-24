@@ -57,7 +57,7 @@ ToolWindow {
     // Parts of the app from elsewhere; files name texts in the licenses folder.
     readonly property var qtVersion: Tv.versions().qt
     readonly property var licensedParts: [
-        { section: qsTr("qsatip"), name: "qsatip and libsatip", version: Tv.versions().app, license: "GPL-3.0-or-later",
+        { section: "QSatIP", name: "QSatIP and libsatip", version: Tv.versions().app, license: "GPL-3.0-or-later",
           source: "https://github.com/issue/qsatip", files: ["GPL-3.0"] },
         { section: qsTr("Qt"), name: "Qt", version: qtVersion, license: "LGPL-3.0-only",
           source: "https://download.qt.io/archive/qt/",
@@ -202,7 +202,7 @@ ToolWindow {
                     textFormat: Text.StyledText
                     linkColor: palette.highlight
                     text: qsTr("%1 %2 · GPL-3.0-or-later · %3")
-                        .arg(Qt.application.name).arg(Qt.application.version)
+                        .arg(Qt.application.displayName).arg(Qt.application.version)
                         .arg("<a href=\"https://github.com/issue/qsatip\">github.com/issue/qsatip</a>")
                     onLinkActivated: (link) => Qt.openUrlExternally(link)
                 }
@@ -516,7 +516,7 @@ ToolWindow {
             // About.
             Page {
                 Label {
-                    text: "qsatip " + Tv.versions().app
+                    text: "QSatIP " + Tv.versions().app
                     font.pixelSize: 20
                     font.bold: true
                 }
@@ -529,7 +529,7 @@ ToolWindow {
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
                 Section { text: qsTr("Licences") }
-                Note { text: qsTr("qsatip is built with these parts from others. Click one for its licence.") }
+                Note { text: qsTr("QSatIP is built with these parts from others. Click one for its licence.") }
                 Repeater {
                     model: dialog.licensedParts
                     ColumnLayout {

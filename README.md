@@ -1,4 +1,4 @@
-# qsatip
+# QSatIP
 
 A TV client for SAT>IP servers, for Linux, Windows and macOS, with apps for iOS and Android.
 

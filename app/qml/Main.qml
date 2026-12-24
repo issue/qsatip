@@ -11,7 +11,7 @@ ApplicationWindow {
     width: 1200
     height: 720
     visible: !startHidden
-    title: Tv.channelName ? Tv.channelName + " – " + Qt.application.name : Qt.application.name
+    title: Tv.channelName ? Tv.channelName + " – " + Qt.application.displayName : Qt.application.displayName
 
     property bool fullScreen: visibility === Window.FullScreen
     // Full screen and run with arrow keys, OK and Back, as on a TV.
@@ -50,7 +50,7 @@ ApplicationWindow {
         hide()
         if (!uiSettings.trayHintShown) {
             uiSettings.trayHintShown = true
-            trayIcon.showMessage(Qt.application.name,
+            trayIcon.showMessage(Qt.application.displayName,
                                  qsTr("Keeps running in the tray, so recordings go on. Quit from the tray menu."))
         }
     }

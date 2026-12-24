@@ -28,7 +28,7 @@ Platform.SystemTrayIcon {
     icon.source: Qt.platform.os === "osx" ? "qrc:/icons/qsatip-tray.png" : "qrc:/icons/qsatip-64.png"
     // A template image on macOS: the menu bar colours it.
     icon.mask: Qt.platform.os === "osx"
-    tooltip: Qt.application.name + "\n" + summary
+    tooltip: Qt.application.displayName + "\n" + summary
 
     onActivated: (reason) => {
         if (reason === Platform.SystemTrayIcon.Trigger || reason === Platform.SystemTrayIcon.DoubleClick)
@@ -37,7 +37,7 @@ Platform.SystemTrayIcon {
 
     menu: Platform.Menu {
         Platform.MenuItem {
-            text: qsTr("Show %1").arg(Qt.application.name)
+            text: qsTr("Show %1").arg(Qt.application.displayName)
             onTriggered: tray.showRequested()
         }
         Platform.MenuItem {

@@ -16,7 +16,7 @@ struct LicensedPart: Identifiable {
 }
 
 private let qtNote = """
-    qsatip links Qt statically. To use a changed Qt, get the source of qsatip, build the core against \
+    QSatIP links Qt statically. To use a changed Qt, get the source of QSatIP, build the core against \
     that Qt with ios/build-core.sh and build the app in Xcode; the README says how.
     """
 
@@ -51,7 +51,7 @@ private let dataParts: [LicensedPart] = [
 ]
 
 private let appPart = LicensedPart(
-    name: "qsatip and libsatip", version: "", license: "GPL-3.0-or-later",
+    name: "QSatIP and libsatip", version: "", license: "GPL-3.0-or-later",
     source: "https://github.com/issue/qsatip", note: "Copyright 2026 Baris Altuncay.", files: ["GPL-3.0"])
 
 struct LicensesView: View {
@@ -60,7 +60,7 @@ struct LicensesView: View {
             Section {
                 row(appPart)
             } footer: {
-                Text("qsatip is free software: you can share and change it under the GNU General Public License, version 3 or later.")
+                Text("QSatIP is free software: you can share and change it under the GNU General Public License, version 3 or later.")
             }
             Section {
                 ForEach(qtParts) { row($0) }

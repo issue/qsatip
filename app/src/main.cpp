@@ -86,6 +86,7 @@ int main(int argc, char *argv[])
     QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/qsatip-256.png")));
     QGuiApplication::setApplicationName(QStringLiteral("qsatip"));
     QGuiApplication::setOrganizationName(QStringLiteral("qsatip"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("QSatIP"));
     QGuiApplication::setApplicationVersion(satip::version());
     setUpLogging();
 

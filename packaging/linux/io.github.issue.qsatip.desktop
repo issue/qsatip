@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 [Desktop Entry]
 Type=Application
-Name=qsatip
+Name=QSatIP
 GenericName=SAT>IP TV
 GenericName[de]=SAT>IP-Fernsehen
 Comment=Watch and record TV from SAT>IP servers

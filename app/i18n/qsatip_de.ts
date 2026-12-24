@@ -1231,10 +1231,6 @@
         <translation>Protokoll</translation>
     </message>
     <message>
-        <source>qsatip</source>
-        <translation>qsatip</translation>
-    </message>
-    <message>
         <source>Qt</source>
         <translation>Qt</translation>
     </message>
@@ -1507,8 +1503,8 @@
         <translation>Lizenzen</translation>
     </message>
     <message>
-        <source>qsatip is built with these parts from others. Click one for its licence.</source>
-        <translation>qsatip enthält diese Teile von anderen. Ein Klick darauf zeigt die Lizenz.</translation>
+        <source>QSatIP is built with these parts from others. Click one for its licence.</source>
+        <translation>QSatIP enthält diese Teile von anderen. Ein Klick darauf zeigt die Lizenz.</translation>
     </message>
     <message>
         <source>Language</source>

@@ -251,7 +251,7 @@ private fun LogPage(back: () -> Unit) {
                 IconButton({ Core.clearLog(); text = Core.logText() }) { Icon(Icons.Filled.Delete, "Clear") }
                 IconButton({
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_SUBJECT, "qsatip log").putExtra(Intent.EXTRA_TEXT, text)
+                        .putExtra(Intent.EXTRA_SUBJECT, "QSatIP log").putExtra(Intent.EXTRA_TEXT, text)
                     context.startActivity(Intent.createChooser(send, null))
                 }, enabled = text.isNotEmpty()) { Icon(Icons.Filled.Share, "Share") }
             },

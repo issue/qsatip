@@ -1,4 +1,4 @@
-# Contributing to qsatip
+# Contributing to QSatIP
 
 Bug reports, ideas and pull requests are welcome.
 
@@ -29,7 +29,7 @@ Before your first pull request can be merged, please sign the
 [Contributor License Agreement](CLA.md). A bot asks you to do so in the pull request: you sign
 with your GitHub account, once for all your contributions.
 
-Why it is needed: qsatip is GPL-3.0-or-later, but the terms of app stores such as Apple's App
+Why it is needed: QSatIP is GPL-3.0-or-later, but the terms of app stores such as Apple's App
 Store do not fit with the GPL. With the agreement, the maintainer may publish your contribution
 in the iOS app too. You keep the copyright, and every published version stays available as
 source code under GPL-3.0-or-later.
