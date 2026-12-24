@@ -28,6 +28,9 @@ EpgStore::EpgStore(QObject *parent) : QObject(parent), m_connection(QUuid::creat
         emit changed();
     });
     m_minuteTimer.start();
+    // The app may run for weeks.
+    m_pruneTimer.setInterval(60 * 60 * 1000);
+    connect(&m_pruneTimer, &QTimer::timeout, this, &EpgStore::pruneOld);
 }
 
 EpgStore::~EpgStore()
@@ -73,7 +76,8 @@ bool EpgStore::open(const QString &path)
         qCWarning(lcEpg) << "cannot set up the database:" << q.lastError().text();
         return false;
     }
-    prune(QDateTime::currentDateTimeUtc().addSecs(-6 * 3600));
+    pruneOld();
+    m_pruneTimer.start();
     return true;
 }
 
@@ -221,6 +225,11 @@ QList<EpgEvent> EpgStore::search(const QString &text, int limit) const
             list << eventFromQuery(q);
     }
     return list;
+}
+
+void EpgStore::pruneOld()
+{
+    prune(QDateTime::currentDateTimeUtc().addSecs(-6 * 3600));
 }
 
 void EpgStore::prune(const QDateTime &before)

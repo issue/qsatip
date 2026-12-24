@@ -67,6 +67,7 @@ signals:
     void changed();
 
 private:
+    void pruneOld();
     EpgEvent eventFromQuery(const class QSqlQuery &q) const;
     QSqlDatabase db() const;
 
@@ -74,4 +75,5 @@ private:
     mutable QHash<QString, NowNext> m_cache;
     QTimer m_changedTimer;
     QTimer m_minuteTimer;
+    QTimer m_pruneTimer;
 };
