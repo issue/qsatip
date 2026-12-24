@@ -197,12 +197,15 @@ final class TvCore: ObservableObject {
         }
     }
     @Published var pipActive = false
+    /// Paused by the user, from the player or the lock screen.
+    private(set) var playbackPaused = false
     @Published var pipPossible = false
 
     /// The picture; it lives as long as the app.
     let videoView = VideoLayerView()
     private lazy var player = TsPlayer(layer: videoView.displayLayer)
     private(set) lazy var pictureInPicture = PictureInPicture(layer: videoView.displayLayer, core: self)
+    private lazy var nowPlaying = NowPlaying(core: self)
 
     private var started = false
     private var demoEvents: [Int: [GuideEventItem]] = [:]
@@ -219,6 +222,7 @@ final class TvCore: ObservableObject {
             MainActor.assumeIsolated { core.refresh(Int(changes)) }
         }, context)
         _ = pictureInPicture
+        _ = nowPlaying
         player.languages = Self.soundLanguages()
         player.tracksChanged = { [weak self] tracks, selected in
             self?.audioTracks = tracks
@@ -239,6 +243,7 @@ final class TvCore: ObservableObject {
             duration = player.duration
             atLiveEdge = player.live
             ended = player.ended
+            nowPlaying.positionChanged()
         }
         player.videoSizeChanged = { [weak self] size in
             self?.videoView.videoSize = size
@@ -430,7 +435,9 @@ final class TvCore: ObservableObject {
         try? AVAudioSession.sharedInstance().setActive(true)
         presented = nil
         presentedRecording = recording
+        playbackPaused = false
         player.playFile(recording.file, growing: recording.state == .recording)
+        nowPlaying.update()
     }
     func seek(to position: Double) { player.seek(to: position) }
     func skip(_ seconds: Double) { player.skip(seconds) }
@@ -439,12 +446,15 @@ final class TvCore: ObservableObject {
     func setFilter(_ text: String) { qsatip.setChannelFilter(std.string(text)) }
     func play(_ channel: ChannelItem) {
         presentedRecording = nil
+        playbackPaused = false
         try? AVAudioSession.sharedInstance().setActive(true)
         qsatip.play(Int32(channel.id))
     }
     func stop() {
         player.stop()
         qsatip.stop()
+        playbackPaused = false
+        nowPlaying.clear()
     }
 
     /// The choice is kept for the next channels too.
@@ -484,7 +494,9 @@ final class TvCore: ObservableObject {
     func setPaused(_ paused: Bool) {
         player.paused = paused
         qsatip.setPaused(paused)
+        playbackPaused = paused
         pictureInPicture.playbackChanged()
+        nowPlaying.update()
     }
 
     /// Invented content for screenshots, with the core never started.
@@ -579,6 +591,7 @@ final class TvCore: ObservableObject {
                 nowTime: String(s.nowTime), nowProgress: s.nowProgress,
                 nextTitle: String(s.nextTitle), nextTime: String(s.nextTime),
                 recordingCurrent: s.recordingCurrent)
+            nowPlaying.update()
         }
     }
 }
