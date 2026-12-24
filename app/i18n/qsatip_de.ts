@@ -301,6 +301,13 @@
     </message>
 </context>
 <context>
+    <name>CloseButton</name>
+    <message>
+        <source>Close (Esc)</source>
+        <translation>Schließen (Esc)</translation>
+    </message>
+</context>
+<context>
     <name>EpgStore</name>
     <message>
         <source>Film / Drama</source>
@@ -489,6 +496,10 @@
         <translation>Dieser Sender hat keinen Videotext</translation>
     </message>
     <message>
+        <source>Back to the normal window (P)</source>
+        <translation>Zurück zum normalen Fenster (P)</translation>
+    </message>
+    <message>
         <source>No channel %1</source>
         <translation>Kein Sender %1</translation>
     </message>
@@ -647,6 +658,10 @@
         <translation>Pause (Leertaste)</translation>
     </message>
     <message>
+        <source>Play (Space)</source>
+        <translation>Abspielen (Leertaste)</translation>
+    </message>
+    <message>
         <source>Stop (X)</source>
         <translation>Anhalten (X)</translation>
     </message>
@@ -663,12 +678,12 @@
         <translation>Aufnehmen (R)</translation>
     </message>
     <message>
-        <source>Audio</source>
-        <translation>Ton</translation>
+        <source>Audio (A)</source>
+        <translation>Tonspur (A)</translation>
     </message>
     <message>
-        <source>Subtitles</source>
-        <translation>Untertitel</translation>
+        <source>Subtitles (S)</source>
+        <translation>Untertitel (S)</translation>
     </message>
     <message>
         <source>Off</source>
@@ -719,24 +734,20 @@
         <translation>Hardware-Decodierung</translation>
     </message>
     <message>
-        <source>Unmute</source>
-        <translation>Ton an</translation>
+        <source>Unmute (M)</source>
+        <translation>Ton an (M)</translation>
     </message>
     <message>
-        <source>Mute</source>
-        <translation>Ton aus</translation>
+        <source>Mute (M)</source>
+        <translation>Ton aus (M)</translation>
     </message>
     <message>
-        <source>Guide</source>
-        <translation>Programm</translation>
+        <source>Guide (G)</source>
+        <translation>Programmübersicht (G)</translation>
     </message>
     <message>
-        <source>Info</source>
-        <translation>Info</translation>
-    </message>
-    <message>
-        <source>Text</source>
-        <translation>Text</translation>
+        <source>Stream info (D)</source>
+        <translation>Stream-Info (D)</translation>
     </message>
     <message>
         <source>Teletext (T)</source>
@@ -1678,10 +1689,6 @@
     <message>
         <source>Mix</source>
         <translation>Mix</translation>
-    </message>
-    <message>
-        <source>Close</source>
-        <translation>Schließen</translation>
     </message>
 </context>
 <context>

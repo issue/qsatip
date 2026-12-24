@@ -13,6 +13,8 @@ Rectangle {
     color: "#c0101010"
     opacity: 0
     visible: opacity > 0 && Tv.currentChannel >= 0
+    // In the small window: channel and programme only.
+    property bool compact: false
 
     function show() {
         opacity = 1
@@ -34,6 +36,7 @@ Rectangle {
         spacing: 16
 
         Label {
+            visible: !osd.compact
             text: Tv.channelNumber
             color: "white"
             font.pixelSize: 28
@@ -43,8 +46,8 @@ Rectangle {
             visible: Tv.channelLogo !== ""
             logo: Tv.channelLogo
             name: Tv.channelName
-            Layout.preferredWidth: 84
-            Layout.preferredHeight: 56
+            Layout.preferredWidth: osd.compact ? 54 : 84
+            Layout.preferredHeight: osd.compact ? 36 : 56
         }
         ColumnLayout {
             Layout.fillWidth: true
@@ -52,7 +55,7 @@ Rectangle {
             Label {
                 text: Tv.channelName
                 color: "white"
-                font.pixelSize: 20
+                font.pixelSize: osd.compact ? 16 : 20
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
@@ -80,7 +83,7 @@ Rectangle {
                 Layout.preferredHeight: 4
             }
             Label {
-                visible: Tv.nextTitle !== ""
+                visible: Tv.nextTitle !== "" && !osd.compact
                 text: qsTr("Next: %1 %2").arg(Tv.nextTime).arg(Tv.nextTitle)
                 color: "#c0c0c0"
                 font.pixelSize: 13
@@ -88,6 +91,7 @@ Rectangle {
                 Layout.fillWidth: true
             }
             Label {
+                visible: !osd.compact
                 text: Tv.statsText
                 color: "#c0c0c0"
                 font.pixelSize: 12
@@ -95,7 +99,7 @@ Rectangle {
         }
         // Some tuners report lock but no level or quality at all.
         Label {
-            visible: Tv.hasSignal && Tv.locked && Tv.signalLevel === 0 && Tv.signalQuality === 0
+            visible: !osd.compact && Tv.hasSignal && Tv.locked && Tv.signalLevel === 0 && Tv.signalQuality === 0
             text: qsTr("lock (the server reports no level)")
             color: "#7fd67f"
             font.pixelSize: 12
@@ -104,7 +108,7 @@ Rectangle {
             columns: 3
             rowSpacing: 4
             columnSpacing: 8
-            visible: Tv.hasSignal && !(Tv.locked && Tv.signalLevel === 0 && Tv.signalQuality === 0)
+            visible: !osd.compact && Tv.hasSignal && !(Tv.locked && Tv.signalLevel === 0 && Tv.signalQuality === 0)
 
             Label { text: qsTr("Level"); color: "#c0c0c0"; font.pixelSize: 12 }
             ProgressBar { from: 0; to: 100; value: Tv.signalLevel; Layout.preferredWidth: 120 }

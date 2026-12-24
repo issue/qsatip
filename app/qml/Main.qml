@@ -126,8 +126,8 @@ ApplicationWindow {
                 visibility = Window.Windowed
             normalGeometry = Qt.rect(x, y, width, height)
             updateFlags()
-            width = 480
-            height = 270
+            width = 640
+            height = 360
         } else {
             updateFlags()
             x = normalGeometry.x
@@ -316,6 +316,7 @@ ApplicationWindow {
                 onPositionChanged: { osd.show(); if (!window.mini) controls.show() }
             }
 
+
             // The channel that plays is being recorded.
             Label {
                 anchors.top: parent.top
@@ -473,7 +474,35 @@ ApplicationWindow {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                anchors.margins: 16
+                anchors.margins: window.mini ? 8 : 16
+                compact: window.mini
+            }
+
+            // Also when the window isn't active, as the small one usually isn't.
+            HoverHandler {
+                id: videoHover
+                onHoveredChanged: if (hovered) osd.show()
+                onPointChanged: if (hovered) osd.show()
+            }
+
+            // The small window has no controls: a way back while the mouse is on it.
+            AbstractButton {
+                id: restoreButton
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: 8
+                width: 32
+                height: 32
+                visible: window.mini && (videoHover.hovered || hovered)
+                hoverEnabled: true
+                onClicked: window.mini = false
+                background: Rectangle {
+                    radius: 6
+                    color: restoreButton.hovered ? "#cc000000" : "#99000000"
+                }
+                contentItem: Icon { name: "expand"; color: "white" }
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Back to the normal window (P)")
             }
 
             Connections {

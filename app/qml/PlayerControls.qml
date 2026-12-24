@@ -84,17 +84,15 @@ Rectangle {
             spacing: 4
             Layout.alignment: Qt.AlignHCenter
 
-            ToolButton {
-                text: controls.player.paused ? "▶" : "❚❚"
+            IconButton {
+                iconName: controls.player.paused ? "play" : "pause"
                 onClicked: controls.player.paused = !controls.player.paused
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Pause (Space)")
+                tip: controls.player.paused ? qsTr("Play (Space)") : qsTr("Pause (Space)")
             }
-            ToolButton {
-                text: "■"
+            IconButton {
+                iconName: "stop"
                 onClicked: Tv.stop()
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Stop (X)")
+                tip: qsTr("Stop (X)")
             }
             ToolButton {
                 visible: controls.canSeek && controls.player.duration <= 0 && controls.player.behindLive >= 3
@@ -103,18 +101,18 @@ Rectangle {
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Back to live (End)")
             }
-            ToolButton {
+            IconButton {
                 visible: Tv.playingFile === "" && Tv.currentChannel >= 0
-                text: "●"
-                palette.buttonText: Tv.recordingCurrent ? "#ff4040" : "white"
+                iconName: "record"
+                iconColor: Tv.recordingCurrent ? "#ff4040" : palette.buttonText
                 onClicked: Tv.toggleRecording()
-                ToolTip.visible: hovered
-                ToolTip.text: Tv.recordingCurrent ? qsTr("Stop recording (R)") : qsTr("Record (R)")
+                tip: Tv.recordingCurrent ? qsTr("Stop recording (R)") : qsTr("Record (R)")
             }
 
-            ToolButton {
+            IconButton {
                 id: audioButton
-                text: qsTr("Audio")
+                iconName: "audio"
+                tip: qsTr("Audio (A)")
                 enabled: controls.player.audioTracks.length > 0
                 onClicked: audioMenu.open()
                 Menu {
@@ -132,9 +130,10 @@ Rectangle {
                     }
                 }
             }
-            ToolButton {
+            IconButton {
                 id: subButton
-                text: qsTr("Subtitles")
+                iconName: "subtitles"
+                tip: qsTr("Subtitles (S)")
                 enabled: controls.player.subtitleTracks.length > 0
                 onClicked: subMenu.open()
                 Menu {
@@ -158,9 +157,10 @@ Rectangle {
                     }
                 }
             }
-            ToolButton {
+            IconButton {
                 id: pictureButton
-                text: qsTr("Picture")
+                iconName: "picture"
+                tip: qsTr("Picture")
                 onClicked: pictureMenu.open()
                 Menu {
                     id: pictureMenu
@@ -218,9 +218,10 @@ Rectangle {
                     }
                 }
             }
-            ToolButton {
-                text: controls.player.muted ? qsTr("Unmute") : qsTr("Mute")
+            IconButton {
+                iconName: controls.player.muted ? "mute" : "volume"
                 onClicked: controls.player.muted = !controls.player.muted
+                tip: controls.player.muted ? qsTr("Unmute (M)") : qsTr("Mute (M)")
             }
             Slider {
                 from: 0
@@ -229,24 +230,26 @@ Rectangle {
                 onMoved: controls.player.volume = value
                 Layout.preferredWidth: 110
             }
-            ToolButton {
-                text: qsTr("Guide")
+            IconButton {
+                iconName: "guide"
                 onClicked: controls.guideClicked()
+                tip: qsTr("Guide (G)")
             }
-            ToolButton {
-                text: qsTr("Info")
+            IconButton {
+                iconName: "info"
                 onClicked: controls.infoClicked()
+                tip: qsTr("Stream info (D)")
             }
-            ToolButton {
+            IconButton {
                 visible: Tv.teletext.available
-                text: qsTr("Text")
+                iconName: "teletext"
                 onClicked: controls.teletextClicked()
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Teletext (T)")
+                tip: qsTr("Teletext (T)")
             }
-            ToolButton {
+            IconButton {
                 id: windowButton
-                text: qsTr("Window")
+                iconName: "window"
+                tip: qsTr("Window")
                 onClicked: windowMenu.open()
                 Menu {
                     id: windowMenu

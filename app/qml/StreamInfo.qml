@@ -56,7 +56,7 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Label { text: qsTr("Stream"); color: "white"; font.bold: true; Layout.fillWidth: true }
-            ToolButton { text: "✕"; onClicked: panel.visible = false }
+            CloseButton { onClicked: panel.visible = false }
         }
 
         Label {

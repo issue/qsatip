@@ -408,7 +408,7 @@ Pane {
                 }
                 ProgressBar { value: Tv.guideUpdate.progress; Layout.fillWidth: true }
             }
-            ToolButton { text: "✕"; onClicked: Tv.guideUpdate.cancel() }
+            IconButton { iconName: "close"; onClicked: Tv.guideUpdate.cancel() }
         }
 
         Label {

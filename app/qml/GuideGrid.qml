@@ -175,7 +175,7 @@ Pane {
             Button { text: qsTr("20:15"); flat: true; onClicked: grid.primeTime() }
             Button { text: "−3 h"; flat: true; onClicked: list.contentX = Math.max(0, list.contentX - 180 * grid.pxPerMinute) }
             Button { text: "+3 h"; flat: true; onClicked: list.contentX = Math.min(list.contentWidth - list.width, list.contentX + 180 * grid.pxPerMinute) }
-            ToolButton { text: "✕"; onClicked: grid.close() }
+            CloseButton { onClicked: grid.close() }
         }
 
         ListView {
@@ -433,7 +433,7 @@ Pane {
                         enabled: grid.selected !== null && !planned
                         onClicked: Tv.recordEvent(grid.selected.channelIndex, grid.selected)
                     }
-                    ToolButton { text: "✕"; onClicked: grid.selected = null }
+                    IconButton { iconName: "close"; onClicked: grid.selected = null }
                 }
                 Label {
                     text: {

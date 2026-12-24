@@ -70,7 +70,7 @@ Pane {
                 TabButton { text: qsTr("Search") }
                 onCurrentIndexChanged: if (currentIndex === 1) searchField.forceActiveFocus()
             }
-            ToolButton { text: "✕"; onClicked: panel.close() }
+            CloseButton { onClicked: panel.close() }
         }
 
         // One channel.

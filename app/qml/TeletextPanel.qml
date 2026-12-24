@@ -144,12 +144,7 @@ FocusScope {
                 text: qsTr("%1 subpages").arg(subs.length)
             }
             BarButton { text: qsTr("Mix"); checkable: true; checked: panel.mix; onToggled: panel.mix = checked }
-            BarButton {
-                text: "✕  " + qsTr("Close")
-                palette.button: "#505050"
-                flat: false
-                onClicked: panel.close()
-            }
+            CloseButton { onClicked: panel.close() }
         }
     }
 }
