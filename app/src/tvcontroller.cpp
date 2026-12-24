@@ -181,6 +181,7 @@ void TvController::setPlayer(Player *player)
 void TvController::videoStarted()
 {
     qCInfo(lcTv) << "video running";
+    m_videoShown = true;
     setMessage({});
     setDataMissing(false);
 }
@@ -835,6 +836,9 @@ void TvController::watchStream(Stream *stream)
     m_stallTimer.stop();
     m_lastSignal.invalidate();
     setDataMissing(false);
+    m_videoShown = false;
+    m_encrypted = false;
+    m_streamStart.start();
     m_stream = stream;
     m_lastBytes = 0;
     if (!stream)
@@ -850,7 +854,7 @@ void TvController::watchStream(Stream *stream)
         const bool wasLocked = m_signal && m_signal->lock;
         m_signal = s;
         emit statsChanged();
-        if (m_player && m_player->videoRunning())
+        if ((m_player && m_player->videoRunning()) || m_encrypted)
             return;
         if (!s.lock && s.level > 0)
             setMessage(tr("No signal (level %1 %)").arg(qRound(s.levelPercent())));
@@ -884,6 +888,7 @@ void TvController::startEpgCollection(const TuneRequest &tune)
         m_lease->buffer()->resetStatistics();
     m_learnedSid.reset();
     m_learnedStream.reset();
+    m_pmtScrambled = false;
     if (m_lease)
         m_lease->buffer()->takeTapped(); // the old transponder's
 
@@ -897,7 +902,10 @@ void TvController::startEpgCollection(const TuneRequest &tune)
     si::Decoder::Callbacks cb;
     cb.eit = [this](const si::Eit &eit) { m_epg->add(eit); };
     cb.pmt = [this](const si::Pmt &pmt) {
-        if (m_teletext->pid() || !m_learnedSid || pmt.programNumber != *m_learnedSid)
+        if (!m_learnedSid || pmt.programNumber != *m_learnedSid)
+            return;
+        m_pmtScrambled = pmt.scrambled;
+        if (m_teletext->pid())
             return;
         for (const si::ElementaryStream &es : pmt.streams) {
             if (es.kind == si::ElementaryStream::Kind::Teletext && (m_tunedPids.isEmpty() || m_tunedPids.contains(es.pid))) {
@@ -924,7 +932,7 @@ void TvController::startEpgCollection(const TuneRequest &tune)
                 const bool known = m_learnedPmtPid == p.pmtPid;
                 m_learnedSid = p.programNumber;
                 m_learnedPmtPid = p.pmtPid;
-                if (!known && !m_teletext->pid())
+                if (!known)
                     updateTapPids();
                 break;
             }
@@ -959,7 +967,8 @@ void TvController::updateTapPids()
     QList<quint16> pids{si::Pid::Pat, si::Pid::Sdt, si::Pid::Eit, si::Pid::Tdt};
     if (m_teletext->pid())
         pids << m_teletext->pid();
-    else if (m_learnedPmtPid)
+    // The PMT also tells whether the channel is encrypted.
+    if (m_learnedPmtPid)
         pids << *m_learnedPmtPid;
     m_lease->buffer()->setTapPids(pids);
 }
@@ -1338,5 +1347,28 @@ void TvController::updateStats()
     const quint64 bytes = m_stream->statistics().bytes;
     m_bitrate = bytes >= m_lastBytes ? double(bytes - m_lastBytes) * 8 / 1e6 : 0;
     m_lastBytes = bytes;
+    checkEncrypted();
     emit statsChanged();
+}
+
+// Nothing shows yet, and the channel is encrypted: its packets arrive
+// scrambled, or the channel list or its PMT says so (some servers leave out
+// what they can't decrypt). Say so in place of "No signal". A CI module
+// takes a few seconds to start decrypting, so wait.
+void TvController::checkEncrypted()
+{
+    if (m_videoShown || m_encrypted || !m_lease || !streaming() || m_streamStart.elapsed() < 6000)
+        return;
+    const Channel *c = m_channels->channel(currentChannel());
+    bool scrambled = m_pmtScrambled || (c && c->scrambled);
+    for (const TsPidStatistics &p : m_lease->buffer()->pidStatistics()) {
+        // Below 0x20 are the tables, which are never scrambled.
+        if (p.pid >= 0x20 && p.pid != 0x1fff && p.scrambled && p.packets > 50)
+            scrambled = true;
+    }
+    if (!scrambled)
+        return;
+    m_encrypted = true;
+    qCInfo(lcTv) << "no picture from an encrypted channel";
+    setMessage(tr("This channel is encrypted, and the server doesn't decrypt it."));
 }

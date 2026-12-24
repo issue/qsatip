@@ -1934,6 +1934,10 @@
         <source>Connection lost (%1). Trying again…</source>
         <translation>Verbindung unterbrochen (%1). Neuer Versuch…</translation>
     </message>
+    <message>
+        <source>This channel is encrypted, and the server doesn&apos;t decrypt it.</source>
+        <translation>Dieser Sender ist verschlüsselt, und der Server entschlüsselt ihn nicht.</translation>
+    </message>
 </context>
 <context>
     <name>TvPlayer</name>

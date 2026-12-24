@@ -225,6 +225,7 @@ private:
     void loadIntoPlayer();
     void setMessage(const QString &message);
     void setDataMissing(bool missing);
+    void checkEncrypted();
     void updateStats();
     void restoreLastChannel();
 
@@ -264,6 +265,10 @@ private:
     int m_reconnectAttempts = 0;
     QElapsedTimer m_lastSignal; // the last RTCP report of the live session
     bool m_dataMissing = false;
+    bool m_videoShown = false; // the live session has shown a picture or played sound
+    bool m_encrypted = false;  // its streams come scrambled
+    QElapsedTimer m_streamStart;
+    bool m_pmtScrambled = false; // the PMT of the channel names a CA system
     QHash<QString, quint32> m_bootIds; // per server UUID
     QString m_playingFile;
     int m_currentServer = -1;
