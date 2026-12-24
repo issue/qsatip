@@ -1109,6 +1109,10 @@ void Session::subtitlePacket(const AVPacket *packet)
 
 void Session::queueSubtitle(double at, Subtitle sub)
 {
+    // A new subtitle replaces what was due after it, such as the clear at
+    // the end of a DVB page's timeout, which would hold up the queue.
+    while (!m_subtitles.empty() && m_subtitles.back().at > at)
+        m_subtitles.pop_back();
     m_subtitles.push_back({at, std::move(sub)});
     // Subtitles come well ahead of their time, but not this far.
     while (m_subtitles.size() > 64)
