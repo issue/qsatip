@@ -7,7 +7,10 @@
 
 #include <QObject>
 #include <QPointer>
+#include <QTemporaryDir>
 #include <QVariantMap>
+
+#include <memory>
 
 // A channel scan on the current server, for the scan dialog.
 class ScanController : public QObject
@@ -126,6 +129,7 @@ private:
     bool m_locked = false;
     bool m_detecting = false;
     bool m_updatingTables = false;
+    std::unique_ptr<QTemporaryDir> m_tablesDir;
     QString m_tablesMessage;
     satip::ScanTables m_tables;
 };

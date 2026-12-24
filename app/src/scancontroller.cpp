@@ -10,11 +10,10 @@
 #if QT_CONFIG(process)
 #include <QProcess>
 #endif
-#include <QTemporaryDir>
-
-#include <functional>
 #include <QSettings>
 #include <QStandardPaths>
+
+#include <functional>
 
 using namespace satip;
 using namespace Qt::StringLiterals;
@@ -60,18 +59,18 @@ void ScanController::updateTables()
     m_tablesMessage = tr("Downloading…");
     emit tablesChanged();
 
-    auto *tmp = new QTemporaryDir;
-    auto fail = [this, tmp](const QString &why) {
-        delete tmp;
+    m_tablesDir = std::make_unique<QTemporaryDir>();
+    auto fail = [this](const QString &why) {
+        m_tablesDir.reset();
         m_updatingTables = false;
         m_tablesMessage = tr("Update failed: %1").arg(why);
         emit tablesChanged();
     };
     // curl and tar come with macOS, Linux and Windows 10 and later. curl also
     // speaks TLS 1.3, which linuxtv.org needs and Secure Transport lacks.
-    auto run = [this, tmp](const QString &program, const QStringList &args, std::function<void(QString)> next) {
+    auto run = [this](const QString &program, const QStringList &args, std::function<void(QString)> next) {
         auto *p = new QProcess(this);
-        p->setWorkingDirectory(tmp->path());
+        p->setWorkingDirectory(m_tablesDir->path());
         connect(p, &QProcess::finished, this, [p, next](int code, QProcess::ExitStatus status) {
             p->deleteLater();
             const QString err = QString::fromLocal8Bit(p->readAllStandardError()).trimmed();
@@ -87,13 +86,13 @@ void ScanController::updateTables()
     };
     run(u"curl"_s, {u"-fsSL"_s, u"--max-time"_s, u"120"_s, u"-o"_s, u"tables.tar.bz2"_s,
                     u"https://linuxtv.org/downloads/dtv-scan-tables/dtv-scan-tables-LATEST.tar.bz2"_s},
-        [this, tmp, fail, run](const QString &error) {
+        [this, fail, run](const QString &error) {
             if (!error.isEmpty())
                 return fail(error);
             m_tablesMessage = tr("Unpacking…");
             emit tablesChanged();
-            run(u"tar"_s, {u"-xjf"_s, u"tables.tar.bz2"_s}, [this, tmp, fail](const QString &error) {
-                const QString base = tmp->filePath(u"usr/share/dvb"_s);
+            run(u"tar"_s, {u"-xjf"_s, u"tables.tar.bz2"_s}, [this, fail](const QString &error) {
+                const QString base = m_tablesDir->filePath(u"usr/share/dvb"_s);
                 if (!error.isEmpty() || !QDir(base + u"/dvb-s"_s).exists())
                     return fail(error.isEmpty() ? tr("unexpected contents") : error);
                 const QString target = tableRoots().first();
@@ -109,7 +108,7 @@ void ScanController::updateTables()
                 QFile source(target + u"/SOURCE"_s);
                 if (source.open(QIODevice::WriteOnly))
                     source.write("Downloaded from https://linuxtv.org/downloads/dtv-scan-tables/\n");
-                delete tmp;
+                m_tablesDir.reset();
                 m_tables = ScanTables(tableRoots());
                 m_updatingTables = false;
                 m_tablesMessage.clear();
@@ -243,6 +242,15 @@ QString ScanController::defaultCountry(const QString &system) const
 ScanController::~ScanController()
 {
     delete m_scanner;
+#if QT_CONFIG(process)
+    // An update still running: Windows can't remove its folder before it ends.
+    const auto processes = findChildren<QProcess *>();
+    for (QProcess *p : processes) {
+        p->disconnect(this);
+        p->kill();
+        p->waitForFinished(1000);
+    }
+#endif
 }
 
 void ScanController::setServer(const QString &host, quint16 rtspPort, const QStringList &systems)
