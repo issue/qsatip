@@ -36,12 +36,25 @@ QByteArray packets(int count)
     QByteArray out;
     for (int i = 0; i < count; ++i) {
         QByteArray p(188, '\xff');
-        const quint16 pid = pids[n++ % 4];
+        const quint16 pid = pids[n % 4];
         p[0] = 0x47;
         p[1] = char(pid >> 8);
         p[2] = char(pid & 0xff);
-        p[3] = 0x10;
+        p[3] = char(0x10 | (n / 4 & 0x0f)); // the continuity counter
+        p[4] = char(n / 64);
+        ++n;
         out += p;
+    }
+    return out;
+}
+
+// The same, with every packet twice.
+QByteArray doubledPackets(int count)
+{
+    QByteArray out;
+    for (int i = 0; i < count / 2; ++i) {
+        const QByteArray p = packets(1);
+        out += p + p;
     }
     return out;
 }
@@ -97,6 +110,25 @@ private slots:
         qRegisterMetaType<satip::Error>();
         qRegisterMetaType<satip::SignalStatus>();
         qRegisterMetaType<satip::Stream::State>();
+    }
+
+    // A server that sends each packet twice: the copies go.
+    void duplicatePackets()
+    {
+        FakeRtspServer server;
+        server.tsSource = [](const QByteArray &, int count) { return doubledPackets(count); };
+        StreamBroker broker;
+        StreamLease *a = broker.acquire(options(server), tune(610, {0, 100}), QStringLiteral("A"));
+        QVERIFY(waitFor([a] { return a->isReady(); }));
+        a->buffer()->clear();
+        QTest::qWait(300);
+        const QByteArray ts = a->buffer()->readAll();
+        QVERIFY(ts.size() > 188 * 20);
+        for (qsizetype i = 188; i + 188 <= ts.size(); i += 188)
+            QVERIFY(ts.mid(i, 188) != ts.mid(i - 188, 188));
+        QVERIFY(a->buffer()->pidStatistics().size() > 0);
+        for (const satip::TsPidStatistics &st : a->buffer()->pidStatistics())
+            QCOMPARE(st.continuityErrors, quint64(0));
     }
 
     // Two users of one transponder share a session and get only their PIDs.

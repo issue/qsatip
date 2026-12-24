@@ -7,6 +7,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <cstring>
 
 Q_LOGGING_CATEGORY(lcBroker, "qsatip.broker")
 
@@ -334,9 +335,31 @@ void StreamBroker::dispatch(Session *s)
 {
     if (!s->stream)
         return;
-    const QByteArray data = s->stream->readAll();
+    QByteArray data = s->stream->readAll();
     if (data.isEmpty())
         return;
+    // A packet may come twice (ISO/IEC 13818-1, 2.4.3.3); the copy goes.
+    // Some servers send every packet of a PID twice after a retune.
+    {
+        QByteArray kept;
+        kept.reserve(data.size());
+        const int count = int(data.size() / TsBuffer::TsPacketSize);
+        for (int i = 0; i < count; ++i) {
+            const char *p = data.constData() + i * TsBuffer::TsPacketSize;
+            const quint16 pid = quint16((uchar(p[1]) & 0x1f) << 8 | uchar(p[2]));
+            const bool payload = uchar(p[3]) & 0x10;
+            if (pid != 0x1fff && payload) {
+                QByteArray &last = s->lastPacket[pid];
+                if (last.size() == TsBuffer::TsPacketSize && std::memcmp(last.constData(), p, TsBuffer::TsPacketSize) == 0)
+                    continue;
+                if (last.size() != TsBuffer::TsPacketSize)
+                    last.resize(TsBuffer::TsPacketSize);
+                std::memcpy(last.data(), p, TsBuffer::TsPacketSize);
+            }
+            kept.append(p, TsBuffer::TsPacketSize);
+        }
+        data = kept;
+    }
     QList<StreamLease *> leases;
     for (const auto &l : std::as_const(s->leases)) {
         if (l && l->m_ready)

@@ -89,6 +89,7 @@ private:
         satip::TuneRequest requested; // what the leases need, with PIDs
         QString sent;                 // the query the server last got
         bool opened = false;
+        QHash<quint16, QByteArray> lastPacket; // per PID, to drop duplicates
     };
 
     Session *sessionOf(const StreamLease *lease);
