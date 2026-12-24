@@ -329,9 +329,12 @@ std::vector<LogoChoice> searchLogos(const std::string &text);
 std::string channelLogo(int channelIndex);
 void setChannelLogo(int channelIndex, const std::string &path);
 
-// The last lines of the log, with debug output of the core, for bug reports.
+// The last lines of the log, for bug reports. The detailed log adds the
+// debug output of the core; it is off unless switched on, and saved.
 std::string logText();
 void clearLog();
+bool detailedLog();
+void setDetailedLog(bool on);
 
 void play(int channelIndex);
 void stop();

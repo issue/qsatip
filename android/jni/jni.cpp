@@ -368,6 +368,8 @@ const QHash<QString, Call> &calls()
         // Log
         {"logText", [](const Args &) { return QJsonValue(q(logText())); }},
         {"clearLog", none([](const Args &) { clearLog(); })},
+        {"detailedLog", [](const Args &) { return QJsonValue(detailedLog()); }},
+        {"setDetailedLog", none([](const Args &a) { setDetailedLog(b(a, 0)); })},
         // Playback
         {"play", none([](const Args &a) { play(i(a, 0)); })},
         {"stop", none([](const Args &) { stop(); })},

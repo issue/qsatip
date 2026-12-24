@@ -15,6 +15,7 @@
 #include <QDateTime>
 #include <QLoggingCategory>
 #include <QPointer>
+#include <QSettings>
 #include <QTimer>
 #include <QtPlugin>
 
@@ -195,6 +196,25 @@ void clearLog()
     logLines.clear();
 }
 
+namespace {
+void applyLogRules(bool detailed)
+{
+    QLoggingCategory::setFilterRules(detailed ? QStringLiteral("satip.*.debug=true\nqsatip.*.debug=true")
+                                              : QString());
+}
+}
+
+bool detailedLog()
+{
+    return QSettings().value(QStringLiteral("log/debug")).toBool();
+}
+
+void setDetailedLog(bool on)
+{
+    QSettings().setValue(QStringLiteral("log/debug"), on);
+    applyLogRules(on);
+}
+
 void start(ChangeHandler handler, void *context)
 {
     Core &c = core();
@@ -202,7 +222,6 @@ void start(ChangeHandler handler, void *context)
         return;
     initResources();
     defaultHandler = qInstallMessageHandler(keepLog);
-    QLoggingCategory::setFilterRules(QStringLiteral("satip.*.debug=true\nqsatip.*.debug=true"));
     c.handler = handler;
     c.context = context;
 
@@ -219,6 +238,7 @@ void start(ChangeHandler handler, void *context)
     qunsetenv("QT_EVENT_DISPATCHER_CORE_FOUNDATION");
     QCoreApplication::setApplicationName(QStringLiteral("qsatip"));
     QCoreApplication::setOrganizationName(QStringLiteral("qsatip"));
+    applyLogRules(detailedLog());
 
     c.notifyTimer.setSingleShot(true);
     c.notifyTimer.setInterval(0);

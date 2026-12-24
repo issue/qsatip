@@ -311,6 +311,8 @@ object Core {
 
     fun logText() = call("logText") as String
     fun clearLog() = call("clearLog")
+    fun detailedLog() = call("detailedLog") as Boolean
+    fun setDetailedLog(on: Boolean) = call("setDetailedLog", on)
 
     // Playback
 

@@ -484,14 +484,14 @@ ToolWindow {
                 Switch {
                     text: qsTr("Detailed log of the protocol and the app")
                     checked: logSettings.debug
-                    onToggled: logSettings.debug = checked
+                    onToggled: { logSettings.debug = checked; Tv.setDetailedLog(checked) }
                 }
                 Switch {
                     text: qsTr("Write the log to a file")
                     checked: logSettings.file
                     onToggled: logSettings.file = checked
                 }
-                Note { text: qsTr("Both take effect at the next start. The file is written anew each time:") }
+                Note { text: qsTr("Turn on the detailed log only when asked for it. The file starts with the next start of the app and is written anew each time:") }
                 RowLayout {
                     Label {
                         text: Tv.logFilePath()

@@ -148,6 +148,11 @@ private fun SettingsHome(tv: TvState, open: (String) -> Unit) {
                 onClick = { open("log") },
                 supportingContent = { Text("What the app did, to send along when something goes wrong.") },
             ) { Text("Log") }
+            var detailed by remember { mutableStateOf(Core.detailedLog()) }
+            ListItem(
+                supportingContent = { Text("Turn it on only when asked for it.") },
+                trailingContent = { Switch(detailed, { detailed = it; Core.setDetailedLog(it) }) },
+            ) { Text("Detailed log") }
 
             SectionHeader("About")
             val version = remember {

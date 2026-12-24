@@ -291,6 +291,11 @@ QVariantMap TvController::serverDetails(int row) const
             {QStringLiteral("web"), d.presentationUrl.isValid() ? s->location.resolved(d.presentationUrl).toString() : QString()}};
 }
 
+void TvController::setDetailedLog(bool on)
+{
+    QLoggingCategory::setFilterRules(on ? QStringLiteral("satip.*.debug=true\nqsatip.*.debug=true") : QString());
+}
+
 QString TvController::logFilePath()
 {
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/qsatip.log");

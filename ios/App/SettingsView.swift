@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Baris Altuncay
 // SPDX-License-Identifier: GPL-3.0-or-later
+import QSatipCore
 import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var core: TvCore
     @State private var address = ""
     @State private var scanning = false
+    @State private var detailedLog = qsatip.detailedLog()
 
     var body: some View {
         NavigationStack {
@@ -124,8 +126,10 @@ struct SettingsView: View {
 
                 Section {
                     NavigationLink("Log") { LogView() }
+                    Toggle("Detailed log", isOn: $detailedLog)
+                        .onChange(of: detailedLog) { _, on in qsatip.setDetailedLog(on) }
                 } footer: {
-                    Text("What the app did, to send along when something goes wrong.")
+                    Text("What the app did, to send along when something goes wrong. Turn on the detailed log only when asked for it.")
                 }
 
                 Section("About") {
