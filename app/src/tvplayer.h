@@ -86,6 +86,7 @@ public:
     QString audioDevice() const { return m_audioDevice; }
     void setAudioDevice(const QString &device);
     Q_INVOKABLE QVariantList audioDevices() const;
+    Q_INVOKABLE static QString ffmpegVersion();
     // {code, name} of common broadcast languages, sorted by name.
     Q_INVOKABLE QVariantList languageChoices() const;
 

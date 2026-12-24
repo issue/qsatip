@@ -601,6 +601,11 @@ void TvPlayer::setAudioDevice(const QString &device)
     emit audioDeviceChanged();
 }
 
+QString TvPlayer::ffmpegVersion()
+{
+    return QString::fromLatin1(av_version_info());
+}
+
 QVariantList TvPlayer::audioDevices() const
 {
     return Speaker::devices();

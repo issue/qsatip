@@ -52,7 +52,49 @@ ToolWindow {
     }
 
     readonly property var sections: [qsTr("General"), qsTr("Playback"), qsTr("Servers"), qsTr("Antenna"),
-                                      qsTr("Recording"), qsTr("Logos"), qsTr("Logging")]
+                                      qsTr("Recording"), qsTr("Logos"), qsTr("Logging"), qsTr("About")]
+
+    // Parts of the app from elsewhere; files name texts in the licenses folder.
+    readonly property var qtVersion: Tv.versions().qt
+    readonly property var licensedParts: [
+        { section: qsTr("qsatip"), name: "qsatip and libsatip", version: Tv.versions().app, license: "GPL-3.0-or-later",
+          source: "https://github.com/issue/qsatip", files: ["GPL-3.0"] },
+        { section: qsTr("Qt"), name: "Qt", version: qtVersion, license: "LGPL-3.0-only",
+          source: "https://download.qt.io/archive/qt/",
+          note: qsTr("Qt's libraries are separate files in the app and can be replaced with a changed build of the same version."),
+          files: ["LGPL-3.0", "GPL-3.0"] },
+    ].concat([
+        ["BLAKE2", "blake2"], ["Double Conversion", "doubleconversion"], ["Easing Equations", "easing"],
+        ["forkfd", "forkfd"], ["MD4", "md4"], ["MD5", "md5"], ["PCRE2", "pcre2"], ["PCRE2 sljit", "pcre2-sljit"],
+        ["Core Foundation event dispatcher", "qeventdispatcher-cf"], ["SHA-384, SHA-512 (RFC 6234)", "rfc6234"],
+        ["SHA-1", "sha1"], ["SHA-3 endian", "sha3-endian"], ["SHA-3 Keccak", "sha3-keccak"], ["SipHash", "siphash"],
+        ["Apache Tika MIME types", "tika-mimetypes"], ["TinyCBOR", "tinycbor"], ["tl::expected", "tlexpected"],
+        ["Unicode Character Database", "unicode-character-database"], ["Unicode CLDR", "unicode-cldr"],
+        ["zlib", "zlib"], ["libpsl", "libpsl"], ["Public Suffix List", "psl-data"], ["SQLite", "sqlite"],
+        ["Adobe Glyph List For New Fonts", "aglfn"], ["Cocoa platform plugin", "cocoa-platform-plugin"],
+        ["D3D12 Memory Allocator", "d3d12memoryallocator"], ["DejaVu Fonts", "dejayvu"],
+        ["Emoji Segmenter", "emoji-segmenter"], ["FreeType", "freetype"], ["FreeType BDF support", "freetype-bdf"],
+        ["FreeType PCF support", "freetype-pcf"], ["FreeType zlib", "freetype-zlib"],
+        ["FreeType anti-aliasing rasterizer", "grayraster"], ["HarfBuzz", "harfbuzz-ng"],
+        ["sRGB colour profile", "icc-srgb-color-profile"], ["libjpeg-turbo", "libjpeg"], ["libpng", "libpng"],
+        ["MD4C", "md4c"], ["OpenGL ES 2 headers", "opengl-es2-headers"], ["OpenGL headers", "opengl-headers"],
+        ["Pixman", "pixman"], ["D3D12 mipmap generator", "rhi-miniengine-d3d12-mipmap"],
+        ["Smooth scaling algorithm", "smooth-scaling-algorithm"], ["Vulkan API Registry", "vulkan-xml-spec"],
+        ["Vulkan Memory Allocator", "vulkanmemoryallocator"], ["WebGradients", "webgradients"],
+        ["Wintab API", "wintab"], ["XCB-XInput", "xcb-xinput"], ["X Server helper", "xserverhelper"],
+        ["JavaScriptCore Macro Assembler", "masm"], ["Yoga", "yoga"],
+        ["Shadow values from Angular Material", "shadow-angular-material"],
+    ].map(p => ({ section: qsTr("Qt"), name: p[0], version: qsTr("in Qt"), license: qsTr("see text"), source: "",
+                  files: ["qt-" + p[1]] }))).concat([
+        { section: qsTr("Playback"), name: "FFmpeg", version: player.ffmpegVersion(), license: "LGPL-2.1-or-later",
+          source: "https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz",
+          note: qsTr("Built without its GPL parts, by packaging/build-ffmpeg.sh."), files: ["ffmpeg", "LGPL-2.1"] },
+        { section: qsTr("Playback"), name: "miniaudio", version: "0.11.26", license: "Unlicense or MIT-0",
+          source: "https://github.com/mackron/miniaudio", files: ["miniaudio"] },
+        { section: qsTr("Data"), name: "dtv-scan-tables", version: qsTr("snapshot of 2026-06-28"),
+          license: "GPL-2.0 and LGPL-2.1", source: "https://git.linuxtv.org/dtv-scan-tables.git",
+          note: qsTr("Tuning data for the channel search."), files: ["GPL-2.0", "LGPL-2.1"] },
+    ])
 
     RowLayout {
         anchors.fill: parent
@@ -470,7 +512,64 @@ ToolWindow {
                 }
                 Item { Layout.fillHeight: true }
             }
+
+            // About.
+            Page {
+                Label {
+                    text: "qsatip " + Tv.versions().app
+                    font.pixelSize: 20
+                    font.bold: true
+                }
+                Note {
+                    text: qsTr("A SAT>IP client. Copyright 2026 Baris Altuncay. Free software under the GNU General Public License, version 3 or later.")
+                }
+                Label {
+                    text: "<a href=\"https://github.com/issue/qsatip\">github.com/issue/qsatip</a>"
+                    onLinkActivated: link => Qt.openUrlExternally(link)
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                }
+                Section { text: qsTr("Licences") }
+                Note { text: qsTr("qsatip is built with these parts from others. Click one for its licence.") }
+                Repeater {
+                    model: dialog.licensedParts
+                    ColumnLayout {
+                        id: entry
+                        required property var modelData
+                        required property int index
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Section {
+                            visible: entry.index === 0 || dialog.licensedParts[entry.index - 1].section !== entry.modelData.section
+                            text: entry.modelData.section
+                            opacity: 0.7
+                        }
+                        ItemDelegate {
+                            Layout.fillWidth: true
+                            onClicked: licenseWindow.show(entry.modelData)
+                            contentItem: ColumnLayout {
+                                spacing: 2
+                                Label {
+                                    text: entry.modelData.name + (entry.modelData.version ? "  ·  " + entry.modelData.version : "")
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    font.pixelSize: 12
+                                    opacity: 0.7
+                                    text: entry.modelData.license + (entry.modelData.note ? " — " + entry.modelData.note : "")
+                                          + (entry.modelData.source ? "\n" + entry.modelData.source : "")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    LicenseWindow {
+        id: licenseWindow
+        transientParent: dialog
     }
 
     QtObject {

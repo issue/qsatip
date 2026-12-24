@@ -9,6 +9,8 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QFileInfo>
+#include <QFile>
+#include <satip/version.h>
 #include <QLocale>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -281,6 +283,17 @@ QVariantMap TvController::serverDetails(int row) const
 QString TvController::logFilePath()
 {
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/qsatip.log");
+}
+
+QString TvController::licenseText(const QString &name)
+{
+    QFile file(QStringLiteral(":/licenses/") + name + QStringLiteral(".txt"));
+    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+}
+
+QVariantMap TvController::versions()
+{
+    return {{QStringLiteral("app"), satip::version()}, {QStringLiteral("qt"), QString::fromLatin1(qVersion())}};
 }
 
 void TvController::selectServer(int row)

@@ -86,7 +86,7 @@ qt_add_qml_module(qsatip
     URI QSatip
     VERSION 1.0
     QML_FILES qml/Main.qml qml/Osd.qml qml/PlayerControls.qml qml/ChannelSidebar.qml qml/ScanDialog.qml qml/TextDialog.qml qml/GuidePanel.qml qml/GuideGrid.qml qml/StreamInfo.qml qml/ChannelLogo.qml qml/LogoDialog.qml qml/SettingsDialog.qml qml/ServerDialog.qml
-        qml/RecordingsDialog.qml qml/TeletextPanel.qml qml/ChannelOverlay.qml qml/TvMenu.qml qml/WelcomeDialog.qml qml/AntennaSetup.qml qml/TrayIcon.qml qml/Icon.qml qml/ToolWindow.qml
+        qml/RecordingsDialog.qml qml/TeletextPanel.qml qml/ChannelOverlay.qml qml/TvMenu.qml qml/WelcomeDialog.qml qml/AntennaSetup.qml qml/TrayIcon.qml qml/Icon.qml qml/ToolWindow.qml qml/LicenseWindow.qml
 )
 
 # Qt's German texts (buttons, file dialogs), when Qt has them.
@@ -103,6 +103,13 @@ qt_add_translations(qsatip
     RESOURCE_PREFIX /i18n
     LUPDATE_OPTIONS -no-obsolete -locations none
 )
+
+# Licence texts for the About page, shared with the iOS and Android apps.
+file(GLOB license_files ${PROJECT_SOURCE_DIR}/licenses/*.txt)
+qt_add_resources(qsatip licenses
+    PREFIX /licenses
+    BASE ${PROJECT_SOURCE_DIR}/licenses
+    FILES ${license_files})
 
 qt_add_resources(qsatip icons
     PREFIX /icons
