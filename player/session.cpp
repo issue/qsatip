@@ -779,7 +779,12 @@ AVCodecContext *Session::openVideo(int index)
     avcodec_parameters_to_context(ctx, st->codecpar);
     ctx->pkt_timebase = st->time_base;
     m_hardwareFormat = AV_PIX_FMT_NONE;
-    const AVHWDeviceType type = m_options.hardware;
+    AVHWDeviceType type = m_options.hardware;
+    // VideoToolbox takes interlaced H.264 but returns broken, green
+    // pictures for its fields; SD decodes fast enough without it.
+    const AVFieldOrder order = st->codecpar->field_order;
+    if (type == AV_HWDEVICE_TYPE_VIDEOTOOLBOX && order != AV_FIELD_PROGRESSIVE && order != AV_FIELD_UNKNOWN)
+        type = AV_HWDEVICE_TYPE_NONE;
     for (int i = 0; type != AV_HWDEVICE_TYPE_NONE; ++i) {
         const AVCodecHWConfig *config = avcodec_get_hw_config(codec, i);
         if (!config)
