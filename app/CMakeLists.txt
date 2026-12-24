@@ -14,8 +14,9 @@ else()
         # Found directly, as Windows has no pkg-config.
         file(TO_CMAKE_PATH "${QSATIP_FFMPEG_DIR}" ffmpeg_dir)
         target_include_directories(qsatip_ffmpeg INTERFACE ${ffmpeg_dir}/include)
+        # With MSVC, FFmpeg puts its import libraries next to the DLLs in bin.
         foreach(lib ${ffmpeg_libs})
-            find_library(QSATIP_FFMPEG_${lib} NAMES ${lib} PATHS ${ffmpeg_dir}/lib NO_DEFAULT_PATH REQUIRED)
+            find_library(QSATIP_FFMPEG_${lib} NAMES ${lib} PATHS ${ffmpeg_dir}/lib ${ffmpeg_dir}/bin NO_DEFAULT_PATH REQUIRED)
             target_link_libraries(qsatip_ffmpeg INTERFACE ${QSATIP_FFMPEG_${lib}})
         endforeach()
         set(FFMPEG_LIBRARY_DIRS ${ffmpeg_dir}/lib)
