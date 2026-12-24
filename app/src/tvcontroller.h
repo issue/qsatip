@@ -55,6 +55,8 @@ class TvController : public QObject
     Q_PROPERTY(bool loadingChannels READ loadingChannels NOTIFY loadingChannelsChanged)
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
     Q_PROPERTY(bool streaming READ streaming NOTIFY statsChanged)
+    // Playing, but no data comes: the picture stands still.
+    Q_PROPERTY(bool dataMissing READ dataMissing NOTIFY statsChanged)
     Q_PROPERTY(bool hasSignal READ hasSignal NOTIFY statsChanged)
     Q_PROPERTY(bool locked READ locked NOTIFY statsChanged)
     Q_PROPERTY(int signalLevel READ signalLevel NOTIFY statsChanged)
@@ -114,6 +116,7 @@ public:
     bool loadingChannels() const { return m_loadingChannels; }
     QString message() const { return m_message; }
     bool streaming() const;
+    bool dataMissing() const { return m_dataMissing; }
     bool hasSignal() const { return m_signal.has_value(); }
     bool locked() const { return m_signal && m_signal->lock; }
     int signalLevel() const { return m_signal ? qRound(m_signal->levelPercent()) : 0; }
@@ -221,6 +224,7 @@ private:
     void watchStream(satip::Stream *stream);
     void loadIntoPlayer();
     void setMessage(const QString &message);
+    void setDataMissing(bool missing);
     void updateStats();
     void restoreLastChannel();
 
@@ -259,6 +263,7 @@ private:
     QTimer m_stallTimer;
     int m_reconnectAttempts = 0;
     QElapsedTimer m_lastSignal; // the last RTCP report of the live session
+    bool m_dataMissing = false;
     QHash<QString, quint32> m_bootIds; // per server UUID
     QString m_playingFile;
     int m_currentServer = -1;

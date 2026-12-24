@@ -36,7 +36,8 @@ struct PlayerView: View {
                     .ignoresSafeArea()
             }
 
-            if !core.status.videoRunning && !core.ended {
+            // Before the first picture, or while no data comes and the picture stands still.
+            if (!core.status.videoRunning && !core.ended) || (recording == nil && core.status.dataMissing) {
                 VStack(spacing: 12) {
                     ProgressView().tint(.white)
                     if recording == nil && !core.status.message.isEmpty {

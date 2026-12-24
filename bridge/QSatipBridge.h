@@ -62,6 +62,8 @@ struct Status
     // A short note, such as "Tuning…" or "No signal".
     std::string message;
     bool streaming = false;
+    // Playing, but no data comes: the picture stands still.
+    bool dataMissing = false;
     bool videoRunning = false;
     bool paused = false;
     bool hasSignal = false;

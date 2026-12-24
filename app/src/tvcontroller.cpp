@@ -182,6 +182,15 @@ void TvController::videoStarted()
 {
     qCInfo(lcTv) << "video running";
     setMessage({});
+    setDataMissing(false);
+}
+
+void TvController::setDataMissing(bool missing)
+{
+    if (missing == m_dataMissing)
+        return;
+    m_dataMissing = missing;
+    emit statsChanged();
 }
 
 std::shared_ptr<satip::TsBuffer> TvController::streamBuffer() const
@@ -825,6 +834,7 @@ void TvController::watchStream(Stream *stream)
         m_stream->disconnect(this);
     m_stallTimer.stop();
     m_lastSignal.invalidate();
+    setDataMissing(false);
     m_stream = stream;
     m_lastBytes = 0;
     if (!stream)
@@ -852,8 +862,12 @@ void TvController::watchStream(Stream *stream)
     connect(stream, &Stream::aliveChanged, this, [this](bool alive) {
         if (alive) {
             m_stallTimer.stop();
+            if (m_dataMissing && m_message == tr("No data from the server"))
+                setMessage({});
+            setDataMissing(false);
         } else if (m_stream->state() == Stream::State::Playing) {
             setMessage(tr("No data from the server"));
+            setDataMissing(true);
             m_stallTimer.start();
         }
     });
@@ -1294,6 +1308,7 @@ void TvController::stop()
     m_reconnectTimer.stop();
     m_stallTimer.stop();
     m_reconnectAttempts = 0;
+    setDataMissing(false);
     if (m_player)
         m_player->stop();
     dropStream();

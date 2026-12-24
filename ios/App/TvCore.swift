@@ -138,6 +138,8 @@ struct StatusItem {
     var loadingChannels = false
     var message = ""
     var streaming = false
+    /// Playing, but no data comes: the picture stands still.
+    var dataMissing = false
     var videoRunning = false
     var paused = false
     var hasSignal = false
@@ -585,7 +587,7 @@ final class TvCore: ObservableObject {
                 currentServer: Int(s.currentServer), currentChannel: Int(s.currentChannel),
                 channelName: String(s.channelName), channelNumber: Int(s.channelNumber),
                 loadingChannels: s.loadingChannels, message: String(s.message),
-                streaming: s.streaming, videoRunning: s.videoRunning, paused: s.paused,
+                streaming: s.streaming, dataMissing: s.dataMissing, videoRunning: s.videoRunning, paused: s.paused,
                 hasSignal: s.hasSignal, locked: s.locked, signalLevel: Int(s.signalLevel),
                 signalQuality: Int(s.signalQuality), nowTitle: String(s.nowTitle),
                 nowTime: String(s.nowTime), nowProgress: s.nowProgress,

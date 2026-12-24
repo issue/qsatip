@@ -121,6 +121,7 @@ QJsonObject json(const Status &v)
             {"loadingChannels", v.loadingChannels},
             {"message", q(v.message)},
             {"streaming", v.streaming},
+            {"dataMissing", v.dataMissing},
             {"videoRunning", v.videoRunning},
             {"paused", v.paused},
             {"hasSignal", v.hasSignal},

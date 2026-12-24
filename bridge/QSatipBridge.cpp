@@ -952,6 +952,7 @@ Status status()
     s.loadingChannels = tv->loadingChannels();
     s.message = str(tv->message());
     s.streaming = tv->streaming();
+    s.dataMissing = tv->dataMissing();
     s.videoRunning = c.videoRunning;
     s.paused = c.paused;
     s.hasSignal = tv->hasSignal();

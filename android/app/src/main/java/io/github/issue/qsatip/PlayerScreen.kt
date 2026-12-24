@@ -119,7 +119,8 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
             )
             Subtitles(player)
         }
-        if (!player.showing) {
+        // Before the first picture, or while no data comes and the picture stands still.
+        if (!player.showing || (live && tv.status.dataMissing)) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = Color.White)
                 if (live && tv.status.message.isNotEmpty() && !pictureInPicture) {

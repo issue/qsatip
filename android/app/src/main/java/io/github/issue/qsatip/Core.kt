@@ -57,6 +57,7 @@ data class Status(
     val nextTitle: String = "",
     val nextTime: String = "",
     val recordingCurrent: Boolean = false,
+    val dataMissing: Boolean = false,
 )
 
 data class GuideEvent(
@@ -324,7 +325,7 @@ object Core {
             it.getBoolean("hasSignal"), it.getBoolean("locked"), it.getInt("signalLevel"),
             it.getInt("signalQuality"), it.getDouble("bitrate"), it.getString("nowTitle"),
             it.getString("nowTime"), it.getDouble("nowProgress"), it.getString("nextTitle"),
-            it.getString("nextTime"), it.getBoolean("recordingCurrent"),
+            it.getString("nextTime"), it.getBoolean("recordingCurrent"), it.getBoolean("dataMissing"),
         )
     }
     /** From the player: the picture shows. info is like "720×576 MPEG-2". */
