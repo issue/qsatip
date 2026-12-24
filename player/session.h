@@ -110,6 +110,9 @@ public:
     virtual std::unique_ptr<HardwareVideo> makeHardwareVideo(const AVStream *) { return nullptr; }
     // Draws a picture decoded by FFmpeg, on the drawing thread.
     virtual void draw(const AVFrame *frame) = 0;
+    // draw() takes frames of Options::hardware as they are, such as
+    // VideoToolbox's pixel buffers, when they need no deinterlacing.
+    virtual bool drawsHardwareFrames() const { return false; }
     // The picture's size with its pixel aspect applied.
     virtual void videoSize(int, int) {}
     // The first picture or sound plays: "1920×1080 H.264", or "radio".

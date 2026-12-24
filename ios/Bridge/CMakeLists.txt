@@ -4,7 +4,13 @@
 find_package(Qt6 6.5 REQUIRED COMPONENTS Network Sql)
 qt_import_plugins(qsatip_bridge INCLUDE Qt6::QSQLiteDriverPlugin Qt6::QSecureTransportBackendPlugin)
 
+# The shared player, against FFmpeg's headers; the libraries come with
+# MPVKit in the app.
+add_library(qsatip_ffmpeg INTERFACE)
+target_include_directories(qsatip_ffmpeg INTERFACE ${QSATIP_IOS_FFMPEG})
+add_subdirectory(${PROJECT_SOURCE_DIR}/player player)
+
 # Never built: its link line lists everything the app has to link, for
 # build-core.sh to put into one library.
 add_executable(qsatip_bridge_deps EXCLUDE_FROM_ALL deps.cpp)
-target_link_libraries(qsatip_bridge_deps PRIVATE qsatip_bridge)
+target_link_libraries(qsatip_bridge_deps PRIVATE qsatip_bridge qsatip_player)

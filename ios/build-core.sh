@@ -11,7 +11,7 @@ src=$(dirname "$here")
 out=${2:-$src/build-ios-core}
 host=$qt/macos
 
-# FFmpeg's headers for the app's own player, from the MPVKit release the
+# FFmpeg's headers for the shared player, from the MPVKit release the
 # app links (LGPL build).
 ffmpeg_base=https://github.com/mpvkit/MPVKit/releases/download/1.1.1
 ffmpeg_libs="
@@ -46,8 +46,8 @@ for target in ios_device:device:iphoneos:arm64 ios_simulator_arm64:simulator:iph
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_OSX_SYSROOT="$sysroot" -DCMAKE_OSX_ARCHITECTURES="$arch" \
         -DQT_HOST_PATH="$host" \
-        -DSATIP_BUILD_CLI=OFF -DSATIP_BUILD_TESTS=OFF >/dev/null
-    cmake --build "$out/$name" -j "$(sysctl -n hw.ncpu)" --target qsatip_bridge
+        -DSATIP_BUILD_CLI=OFF -DSATIP_BUILD_TESTS=OFF -DQSATIP_IOS_FFMPEG="$out/ffmpeg/include" >/dev/null
+    cmake --build "$out/$name" -j "$(sysctl -n hw.ncpu)" --target qsatip_bridge qsatip_player
 
     # Everything the bridge needs, as listed on the link line of a test
     # program: our libraries, Qt's static frameworks and plugins, and their
@@ -78,7 +78,8 @@ done
 headers="$out/headers"
 rm -rf "$headers" "$out/QSatipCore.xcframework"
 mkdir -p "$headers"
-cp "$src/bridge/QSatipBridge.h" "$src/bridge/TsSource.h" "$src/player/source.h" "$headers/"
+cp "$src/bridge/QSatipBridge.h" "$src/bridge/TsSource.h" "$src/player/source.h" "$src/player/session.h" \
+    "$src/player/sound.h" "$headers/"
 cat > "$headers/module.modulemap" <<'MAP'
 module QSatipCore {
     header "QSatipBridge.h"

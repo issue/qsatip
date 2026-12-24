@@ -9,7 +9,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, readonly) NSInteger streamIndex;
 /// Like "German · Dolby Digital 5.1".
 @property (nonatomic, readonly) NSString *title;
-/// Like "de"; empty when the stream doesn't say.
+/// ISO 639-2, like "deu"; empty when the stream doesn't say.
 @property (nonatomic, readonly) NSString *language;
 @end
 
@@ -17,6 +17,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface TsSubtitleTrack : NSObject
 @property (nonatomic, readonly) NSInteger trackId;
 @property (nonatomic, readonly) NSString *title;
+/// ISO 639-2, like "deu".
 @property (nonatomic, readonly) NSString *language;
 @end
 
@@ -29,9 +30,9 @@ typedef NS_ENUM(NSInteger, TsPlayerMode) {
     TsPlayerModeFile,
 };
 
-/// Plays the core's live stream or a recording: FFmpeg reads and decodes it
-/// (with VideoToolbox where it can), AVFoundation shows the picture in the
-/// layer and plays the sound in sync with it.
+/// Plays the core's live stream or a recording with the player the apps
+/// share: FFmpeg reads and decodes it (with VideoToolbox where it can), the
+/// layer shows each picture at its time, and Core Audio plays the sound.
 @interface TsPlayer : NSObject
 
 - (instancetype)initWithLayer:(AVSampleBufferDisplayLayer *)layer NS_DESIGNATED_INITIALIZER;
@@ -66,18 +67,23 @@ typedef NS_ENUM(NSInteger, TsPlayerMode) {
 /// Timeshift: back to the live edge.
 - (void)goLive;
 
-/// The language to pick, like "de"; nil for the system's languages.
-@property (nonatomic, copy, nullable) NSString *preferredAudioLanguage;
+/// Sound languages in order of preference, ISO 639-2 like "deu". Applies
+/// from the next restart.
+@property (nonatomic, copy) NSArray<NSString *> *languages;
 - (void)selectAudioTrack:(NSInteger)streamIndex;
 /// Called on the main thread when the tracks or the choice change.
 @property (nonatomic, copy, nullable) void (^tracksChanged)(NSArray<TsAudioTrack *> *tracks, NSInteger selected);
 
-/// Subtitles in this language come on by themselves; nil for none.
+/// Subtitles in this language (ISO 639-2) come on by themselves; nil for none.
 @property (nonatomic, copy, nullable) NSString *preferredSubtitleLanguage;
 /// -1 turns them off.
 - (void)selectSubtitleTrack:(NSInteger)trackId;
 /// Called on the main thread; selected is -1 while they are off.
 @property (nonatomic, copy, nullable) void (^subtitleTracksChanged)(NSArray<TsSubtitleTrack *> *tracks, NSInteger selected);
+
+/// Off while nothing shows the picture, as in the background without
+/// Picture in Picture: only the sound plays, and no video is decoded.
+@property (nonatomic) BOOL videoShown;
 
 /// Subtitles show in this layer. Lay it over the picture, sized as videoSize.
 @property (nonatomic, readonly) CALayer *subtitleLayer;

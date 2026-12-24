@@ -217,12 +217,13 @@ final class TvCore: ObservableObject {
             MainActor.assumeIsolated { core.refresh(Int(changes)) }
         }, context)
         _ = pictureInPicture
-        player.preferredAudioLanguage = UserDefaults.standard.string(forKey: "audioLanguage")
+        player.languages = Self.soundLanguages()
         player.tracksChanged = { [weak self] tracks, selected in
             self?.audioTracks = tracks
             self?.selectedAudio = selected
         }
         player.preferredSubtitleLanguage = UserDefaults.standard.string(forKey: "subtitleLanguage")
+            .flatMap(Self.alpha3)
         player.subtitleTracksChanged = { [weak self] tracks, selected in
             self?.subtitleTracks = tracks
             self?.selectedSubtitles = selected
@@ -244,6 +245,20 @@ final class TvCore: ObservableObject {
             let core = Unmanaged<TvCore>.fromOpaque(context!).takeUnretainedValue()
             MainActor.assumeIsolated { core.player.restart() }
         }, context)
+        // In the background only the sound plays, unless Picture in Picture
+        // shows the picture.
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil,
+                           queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.pipActive else { return }
+                self.player.videoShown = false
+            }
+        }
+        center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil,
+                           queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.player.videoShown = true }
+        }
     }
 
     var currentServer: ServerItem? {
@@ -433,8 +448,25 @@ final class TvCore: ObservableObject {
         player.selectAudioTrack(track.streamIndex)
         if !track.language.isEmpty {
             UserDefaults.standard.set(track.language, forKey: "audioLanguage")
-            player.preferredAudioLanguage = track.language
+            player.languages = Self.soundLanguages()
         }
+    }
+
+    /// As the player wants languages: ISO 639-2, such as "deu" for "de".
+    /// Earlier versions kept two letters.
+    private static func alpha3(_ code: String) -> String? {
+        if code.isEmpty { return nil }
+        return Locale.Language(identifier: code).languageCode?.identifier(.alpha3) ?? code
+    }
+
+    /// The sound chosen last, then the phone's languages.
+    private static func soundLanguages() -> [String] {
+        var languages: [String] = []
+        let chosen = UserDefaults.standard.string(forKey: "audioLanguage") ?? ""
+        for code in [chosen] + Locale.preferredLanguages {
+            if let code = alpha3(code), !languages.contains(code) { languages.append(code) }
+        }
+        return languages
     }
 
     /// nil turns them off. The choice is kept for the next channels too.

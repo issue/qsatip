@@ -1195,17 +1195,22 @@ void Session::videoFrame(AVFrame *frame)
     frame->pts = frame->best_effort_timestamp;
     if (frame->pts == AV_NOPTS_VALUE)
         return;
+    const AVRational tb = m_format->streams[m_videoIndex]->time_base;
+    const Deinterlace mode = m_deinterlace;
+    const bool interlaced = mode == Deinterlace::Always
+        || (mode == Deinterlace::Auto && (frame->flags & AV_FRAME_FLAG_INTERLACED));
     if (frame->format == m_hardwareFormat && m_hardwareFormat != AV_PIX_FMT_NONE) {
+        // As decoded, for a host that draws such frames itself.
+        if (!interlaced && m_host->drawsHardwareFrames()) {
+            queuePicture(frame, tb);
+            return;
+        }
         // Into memory, for the deinterlacer and for drawing.
         av_frame_unref(m_downloaded);
         if (av_hwframe_transfer_data(m_downloaded, frame, 0) < 0 || av_frame_copy_props(m_downloaded, frame) < 0)
             return;
         frame = m_downloaded;
     }
-    const AVRational tb = m_format->streams[m_videoIndex]->time_base;
-    const Deinterlace mode = m_deinterlace;
-    const bool interlaced = mode == Deinterlace::Always
-        || (mode == Deinterlace::Auto && (frame->flags & AV_FRAME_FLAG_INTERLACED));
     if (!interlaced || !setUpDeinterlacer(frame, tb, mode == Deinterlace::Always)) {
         queuePicture(frame, tb);
         return;
