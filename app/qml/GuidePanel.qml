@@ -54,23 +54,58 @@ Pane {
     Keys.onLeftPressed: browse(-1)
     Keys.onRightPressed: browse(1)
 
-    background: Rectangle { color: "#e8181818" }
+    background: Rectangle {
+        radius: 16
+        color: "#eb0f1115"
+        border.width: 1
+        border.color: "#14ffffff"
+    }
+    palette.windowText: "#e9eaee"
+    palette.text: "#e9eaee"
+
+    component Tab: AbstractButton {
+        id: tab
+        property bool current: false
+        Layout.fillWidth: true
+        implicitHeight: 30
+        hoverEnabled: true
+        font.pixelSize: 13
+        font.weight: Font.Medium
+        background: Rectangle { radius: 8; color: tab.current ? "#262a33" : "transparent" }
+        contentItem: Label {
+            text: tab.text
+            font: tab.font
+            color: tab.current ? "#e9eaee" : "#8d93a0"
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 10
-        spacing: 8
+        anchors.margins: 14
+        spacing: 10
 
         RowLayout {
             Layout.fillWidth: true
-            TabBar {
+            spacing: 8
+            Rectangle {
                 id: tabs
-                Layout.fillWidth: true
-                TabButton { text: qsTr("Channel") }
-                TabButton { text: qsTr("Search") }
+                property int currentIndex: 0
                 onCurrentIndexChanged: if (currentIndex === 1) searchField.forceActiveFocus()
+                Layout.fillWidth: true
+                implicitHeight: 36
+                radius: 10
+                color: "#1c1f26"
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    spacing: 2
+                    Tab { text: qsTr("Channel"); current: tabs.currentIndex === 0; onClicked: tabs.currentIndex = 0 }
+                    Tab { text: qsTr("Search"); current: tabs.currentIndex === 1; onClicked: tabs.currentIndex = 1 }
+                }
             }
-            CloseButton { onClicked: panel.close() }
+            IconButton { iconName: "close"; iconColor: "#8d93a0"; tip: qsTr("Close"); onClicked: panel.close() }
         }
 
         // One channel.
@@ -81,16 +116,16 @@ Pane {
 
             RowLayout {
                 Layout.fillWidth: true
-                ToolButton { text: "‹"; onClicked: panel.browse(-1) }
+                ToolButton { text: "‹"; font.pixelSize: 20; onClicked: panel.browse(-1) }
                 Label {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
-                    font.bold: true
+                    font.weight: Font.DemiBold
                     font.pixelSize: 16
                     elide: Text.ElideRight
                     text: Tv.nameOf(panel.channelIndex)
                 }
-                ToolButton { text: "›"; onClicked: panel.browse(1) }
+                ToolButton { text: "›"; font.pixelSize: 20; onClicked: panel.browse(1) }
             }
 
             ListView {
@@ -185,15 +220,23 @@ Pane {
         signal record()
 
         onClicked: toggleRequested()
-        padding: 6
+        padding: 8
+        leftPadding: 10
+        rightPadding: 10
+        background: Rectangle {
+            radius: 10
+            color: eventRow.expanded ? "#1c1f26" : eventRow.hovered ? "#171a20" : "transparent"
+        }
 
         contentItem: ColumnLayout {
             spacing: 3
             Label {
                 visible: eventRow.showDay
                 text: eventRow.modelData.day
-                font.bold: true
-                opacity: 0.8
+                font.pixelSize: 11
+                font.weight: Font.DemiBold
+                font.capitalization: Font.AllUppercase
+                color: "#8d93a0"
                 topPadding: eventRow.index === 0 ? 0 : 10
             }
             RowLayout {
@@ -201,9 +244,10 @@ Pane {
                 spacing: 10
                 Label {
                     text: eventRow.modelData.startTime
-                    font.bold: eventRow.modelData.running
-                    Layout.preferredWidth: 44
-                    opacity: 0.8
+                    font.features: { "tnum": 1 }
+                    color: eventRow.modelData.running ? "#e9eaee" : "#8d93a0"
+                    Layout.preferredWidth: 64
+                    Layout.alignment: Qt.AlignTop
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -215,9 +259,9 @@ Pane {
                         opacity: 0.6
                     }
                     Label {
-                        text: (eventRow.planned ? "<font color=\"#e04040\">●</font> " : "") + eventRow.modelData.title
+                        text: (eventRow.planned ? "<font color=\"#ff7a70\">●</font> " : "") + eventRow.modelData.title
                         textFormat: Text.StyledText
-                        font.bold: eventRow.modelData.running
+                        font.weight: eventRow.modelData.running ? Font.DemiBold : Font.Normal
                         wrapMode: eventRow.expanded ? Text.Wrap : Text.NoWrap
                         elide: Text.ElideRight
                         Layout.fillWidth: true
@@ -225,18 +269,24 @@ Pane {
                     Label {
                         visible: !eventRow.expanded && eventRow.modelData.shortText !== ""
                         text: eventRow.modelData.shortText
-                        font.pixelSize: 11
-                        opacity: 0.6
+                        font.pixelSize: 12
+                        color: "#8d93a0"
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                     }
-                    ProgressBar {
+                    Rectangle {
                         visible: eventRow.modelData.running
-                        from: 0
-                        to: 1
-                        value: eventRow.modelData.progress
                         Layout.fillWidth: true
                         Layout.preferredHeight: 3
+                        Layout.topMargin: 3
+                        radius: 1.5
+                        color: "#2a2e37"
+                        Rectangle {
+                            width: parent.width * Math.max(0, Math.min(1, eventRow.modelData.progress))
+                            height: parent.height
+                            radius: 1.5
+                            color: Theme.accentText
+                        }
                     }
 
                     // Details.
@@ -252,8 +302,8 @@ Pane {
                                 if (m.age > 0) parts.push(qsTr("from %1").arg(m.age))
                                 return parts.join("  ·  ")
                             }
-                            font.pixelSize: 11
-                            opacity: 0.7
+                            font.pixelSize: 12
+                            color: "#8d93a0"
                             wrapMode: Text.Wrap
                             Layout.fillWidth: true
                         }
@@ -271,13 +321,17 @@ Pane {
                             Layout.fillWidth: true
                         }
                         RowLayout {
-                            Button {
+                            Layout.topMargin: 4
+                            spacing: 8
+                            ActionButton {
                                 visible: eventRow.modelData.running
+                                primary: true
                                 text: qsTr("Watch")
                                 onClicked: eventRow.watch()
                             }
-                            Button {
-                                text: eventRow.planned ? qsTr("Planned") : qsTr("Record")
+                            ActionButton {
+                                text: eventRow.planned ? "● " + qsTr("Planned") : qsTr("Record")
+                                danger: !eventRow.planned
                                 enabled: !eventRow.planned
                                 onClicked: eventRow.record()
                             }

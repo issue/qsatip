@@ -9,10 +9,12 @@ import QSatip
 Rectangle {
     id: panel
     visible: false
-    radius: 8
-    color: "#d8101010"
+    radius: 14
+    color: "#eb0f1115"
+    border.width: 1
+    border.color: "#14ffffff"
     implicitWidth: 460
-    implicitHeight: content.implicitHeight + 24
+    implicitHeight: content.implicitHeight + 36
 
     property var info: ({})
 
@@ -36,7 +38,7 @@ Rectangle {
     }
 
     component Key: Label {
-        color: "#a0a0a0"
+        color: "#8d93a0"
         font.pixelSize: 12
         Layout.alignment: Qt.AlignTop
     }
@@ -50,13 +52,14 @@ Rectangle {
     ColumnLayout {
         id: content
         anchors.fill: parent
-        anchors.margins: 12
-        spacing: 8
+        anchors.margins: 18
+        anchors.topMargin: 12
+        spacing: 10
 
         RowLayout {
             Layout.fillWidth: true
-            Label { text: qsTr("Stream"); color: "white"; font.bold: true; Layout.fillWidth: true }
-            CloseButton { onClicked: panel.visible = false }
+            Label { text: qsTr("Stream"); color: "white"; font.pixelSize: 15; font.weight: Font.DemiBold; Layout.fillWidth: true }
+            IconButton { iconName: "close"; iconColor: "#8d93a0"; tip: qsTr("Close"); onClicked: panel.visible = false }
         }
 
         Label {
@@ -118,10 +121,10 @@ Rectangle {
             columnSpacing: 12
             rowSpacing: 2
             Layout.fillWidth: true
-            Label { text: qsTr("PID"); color: "#a0a0a0"; font.pixelSize: 11 }
-            Label { text: qsTr("Content"); color: "#a0a0a0"; font.pixelSize: 11; Layout.fillWidth: true }
-            Label { text: qsTr("kbit/s"); color: "#a0a0a0"; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
-            Label { text: qsTr("Gaps"); color: "#a0a0a0"; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
+            Label { text: qsTr("PID"); color: "#8d93a0"; font.pixelSize: 11 }
+            Label { text: qsTr("Content"); color: "#8d93a0"; font.pixelSize: 11; Layout.fillWidth: true }
+            Label { text: qsTr("kbit/s"); color: "#8d93a0"; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
+            Label { text: qsTr("Gaps"); color: "#8d93a0"; font.pixelSize: 11; Layout.alignment: Qt.AlignRight }
             Label { text: ""; font.pixelSize: 11 }
             Repeater {
                 model: (panel.info.pids || []).length * 5

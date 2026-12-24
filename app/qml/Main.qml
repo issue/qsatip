@@ -504,6 +504,7 @@ ApplicationWindow {
                 anchors.fill: parent
                 compact: window.mini
                 guideButton: window.bare
+                blocked: guide.visible
                 z: 1
                 onFullScreenClicked: window.toggleFullScreen()
                 onGuideClicked: guideGrid.visible ? guideGrid.close() : guideGrid.open()
@@ -579,8 +580,9 @@ ApplicationWindow {
                 id: streamInfo
                 anchors.top: parent.top
                 anchors.right: parent.right
-                anchors.margins: 12
-                width: Math.min(implicitWidth, parent.width - 24)
+                anchors.margins: 14
+                anchors.topMargin: 52
+                width: Math.min(implicitWidth, parent.width - 28)
                 z: 3
             }
 
@@ -589,7 +591,8 @@ ApplicationWindow {
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 anchors.right: parent.right
-                width: Math.min(440, parent.width * 0.5)
+                anchors.margins: 14
+                width: Math.min(420, parent.width * 0.5)
                 z: 2
                 onVisibleChanged: if (!visible) videoArea.forceActiveFocus()
             }

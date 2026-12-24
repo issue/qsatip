@@ -22,6 +22,8 @@ Item {
     property bool stayOnTop: false
     // In the small window: channel and programme only.
     property bool compact: false
+    // Hidden while a panel covers part of the picture.
+    property bool blocked: false
     // Without the bar on the left, as in full screen.
     property bool guideButton: false
 
@@ -39,7 +41,7 @@ Item {
     }
 
     opacity: 0
-    visible: opacity > 0
+    visible: opacity > 0 && !blocked
     Behavior on opacity { NumberAnimation { duration: 250 } }
 
     function show(ms) {

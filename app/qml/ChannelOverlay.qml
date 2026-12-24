@@ -39,8 +39,10 @@ FocusScope {
         anchors.bottom: parent.bottom
         anchors.margins: 24
         width: Math.min(parent.width * 0.45, 640)
-        radius: 12
-        color: "#e0141414"
+        radius: 16
+        color: "#eb0f1115"
+        border.width: 1
+        border.color: "#14ffffff"
         MouseArea { anchors.fill: parent } // keeps clicks from closing
 
         ListView {
@@ -54,7 +56,7 @@ FocusScope {
             Keys.onReturnPressed: { Tv.play(currentItem.channelIndex); overlay.close() }
             Keys.onEnterPressed: { Tv.play(currentItem.channelIndex); overlay.close() }
             Keys.onSelectPressed: { Tv.play(currentItem.channelIndex); overlay.close() }
-            highlight: Rectangle { color: palette.highlight; radius: 8; opacity: 0.8 }
+            highlight: Rectangle { color: palette.highlight; radius: 10 }
 
             delegate: Item {
                 id: row

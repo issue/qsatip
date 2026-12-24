@@ -46,15 +46,21 @@ ToolWindow {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
-        spacing: 8
+        anchors.margins: 22
+        spacing: 6
 
+        Label {
+            text: qsTr("Recordings")
+            font.pixelSize: 21
+            font.weight: Font.DemiBold
+        }
         Label {
             text: qsTr("Recordings only run while the app is open.")
             font.pixelSize: 12
-            opacity: 0.7
+            color: Theme.muted
             wrapMode: Text.Wrap
             Layout.fillWidth: true
+            Layout.bottomMargin: 10
         }
 
         ListView {
@@ -62,48 +68,70 @@ ToolWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
+            spacing: 8
             model: Tv.recorder.recordings
             ScrollBar.vertical: ScrollBar {}
 
             delegate: ItemDelegate {
                 id: item
                 required property var modelData
+                readonly property bool live: modelData.state === "recording" && !modelData.waiting
                 width: ListView.view.width
+                padding: 14
+                leftPadding: 16
                 onDoubleClicked: if (modelData.state === "done") dialog.play(modelData.file)
+                background: Rectangle {
+                    radius: 12
+                    color: item.hovered ? Theme.selected : Theme.surface
+                    border.width: 1
+                    border.color: item.live ? "#66ff5a4f" : Theme.line
+                }
 
                 contentItem: RowLayout {
-                    spacing: 10
-                    Label {
-                        text: "●"
-                        color: item.modelData.state === "recording" && !item.modelData.waiting ? "#e04040" : "transparent"
+                    spacing: 14
+                    Rectangle {
+                        Layout.preferredWidth: 36
+                        Layout.preferredHeight: 36
+                        radius: 10
+                        color: item.live ? "#33ff5a4f" : Theme.raised
+                        Icon {
+                            anchors.centerIn: parent
+                            width: 18
+                            height: 18
+                            name: item.modelData.state === "done" ? "play" : item.modelData.state === "scheduled" ? "guide" : "record"
+                            color: item.live ? "#ff7a70" : Theme.muted
+                        }
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 2
                         Label {
                             text: item.modelData.title
-                            font.bold: true
+                            font.pixelSize: 14
+                            font.weight: Font.DemiBold
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
                         Label {
-                            text: item.modelData.channel + "  ·  " + dialog.timeText(item.modelData)
-                            font.pixelSize: 11
-                            opacity: 0.7
+                            text: item.modelData.channel + " · " + dialog.timeText(item.modelData)
+                            font.pixelSize: 12
+                            color: Theme.muted
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
                         Label {
                             text: dialog.stateText(item.modelData)
-                            font.pixelSize: 11
-                            opacity: 0.7
-                            color: item.modelData.state === "failed" || item.modelData.waiting ? "#e06060" : palette.text
+                            font.pixelSize: 12
+                            font.weight: item.live ? Font.DemiBold : Font.Normal
+                            color: item.modelData.state === "failed" || item.modelData.waiting ? "#ff7a70"
+                                 : item.live ? "#ff7a70" : Theme.muted
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
                     }
                     Button {
                         visible: item.modelData.state === "done"
+                        highlighted: true
                         text: qsTr("Play")
                         onClicked: dialog.play(item.modelData.file)
                     }
@@ -117,9 +145,10 @@ ToolWindow {
                         text: qsTr("Stop")
                         onClicked: Tv.recorder.stop(item.modelData.id)
                     }
-                    ToolButton {
+                    IconButton {
                         visible: item.modelData.state !== "recording"
-                        text: "⋯"
+                        iconName: "more"
+                        iconColor: Theme.muted
                         onClicked: menu.popup()
                         Menu {
                             id: menu
@@ -147,7 +176,7 @@ ToolWindow {
                 anchors.centerIn: parent
                 visible: list.count === 0
                 text: qsTr("No recordings yet. Press R while watching, or plan one from the guide.")
-                opacity: 0.6
+                color: Theme.muted
                 wrapMode: Text.Wrap
                 width: parent.width - 40
                 horizontalAlignment: Text.AlignHCenter

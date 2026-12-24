@@ -31,7 +31,7 @@ ToolWindow {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
+        anchors.margins: 22
         spacing: 10
 
         // Settings, before the search.

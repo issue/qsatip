@@ -469,6 +469,10 @@
         <translation>Suche</translation>
     </message>
     <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+    <message>
         <source>No programme data yet. It comes in while a channel of this transmitter plays.</source>
         <translation>Noch keine Programmdaten. Sie werden empfangen, während ein Sender auf dieser Frequenz läuft.</translation>
     </message>
@@ -1668,6 +1672,10 @@
     <message>
         <source>Stream</source>
         <translation>Stream</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
     </message>
     <message>
         <source>Nothing is playing.</source>

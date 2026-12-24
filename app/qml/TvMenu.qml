@@ -40,8 +40,10 @@ FocusScope {
         anchors.centerIn: parent
         width: 460
         height: Math.min(parent.height - 80, list.contentHeight + 24)
-        radius: 14
-        color: "#f0181818"
+        radius: 16
+        color: "#f00f1115"
+        border.width: 1
+        border.color: "#14ffffff"
 
         ListView {
             id: list
@@ -51,7 +53,7 @@ FocusScope {
             model: menu.entries
             keyNavigationWraps: true
             highlightMoveDuration: 80
-            highlight: Rectangle { color: palette.highlight; radius: 8 }
+            highlight: Rectangle { color: palette.highlight; radius: 10 }
             Keys.onReturnPressed: menu.run(currentIndex)
             Keys.onEnterPressed: menu.run(currentIndex)
             Keys.onSelectPressed: menu.run(currentIndex)
