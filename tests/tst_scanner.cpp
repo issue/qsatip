@@ -346,7 +346,8 @@ private slots:
         FakeRtspServer server;
         FakeAir air(server);
         air.muxes << FakeMux{346, "dvbc", 0x401, 0x0085, {{0x10, "Kabel Eins", 0x01, 0}}, {354, 362}};
-        air.muxes << FakeMux{354, "dvbc", 0x500, 0x0085, {{0x20, "Kabel Zwei", 0x01, 0}}, {346, 362}};
+        // Cable networks fill unused slots with services named only by dots.
+        air.muxes << FakeMux{354, "dvbc", 0x500, 0x0085, {{0x20, "Kabel Zwei", 0x01, 0}, {0x21, "...", 0x01, 0}}, {346, 362}};
 
         Scanner scanner(scanOptions(server));
         QStringList tuned;

@@ -527,6 +527,9 @@ struct Scanner::Private
             } else if (!s.pmtPid) {
                 continue; // in the SDT but not on air
             }
+            // Cable networks name unused slots ".", "..." and so on.
+            if (!s.name.isEmpty() && s.name.trimmed().remove(u'.').isEmpty())
+                continue;
             if (s.name.isEmpty())
                 s.name = QStringLiteral("Service %1").arg(id);
             if (lcns.contains(id))
