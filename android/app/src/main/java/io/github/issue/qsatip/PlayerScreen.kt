@@ -143,6 +143,13 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
                             Text(subtitle, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    // The signal, in the top bar: the row at the bottom has no room left.
+                    if (live && tv.status.hasSignal) {
+                        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.SignalCellularAlt, null, Modifier.size(16.dp), tint = Color.White)
+                            Text(" ${tv.status.signalLevel} %", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
                     if (live) {
                         val recording = tv.status.recordingCurrent
                         RoundButton(if (recording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
@@ -192,15 +199,6 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
                         AudioMenu(player, touch)
                     if (player.subtitleTracks.isNotEmpty())
                         SubtitleMenu(tv, player, touch)
-                    if (live && tv.status.hasSignal) {
-                        Row(
-                            Modifier.background(Glass, CircleShape).padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Filled.SignalCellularAlt, null, Modifier.size(16.dp), tint = Color.White)
-                            Text(" ${tv.status.signalLevel} %", color = Color.White, style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
                 }
             }
         }
