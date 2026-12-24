@@ -63,6 +63,9 @@ TvController::TvController(QObject *parent)
     connect(m_channels, &ChannelModel::changed, this, &TvController::channelLogoChanged);
     m_guideChangedTimer.setSingleShot(true);
     m_guideChangedTimer.setInterval(3000);
+    m_noteTimer.setSingleShot(true);
+    m_noteTimer.setInterval(4000);
+    connect(&m_noteTimer, &QTimer::timeout, this, [this] { setMessage({}); });
     connect(&m_guideChangedTimer, &QTimer::timeout, this, &TvController::guideChanged);
     connect(m_epg, &EpgStore::changed, this, [this] {
         if (!m_guideChangedTimer.isActive())
@@ -70,7 +73,7 @@ TvController::TvController(QObject *parent)
     });
     connect(m_updater, &EpgUpdater::tablesSeen, this, &TvController::learnFromTables);
     connect(m_updater, &EpgUpdater::finished, this, [this](int events) {
-        setMessage(tr("Programme guide updated: %n programme(s)", nullptr, events));
+        setNote(tr("Programme guide updated: %n programme(s)", nullptr, events));
     });
     connect(this, &TvController::currentChannelChanged, this, &TvController::updateNowNext);
     m_epgTimer.setInterval(300); // teletext pages come in quickly
@@ -91,7 +94,7 @@ TvController::TvController(QObject *parent)
         saveStore();
         m_channels->reset();
         emit currentChannelChanged();
-        setMessage(tr("%n channel(s) in the list", nullptr, int(m_store.channels.size())));
+        setNote(tr("%n channel(s) in the list", nullptr, int(m_store.channels.size())));
     });
     QSettings settings;
     m_transport = qBound(0, settings.value(QStringLiteral("stream/transport"), int(RtpUdp)).toInt(), 2);
@@ -463,7 +466,7 @@ bool TvController::exportChannels(const QUrl &file)
         setMessage(tr("Could not write %1: %2").arg(path, out.errorString()));
         return false;
     }
-    setMessage(tr("Saved %1").arg(QFileInfo(path).fileName()));
+    setNote(tr("Saved %1").arg(QFileInfo(path).fileName()));
     return true;
 }
 
@@ -498,7 +501,7 @@ bool TvController::importChannels(const QUrl &file)
     saveStore();
     m_channels->reset();
     emit currentChannelChanged();
-    setMessage(tr("%n channel(s) in the list", nullptr, int(m_store.channels.size())));
+    setNote(tr("%n channel(s) in the list", nullptr, int(m_store.channels.size())));
     return true;
 }
 
@@ -581,7 +584,7 @@ void TvController::play(int channelIndex)
     if (!channel)
         return;
     if (m_scan->running()) {
-        setMessage(tr("A channel search is running"));
+        setNote(tr("A channel search is running"));
         return;
     }
     m_updater->cancel();
@@ -770,7 +773,7 @@ void TvController::toggleRecording()
     const QString id = m_recorder->recordingId(c.key);
     if (!id.isEmpty()) {
         m_recorder->stop(id);
-        setMessage(tr("Recording stopped"));
+        setNote(tr("Recording stopped"));
         return;
     }
     const QDateTime now = QDateTime::currentDateTimeUtc();
@@ -781,9 +784,9 @@ void TvController::toggleRecording()
     const QString planned = m_recorder->schedule(c.key, c.name, known ? e.title : QString(),
                                                  known ? e.shortText : QString(), now, end);
     if (planned.isEmpty())
-        setMessage(tr("This channel is already being recorded"));
+        setNote(tr("This channel is already being recorded"));
     else
-        setMessage(known ? tr("Recording “%1”").arg(e.title) : tr("Recording for two hours"));
+        setNote(known ? tr("Recording “%1”").arg(e.title) : tr("Recording for two hours"));
 }
 
 bool TvController::recordEvent(int channelIndex, const QVariantMap &event)
@@ -799,10 +802,10 @@ bool TvController::recordEvent(int channelIndex, const QVariantMap &event)
     const QString id = m_recorder->schedule(c->key, c->name, event.value(u"title"_s).toString(),
                                             event.value(u"shortText"_s).toString(), qMax(start, now), end);
     if (id.isEmpty()) {
-        setMessage(tr("Already planned"));
+        setNote(tr("Already planned"));
         return false;
     }
-    setMessage(start <= now ? tr("Recording “%1”").arg(event.value(u"title"_s).toString())
+    setNote(start <= now ? tr("Recording “%1”").arg(event.value(u"title"_s).toString())
                             : tr("Planned: %1").arg(event.value(u"title"_s).toString()));
     return true;
 }
@@ -1113,7 +1116,7 @@ void TvController::updateGuide()
     if (m_updater->running() || m_scan->running())
         return;
     if (m_recorder->activeCount() > 0) {
-        setMessage(tr("The guide is updated when no recording runs"));
+        setNote(tr("The guide is updated when no recording runs"));
         return;
     }
     // One visit per transponder: the first channel of each.
@@ -1133,7 +1136,7 @@ void TvController::updateGuide()
         targets << EpgUpdater::Target{*options, tune, tr("%1 MHz").arg(tune.freq.value_or(0))};
     }
     if (targets.isEmpty()) {
-        setMessage(tr("No channels to collect a programme guide from"));
+        setNote(tr("No channels to collect a programme guide from"));
         return;
     }
     stop();
@@ -1345,8 +1348,15 @@ void TvController::stop()
     emit statsChanged();
 }
 
+void TvController::setNote(const QString &note)
+{
+    setMessage(note);
+    m_noteTimer.start();
+}
+
 void TvController::setMessage(const QString &message)
 {
+    m_noteTimer.stop();
     if (message == m_message)
         return;
     if (!message.isEmpty())

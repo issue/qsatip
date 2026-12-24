@@ -225,6 +225,8 @@ private:
     void watchStream(satip::Stream *stream);
     void loadIntoPlayer();
     void setMessage(const QString &message);
+    // A message that goes away by itself after a few seconds.
+    void setNote(const QString &note);
     void setDataMissing(bool missing);
     void checkEncrypted();
     void learnKinds();
@@ -245,6 +247,7 @@ private:
     int m_transport = RtpUdp;
     bool m_hadServer = false;
     QTimer m_guideChangedTimer;
+    QTimer m_noteTimer;
     std::unique_ptr<satip::si::Decoder> m_epgDecoder;
     QTimer m_epgTimer;
     EpgStore::NowNext m_nowNext;
