@@ -57,7 +57,7 @@ internal fun RecordingCards(tv: TvState, ui: TvUi) {
         val groupAt = ui.groupAt.coerceAtMost(groups.lastIndex)
         val at = ui.recordingAt.coerceAtMost(groups[groupAt].recordings.lastIndex)
         Column {
-            Header(chosen, tv.recordsWhileClosed, Modifier.height(168.dp).padding(start = 8.dp, end = Edge))
+            Header(chosen, tv.storageOf(chosen)?.let { it.name.ifEmpty { "TV's own storage" } }, tv.recordsWhileClosed, Modifier.height(168.dp).padding(start = 8.dp, end = Edge))
             val rows = rememberLazyListState()
             Follow(rows, groupAt, before = 0)
             LazyColumn(state = rows, verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -81,14 +81,14 @@ internal fun RecordingCards(tv: TvState, ui: TvUi) {
 }
 
 @Composable
-private fun Header(r: Recording, recordsWhileClosed: Boolean, modifier: Modifier) {
+private fun Header(r: Recording, place: String?, recordsWhileClosed: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(r.title, color = Light, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
         val minutes = ((r.endMs - r.startMs) / 60000).toInt()
         Line(listOfNotNull(r.channelName, day(r), if (minutes > 0) "$minutes min" else null,
-            if (r.bytes > 0) Formatter.formatShortFileSize(context, r.bytes.toLong()) else null).joinToString(" · "), Soft, 14.sp)
+            if (r.bytes > 0) Formatter.formatShortFileSize(context, r.bytes.toLong()) else null, place).joinToString(" · "), Soft, 14.sp)
         val problem = r.error.isNotEmpty() && r.state != "done"
         val text = if (problem) r.error else r.description
         if (text.isNotEmpty())

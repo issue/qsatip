@@ -287,6 +287,22 @@ void Recorder::remove(const QString &id, bool deleteFile)
     emit changed();
 }
 
+bool Recorder::copied(const QString &id, const QString &file)
+{
+    const Recording *r = find(id);
+    if (!r || r->state == Recording::State::Recording || file == r->file || totalSize(file) <= 0)
+        return false;
+    Recording copy = *r;
+    copy.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    copy.file = file;
+    copy.bytes = totalSize(file);
+    writeSidecar(copy);
+    m_list << copy;
+    save();
+    emit changed();
+    return true;
+}
+
 bool Recorder::moved(const QString &id, const QString &file)
 {
     Recording *r = find(id);

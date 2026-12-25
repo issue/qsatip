@@ -47,7 +47,8 @@ for sdk in iphoneos iphonesimulator; do
             --enable-parser=h264,hevc,mpegvideo,mpegaudio,ac3,aac,aac_latm,dvbsub \
             --enable-decoder=h264,hevc,mpeg2video,mp2,mp2float,mp3,mp3float,ac3,eac3,aac,aac_latm,dvbsub \
             --enable-filter=buffer,buffersink,bwdif,scale,format \
-            --enable-bsf=extract_extradata,h264_mp4toannexb,hevc_mp4toannexb \
+            --enable-bsf=extract_extradata,h264_mp4toannexb,hevc_mp4toannexb,aac_adtstoasc \
+            --enable-muxer=mp4 --enable-encoder=aac \
             --enable-swresample --enable-swscale --disable-avdevice >/dev/null
         make -j "$(sysctl -n hw.ncpu)" >/dev/null
         make install >/dev/null
@@ -101,7 +102,7 @@ headers="$out/headers"
 rm -rf "$headers" "$out/QSatipCore.xcframework"
 mkdir -p "$headers"
 cp "$src/bridge/QSatipBridge.h" "$src/bridge/TsSource.h" "$src/player/source.h" "$src/player/session.h" \
-    "$src/player/sound.h" "$src/player/parts.h" "$headers/"
+    "$src/player/sound.h" "$src/player/parts.h" "$src/player/mp4.h" "$headers/"
 cat > "$headers/module.modulemap" <<'MAP'
 module QSatipCore {
     header "QSatipBridge.h"

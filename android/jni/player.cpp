@@ -6,6 +6,7 @@
 // and FFmpeg's pictures are drawn on the same surface.
 
 #include "TsSource.h"
+#include "mp4.h"
 #include "session.h"
 
 #include <aaudio/AAudio.h>
@@ -590,6 +591,20 @@ JNIEXPORT jdoubleArray JNICALL Java_io_github_issue_qsatip_TvPlayer_nativeProgre
 JNIEXPORT void JNICALL Java_io_github_issue_qsatip_TvPlayer_nativeSeek(JNIEnv *, jobject, jlong handle, jdouble position)
 {
     playerOf(handle).seek(position);
+}
+
+JNIEXPORT jint JNICALL Java_io_github_issue_qsatip_Export_nativeMp4(JNIEnv *env, jobject self, jstring recording,
+                                                                    jint fd, jstring title)
+{
+    const char *path = env->GetStringUTFChars(recording, nullptr);
+    const char *name = env->GetStringUTFChars(title, nullptr);
+    const jmethodID progress = env->GetMethodID(env->GetObjectClass(self), "goOn", "(D)Z");
+    const player::Mp4Result result = player::writeMp4(path, fd, name, [&](double done) {
+        return bool(env->CallBooleanMethod(self, progress, done));
+    });
+    env->ReleaseStringUTFChars(recording, path);
+    env->ReleaseStringUTFChars(title, name);
+    return jint(result);
 }
 
 JNIEXPORT void JNICALL Java_io_github_issue_qsatip_TvPlayer_nativeGoLive(JNIEnv *, jobject, jlong handle)

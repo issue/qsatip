@@ -50,7 +50,8 @@ cd "$work/$ffmpeg"
     --enable-parser=h264,hevc,mpegvideo,mpegaudio,ac3,aac,aac_latm,dvbsub \
     --enable-decoder=h264,hevc,mpeg2video,mp2,mp2float,mp3,mp3float,ac3,eac3,aac,aac_latm,dvbsub \
     --enable-filter=buffer,buffersink,bwdif,scale,format \
-    --enable-bsf=extract_extradata,h264_mp4toannexb,hevc_mp4toannexb \
+    --enable-bsf=extract_extradata,h264_mp4toannexb,hevc_mp4toannexb,aac_adtstoasc \
+    --enable-muxer=mp4 --enable-encoder=aac \
     --enable-swresample --enable-swscale --disable-avdevice >/dev/null
 make -j "$(getconf _NPROCESSORS_ONLN)" >/dev/null
 make install >/dev/null

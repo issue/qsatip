@@ -13,7 +13,7 @@ struct SharedRecording: Transferable {
         }
     }
 
-    private var name: String {
+    var name: String {
         let bad = CharacterSet(charactersIn: "\\/:*?\"<>|").union(.controlCharacters)
         let clean = String(recording.title.components(separatedBy: bad).joined(separator: "_").prefix(80))
             .trimmingCharacters(in: CharacterSet(charactersIn: " ."))

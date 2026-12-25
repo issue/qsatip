@@ -841,6 +841,11 @@ void removeRecording(const std::string &id, bool deleteFile)
         core().tv->recorder()->remove(QString::fromStdString(id), deleteFile);
 }
 
+bool recordingCopied(const std::string &id, const std::string &file)
+{
+    return core().tv && core().tv->recorder()->copied(QString::fromStdString(id), QString::fromStdString(file));
+}
+
 bool recordingMoved(const std::string &id, const std::string &file)
 {
     return core().tv && core().tv->recorder()->moved(QString::fromStdString(id), QString::fromStdString(file));

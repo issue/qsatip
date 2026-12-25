@@ -219,6 +219,13 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
     fun copy(recording: Recording, storage: Storage, move: Boolean, done: (String) -> Unit) =
         Export.toFolder(context, recording, storage.folder, move, done)
 
+    fun copyAsMp4(recording: Recording, storage: Storage, done: (String) -> Unit) =
+        Export.mp4ToFolder(context, recording, storage.folder, done)
+
+    /** The storage a recording is on, null when there is only one. */
+    fun storageOf(recording: Recording) =
+        if (storages.size > 1) storages.find { recording.file.startsWith("${it.folder}/") } else null
+
     fun changeStorage(storage: Storage) {
         Core.setRecordingFolder(storage.folder)
         recordingFolder = storage.folder

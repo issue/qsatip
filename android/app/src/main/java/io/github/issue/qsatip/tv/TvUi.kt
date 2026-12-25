@@ -760,6 +760,7 @@ class TvUi(
                         add("Try again" to { Core.retryRecording(r.id) })
                     if (r.files.isNotEmpty()) {
                         add("Copy to…" to { copy(r, false) })
+                        add("Copy as MP4…" to { copyAsMp4(r) })
                         add("Move to…" to { copy(r, true) })
                     }
                     add("Delete" to { confirmDelete(r) })
@@ -776,6 +777,18 @@ class TvUi(
             others.isEmpty() -> say("Connect a USB drive first")
             else -> ask(Picker(if (move) "Move to" else "Copy to", others.map(::describe), text = r.title) {
                 tv.copy(r, others[it], move) { result -> say(result) }
+            })
+        }
+    }
+
+    private fun copyAsMp4(r: Recording) {
+        // QSatIP doesn't play MP4, so it is only for taking along.
+        val drives = tv.storages.filter { it.name.isNotEmpty() }
+        when {
+            Export.job != null -> say("Another recording is being copied")
+            drives.isEmpty() -> say("Connect a USB drive first")
+            else -> ask(Picker("Copy as MP4 to", drives.map(::describe), text = "For phones, computers and other players.") {
+                tv.copyAsMp4(r, drives[it]) { result -> say(result) }
             })
         }
     }

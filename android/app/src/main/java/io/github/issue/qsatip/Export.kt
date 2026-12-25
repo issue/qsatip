@@ -18,6 +18,7 @@ import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.system.ErrnoException
+import android.system.Os
 import android.system.OsConstants
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -28,7 +29,6 @@ import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
-import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -46,6 +46,7 @@ object Export {
     /** FAT32, the usual format of USB drives, takes no larger files. */
     private const val FILE_LIMIT = (1L shl 32) - 1
     private const val BLOCK = 1 shl 20
+    private const val TOO_LARGE = "Over 4 GB, too large for one file on this drive"
 
     private val main = Handler(android.os.Looper.getMainLooper())
     @Volatile private var stopped = false
@@ -73,7 +74,7 @@ object Export {
             if (!target.isDirectory)
                 throw Failed("The drive isn't connected")
             // Left when a drive was pulled out during a copy.
-            target.listFiles { file -> file.name.endsWith(".ts.copy") }?.forEach { it.delete() }
+            target.listFiles { file -> file.name.endsWith(".copy") }?.forEach { it.delete() }
             if (target.usableSpace < size + BLOCK)
                 throw Failed("Not enough space on the drive")
             val name = freeName(target, if (move) files.first().nameWithoutExtension else name(recording))
@@ -114,6 +115,8 @@ object Export {
                     about.copyTo(File("${made.first().path}.json").also { made += it }, overwrite = true)
                 if (move && !Core.recordingMoved(recording.id, made.first().path))
                     throw Failed("The recording is in use")
+                if (!move)
+                    Core.recordingCopied(recording.id, made.first().path)
             } catch (e: Exception) {
                 made.forEach { it.delete() }
                 throw e
@@ -125,19 +128,114 @@ object Export {
         run(context, recording, false, done) {
             try {
                 val files = recording.files.map(::File)
-                val out: OutputStream = context.contentResolver.openOutputStream(file, "wt") ?: throw IOException("no file")
-                out.use { read(files, files.sumOf { it.length() }) { data, count -> it.write(data, 0, count) } }
+                val out = context.contentResolver.openFileDescriptor(file, "wt") ?: throw IOException("no file")
+                if (isTooLarge(recording, 1.0, pathOf(out))) {
+                    out.close()
+                    throw Failed(TOO_LARGE)
+                }
+                ParcelFileDescriptor.AutoCloseOutputStream(out).use { read(files, files.sumOf { it.length() }) { data, count -> it.write(data, 0, count) } }
             } catch (e: Exception) {
                 runCatching { DocumentsContract.deleteDocument(context.contentResolver, file) }
                 throw e
             }
         }
 
+    /** As an MP4 on a drive. */
+    fun mp4ToFolder(context: Context, recording: Recording, folder: String, done: (String) -> Unit) =
+        run(context, recording, false, done) {
+            val target = File(folder)
+            target.mkdirs()
+            if (!target.isDirectory)
+                throw Failed("The drive isn't connected")
+            if (isTooLarge(recording, 0.95, target.path))
+                throw Failed("Over 4 GB, too large for an MP4 on this drive. Copy it as it is instead.")
+            target.listFiles { file -> file.name.endsWith(".copy") }?.forEach { it.delete() }
+            if (target.usableSpace < recording.files.sumOf { File(it).length() })
+                throw Failed("Not enough space on the drive")
+            val name = name(recording)
+            val whole = generateSequence(1) { it + 1 }
+                .map { File(target, if (it == 1) "$name.mp4" else "$name ($it).mp4") }.first { !it.exists() }
+            val made = File("${whole.path}.copy")
+            try {
+                ParcelFileDescriptor.open(made, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE or
+                    ParcelFileDescriptor.MODE_TRUNCATE).use { mp4(recording, it); it.fileDescriptor.sync() }
+                if (!made.renameTo(whole))
+                    throw IOException("can't rename $made")
+            } catch (e: Exception) {
+                made.delete()
+                throw e
+            }
+        }
+
+    /** As an MP4 in a file from Android's own save page. */
+    fun mp4ToFile(context: Context, recording: Recording, file: Uri, done: (String) -> Unit) =
+        run(context, recording, false, done) {
+            try {
+                val out = context.contentResolver.openFileDescriptor(file, "rwt") ?: throw IOException("no file")
+                out.use {
+                    if (isTooLarge(recording, 0.95, pathOf(it)))
+                        throw Failed(TOO_LARGE)
+                    mp4(recording, it)
+                }
+            } catch (e: Exception) {
+                runCatching { DocumentsContract.deleteDocument(context.contentResolver, file) }
+                throw e
+            }
+        }
+
+    /** Known before the work begins. An MP4 is at least 5 % smaller than the recording, a [share] of 0.95. */
+    private fun isTooLarge(recording: Recording, share: Double, path: String) =
+        recording.files.sumOf { File(it).length() } * share > FILE_LIMIT && isFat(path)
+
+    private fun pathOf(file: ParcelFileDescriptor) =
+        runCatching { Os.readlink("/proc/self/fd/${file.fd}") }.getOrDefault("")
+
+    /** Whether the file or folder is on a FAT32 drive; false when it can't be told. */
+    private fun isFat(path: String): Boolean {
+        val drive = Regex("^/(?:storage|mnt/media_rw)/([^/]+)").find(path)?.groupValues?.get(1) ?: return false
+        return runCatching {
+            File("/proc/self/mounts").readLines().map { it.split(' ') }
+                .any { it.size > 2 && it[1] == "/mnt/media_rw/$drive" && it[2] in listOf("vfat", "msdos") }
+        }.getOrDefault(false)
+    }
+
+    private fun mp4(recording: Recording, file: ParcelFileDescriptor) {
+        // In the order of Mp4Result in player/mp4.h.
+        when (nativeMp4(recording.file, file.fd, recording.title)) {
+            0 -> return
+            1 -> throw IOException("stopped")
+            2 -> throw Failed("Not enough space on the drive")
+            3 -> throw Failed(TOO_LARGE)
+            4 -> throw Failed("This channel's video can't go into an MP4. Copy it as it is instead.")
+            else -> throw IOException("no MP4")
+        }
+    }
+
+    private external fun nativeMp4(recording: String, fd: Int, title: String): Int
+
+    /** Called while the MP4 is written; false stops it. */
+    @Suppress("unused")
+    private fun goOn(progress: Double): Boolean {
+        show(progress)
+        return !stopped
+    }
+
+    private var shown = 0
+
+    private fun show(progress: Double) {
+        val percent = (progress * 100).toInt()
+        if (percent == shown)
+            return
+        shown = percent
+        main.post { job = job?.copy(progress = percent / 100f) }
+    }
+
     private fun run(context: Context, recording: Recording, move: Boolean, done: (String) -> Unit, work: () -> Unit) {
         if (job != null)
             return
         val app = context.applicationContext
         stopped = false
+        shown = 0
         job = Job(recording.id, recording.title, move, 0f)
         // Goes on with the app closed, as recordings do.
         RecordingService.update(app)
@@ -165,7 +263,6 @@ object Export {
     private fun read(files: List<File>, size: Long, write: (ByteArray, Int) -> Unit) {
         val data = ByteArray(BLOCK)
         var total = 0L
-        var shown = 0
         for (file in files) {
             FileInputStream(file).use { input ->
                 while (true) {
@@ -176,11 +273,8 @@ object Export {
                         break
                     write(data, n)
                     total += n
-                    val percent = if (size > 0) (total * 100 / size).toInt() else 0
-                    if (percent != shown) {
-                        shown = percent
-                        main.post { job = job?.copy(progress = percent / 100f) }
-                    }
+                    if (size > 0)
+                        show(total.toDouble() / size)
                 }
             }
         }

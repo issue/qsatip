@@ -321,6 +321,8 @@ bool recordEvent(const GuideEvent &event);
 bool isPlanned(int channelIndex, double startMs);
 void stopRecording(const std::string &id);
 void removeRecording(const std::string &id, bool deleteFile);
+// file is a complete copy, which joins the list.
+bool recordingCopied(const std::string &id, const std::string &file);
 // file is a complete copy, which takes the recording's place.
 bool recordingMoved(const std::string &id, const std::string &file);
 bool renameRecording(const std::string &id, const std::string &name);

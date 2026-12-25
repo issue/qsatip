@@ -528,6 +528,9 @@ private slots:
         QVERIFY(QFile::exists(recorder.list().first().file));
         f.write(played.right(1));
         f.close();
+        QVERIFY(recorder.copied(id, copy));
+        QCOMPARE(recorder.list().size(), 2);
+        recorder.remove(recorder.list().last().id, false);
         QVERIFY(recorder.moved(id, copy));
         QCOMPARE(recorder.list().first().file, copy);
         QVERIFY(QDir(dir.path()).entryList(QDir::Files).isEmpty());

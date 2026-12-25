@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,12 @@ fun RecordingsScreen(tv: TvState) {
         if (file != null && r != null)
             Export.toFile(context, r, file) { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
+    val mp4Saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/mp4")) { file ->
+        val r = saving
+        if (file != null && r != null)
+            Export.mp4ToFile(context, r, file) { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
+    LaunchedEffect(Unit) { tv.readStorages() }
     var allowed by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
         allowed = tv.recordsWhileClosed
@@ -96,12 +103,13 @@ fun RecordingsScreen(tv: TvState) {
                 item(key = "header-$title") { SectionHeader(title) }
                 items(list, key = { it.id }) { r ->
                     Box {
-                        RecordingRow(r, Modifier.combinedClickable(
+                        RecordingRow(r, tv.storageOf(r)?.let { it.name.ifEmpty { "This device" } }, Modifier.combinedClickable(
                             onClick = { tv.play(r) },
                             onLongClick = { menuFor = r },
                         ))
                         DropdownMenu(menuFor == r, { menuFor = null }) {
-                            RecordingMenu(tv, r, close = { menuFor = null }, save = { saving = it; saver.launch("${Export.name(it)}.ts") }, rename = { renaming = it }, delete = { deleting = it })
+                            RecordingMenu(tv, r, close = { menuFor = null }, save = { saving = it; saver.launch("${Export.name(it)}.ts") },
+                                saveMp4 = { saving = it; mp4Saver.launch("${Export.name(it)}.mp4") }, rename = { renaming = it }, delete = { deleting = it })
                         }
                     }
                 }
@@ -125,7 +133,8 @@ fun RecordingsScreen(tv: TvState) {
 }
 
 @Composable
-private fun RecordingMenu(tv: TvState, r: Recording, close: () -> Unit, save: (Recording) -> Unit, rename: (Recording) -> Unit, delete: (Recording) -> Unit) {
+private fun RecordingMenu(tv: TvState, r: Recording, close: () -> Unit, save: (Recording) -> Unit, saveMp4: (Recording) -> Unit,
+    rename: (Recording) -> Unit, delete: (Recording) -> Unit) {
     val context = LocalContext.current
     if (r.playable)
         DropdownMenuItem(text = { Text("Play") }, onClick = { close(); tv.play(r) })
@@ -135,6 +144,8 @@ private fun RecordingMenu(tv: TvState, r: Recording, close: () -> Unit, save: (R
         DropdownMenuItem(text = { Text("Share…") }, onClick = { close(); Export.share(context, r) })
         if (Export.job == null)
             DropdownMenuItem(text = { Text("Save a copy…") }, onClick = { close(); save(r) })
+        if (Export.job == null)
+            DropdownMenuItem(text = { Text("Save as MP4…") }, onClick = { close(); saveMp4(r) })
     }
     if (r.state != "scheduled")
         DropdownMenuItem(text = { Text("Rename…") }, onClick = { close(); rename(r) })
@@ -151,7 +162,7 @@ private fun RecordingMenu(tv: TvState, r: Recording, close: () -> Unit, save: (R
 }
 
 @Composable
-private fun RecordingRow(r: Recording, modifier: Modifier = Modifier) {
+private fun RecordingRow(r: Recording, place: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Row(
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -173,6 +184,7 @@ private fun RecordingRow(r: Recording, modifier: Modifier = Modifier) {
                 val minutes = ((r.endMs - r.startMs) / 60000).toInt()
                 if (minutes > 0) add("$minutes min")
                 if (r.bytes > 0) add(Formatter.formatShortFileSize(context, r.bytes.toLong()))
+                place?.let { add(it) }
             }.joinToString(" · ")
             Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             if (r.error.isNotEmpty() && r.state != "done")

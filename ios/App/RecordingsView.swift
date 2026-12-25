@@ -7,6 +7,7 @@ struct RecordingsView: View {
     @State private var renaming: RecordingEntry?
     @State private var name = ""
     @State private var deleting: RecordingEntry?
+    @StateObject private var mp4 = Mp4Export()
 
     private var running: [RecordingEntry] { core.recordings.filter { $0.state == .recording } }
     private var planned: [RecordingEntry] { core.recordings.filter { $0.state == .scheduled } }
@@ -33,6 +34,21 @@ struct RecordingsView: View {
                         }
                     }
                 }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if let progress = mp4.progress {
+                    HStack(spacing: 16) {
+                        ProgressView("Making an MP4 of “\(mp4.title)”", value: progress)
+                            .lineLimit(1)
+                        Button("Stop") { mp4.stop() }
+                    }
+                    .padding()
+                    .background(.bar)
+                }
+            }
+            .sheet(item: $mp4.file, onDismiss: { mp4.clean() }) { ShareSheet(file: $0.url) }
+            .alert(mp4.problem ?? "", isPresented: Binding(get: { mp4.problem != nil }, set: { if !$0 { mp4.problem = nil } })) {
+                Button("OK", role: .cancel) {}
             }
             .navigationTitle("Recordings")
             .navigationBarTitleDisplayMode(.inline)
@@ -75,6 +91,8 @@ struct RecordingsView: View {
                             ShareLink(item: SharedRecording(recording: r), preview: SharePreview(r.title)) {
                                 Label("Share…", systemImage: "square.and.arrow.up")
                             }
+                            Button { mp4.start(r) } label: { Label("Share as MP4…", systemImage: "film") }
+                                .disabled(mp4.progress != nil)
                         }
                         if r.state != .scheduled {
                             Button {

@@ -311,6 +311,8 @@ object Core {
     fun isPlanned(channelIndex: Int, startMs: Double) = call("isPlanned", channelIndex, startMs) as Boolean
     fun stopRecording(id: String) = call("stopRecording", id)
     fun removeRecording(id: String, deleteFile: Boolean) = call("removeRecording", id, deleteFile)
+    /** [file] is a complete copy, which joins the list. */
+    fun recordingCopied(id: String, file: String) = call("recordingCopied", id, file) as Boolean
     /** [file] is a complete copy, which takes the recording's place. */
     fun recordingMoved(id: String, file: String) = call("recordingMoved", id, file) as Boolean
     fun renameRecording(id: String, name: String) = call("renameRecording", id, name) as Boolean
