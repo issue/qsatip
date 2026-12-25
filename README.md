@@ -26,7 +26,7 @@ Packages are on the [releases page](https://github.com/issue/qsatip/releases). T
 
 ## Build
 
-Needs CMake 3.21, a C++17 compiler, Qt 6.5 or later (6.8 recommended) and FFmpeg 7 or later (its LGPL parts are enough).
+Needs CMake 3.21, a C++17 compiler, Qt 6.5 or later (6.12 recommended) and FFmpeg 7 or later (its LGPL parts are enough).
 The desktop app and the Android app play with the same player, in `player/`, on FFmpeg. On the desktop
 the sound goes out through [miniaudio](https://github.com/mackron/miniaudio).
 

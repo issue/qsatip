@@ -27,16 +27,15 @@ jobs:
         include:
           - name: Linux
             os: ubuntu-24.04
-            qt: "6.8.*"
+            qt: "6.12.*"
             cmake_args: ""
             app: true
+          # An older Qt, so the library keeps working with it.
           - name: Linux ASan+UBSan (library)
             os: ubuntu-24.04
             qt: "6.8.*"
             cmake_args: "-DSATIP_SANITIZE=ON -DSATIP_BUILD_APP=OFF"
             app: false
-          # The Qt of the macOS app. 6.8 would not do: it links AGL, which the
-          # macOS 26 SDK no longer has.
           - name: macOS
             os: macos-26
             qt: "6.12.*"
@@ -44,7 +43,7 @@ jobs:
             app: true
           - name: Windows
             os: windows-2022
-            qt: "6.8.*"
+            qt: "6.12.*"
             cmake_args: ""
             app: true
 
