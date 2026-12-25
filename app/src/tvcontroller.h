@@ -234,6 +234,7 @@ private:
     void learnKinds();
     void learnFromTables(const QString &query, const satip::si::Pat &pat, const satip::si::Sdt &sdt);
     void checkNoPicture();
+    void checkDamage();
     void updateStats();
     void restoreLastChannel();
 
@@ -295,5 +296,14 @@ private:
     QTimer m_statsTimer;
     quint64 m_lastBytes = 0;
     double m_bitrate = 0;
+    // What was missing or broken in the stream, as far as the log has it.
+    struct Damage
+    {
+        quint64 lost = 0;   // RTP packets that never came
+        quint64 gaps = 0;   // missing TS packets, for whatever reason
+        quint64 broken = 0; // TS packets the tuner marked as damaged
+    };
+    Damage m_damage;
+    QElapsedTimer m_damageLogged;
     QString m_restoreChannel;
 };

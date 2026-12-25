@@ -6,6 +6,8 @@
 #include "tvcontroller.h"
 
 #include <QDir>
+#include <QLoggingCategory>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -105,6 +107,7 @@ private slots:
         m_tv.reset();
         m_http.reset();
         m_rtsp.reset();
+        QLoggingCategory::setFilterRules({});
     }
 
     // No picture after a channel change: it tunes again, with a new session.
@@ -124,6 +127,47 @@ private slots:
         m_tv->play(0);
         QTest::qWait(2500);
         QVERIFY(m_tv->streaming()); // still the same session
+    }
+
+    // The log says whether packets got lost on the network or were missing before.
+    void damageInLog_data()
+    {
+        QTest::addColumn<bool>("network");
+        QTest::addColumn<QString>("line");
+        QTest::newRow("network") << true << u"damaged: [1-9]\\d* packets lost on the network, [1-9]\\d* gaps"_s;
+        QTest::newRow("server") << false << u"damaged: 0 packets lost on the network, [1-9]\\d* gaps"_s;
+    }
+
+    void damageInLog()
+    {
+        QFETCH(const bool, network);
+        QFETCH(const QString, line);
+        QLoggingCategory::setFilterRules(u"qsatip.*.debug=true"_s); // the detailed log
+        QVERIFY(start(0));
+        QTest::qWait(4500);
+        QTest::ignoreMessage(QtDebugMsg, QRegularExpression(line));
+        if (network)
+            m_rtsp->dropEvery = 40;
+        else
+            m_rtsp->tsSource = [](const QByteArray &, int count) { return packets(count + 1, 100, false).mid(188); };
+        QTest::qWait(2500);
+    }
+
+    // Nothing is missing: nothing in the log.
+    void noDamageInLog()
+    {
+        QLoggingCategory::setFilterRules(u"qsatip.*.debug=true"_s);
+        QVERIFY(start(0));
+        QStringList seen;
+        static QStringList *lines = nullptr;
+        lines = &seen;
+        const auto before = qInstallMessageHandler([](QtMsgType, const QMessageLogContext &, const QString &text) {
+            if (text.contains(u"damaged"))
+                lines->append(text);
+        });
+        QTest::qWait(6000);
+        qInstallMessageHandler(before);
+        QCOMPARE(seen, QStringList());
     }
 
     void encryptedAfterChange()

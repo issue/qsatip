@@ -1385,7 +1385,39 @@ void TvController::updateStats()
     m_lastBytes = bytes;
     checkEncrypted();
     checkNoPicture();
+    checkDamage();
     emit statsChanged();
+}
+
+// For the detailed log: what gets lost while a channel plays, at most every
+// 10 s. Gaps without a loss on the network come from the server or its signal.
+void TvController::checkDamage()
+{
+    if (!m_lease || !streaming())
+        return;
+    const RtpCounters rtp = m_stream->statistics().rtp;
+    // After a long gap the lost packets aren't counted, only the resync.
+    Damage now{rtp.lost + rtp.resyncs, 0, m_lease->buffer()->transportErrors()};
+    const auto pids = m_lease->buffer()->pidStatistics();
+    for (const TsPidStatistics &p : pids)
+        now.gaps += p.continuityErrors;
+    // A channel change has gaps of its own.
+    if (m_streamStart.elapsed() < 3000 || now.lost < m_damage.lost || now.gaps < m_damage.gaps
+        || now.broken < m_damage.broken) {
+        m_damage = now;
+        return;
+    }
+    if (now.lost == m_damage.lost && now.gaps == m_damage.gaps && now.broken == m_damage.broken)
+        return;
+    if (m_damageLogged.isValid() && m_damageLogged.elapsed() < 10000)
+        return;
+    qCDebug(lcTv).noquote() << u"damaged: %1 packets lost on the network, %2 gaps, %3 broken from the tuner, "
+                              "signal %4 %, quality %5 %, %6"_s
+                                  .arg(now.lost - m_damage.lost).arg(now.gaps - m_damage.gaps)
+                                  .arg(now.broken - m_damage.broken).arg(signalLevel()).arg(signalQuality())
+                                  .arg(m_stream->transportDescription());
+    m_damage = now;
+    m_damageLogged.start();
 }
 
 // After a retune a server sometimes delivers next to nothing, though it
