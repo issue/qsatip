@@ -161,18 +161,47 @@ private slots:
         QCOMPARE(broker.sessionCount(), 0);
     }
 
-    // Live TV alone in its session retunes it instead of setting up again.
-    void replaceRetunes()
+    // Another transponder: a new session, set up only once the server has
+    // answered the TEARDOWN of the old one. Its tuner would be in use else.
+    void replaceSetsUpAgain()
     {
         FakeRtspServer server;
         server.tsSource = [](const QByteArray &, int count) { return packets(count); };
+        server.teardownDelayMs = 500;
         StreamBroker broker;
-        StreamLease *live = broker.acquire(options(server), tune(610, {0, 100}), QStringLiteral("Live TV"));
-        QVERIFY(waitFor([live] { return live->isReady(); }));
-        StreamLease *next = broker.acquire(options(server), tune(618, {0, 300}), QStringLiteral("Live TV"), live);
-        QVERIFY(waitFor([next] { return next->isReady(); }));
+        StreamLease *a = broker.acquire(options(server), tune(610, {0, 100}), QStringLiteral("Live TV"));
+        QVERIFY(waitFor([a] { return a->isReady(); }));
+        StreamLease *b = broker.acquire(options(server), tune(618, {0, 100}), QStringLiteral("Live TV"), a);
+        QVERIFY(waitFor([&server] { return server.count("TEARDOWN") == 1; }));
+        QTest::qWait(300);
         QCOMPARE(server.count("SETUP"), 1);
-        QVERIFY(server.requests.last().uri.contains("freq=618"));
+        QVERIFY(waitFor([b] { return b->isReady(); }));
+        QCOMPARE(server.count("SETUP"), 2);
+        QCOMPARE(server.count("TEARDOWN"), 1);
+        QVERIFY(server.lastQuery().contains("freq=618"));
+        QCOMPARE(broker.sessionCount(), 1);
+
+        // Another channel of the same transponder keeps the session.
+        StreamLease *c = broker.acquire(options(server), tune(618, {0, 200}), QStringLiteral("Live TV"), b);
+        QVERIFY(waitFor([c] { return c->isReady(); }));
+        QCOMPARE(server.count("SETUP"), 2);
+        QCOMPARE(server.count("TEARDOWN"), 1);
+    }
+
+    // Several changes while the first session is still being closed: only
+    // the last one is set up.
+    void quickChanges()
+    {
+        FakeRtspServer server;
+        server.teardownDelayMs = 500;
+        StreamBroker broker;
+        StreamLease *a = broker.acquire(options(server), tune(610, {0, 100}), QStringLiteral("Live TV"));
+        QVERIFY(waitFor([a] { return a->isReady(); }));
+        for (double freq : {618, 626, 634})
+            a = broker.acquire(options(server), tune(freq, {0, 100}), QStringLiteral("Live TV"), a);
+        QVERIFY(waitFor([a] { return a->isReady(); }));
+        QCOMPARE(server.count("SETUP"), 2);
+        QVERIFY(server.lastQuery().contains("freq=634"));
         QCOMPARE(broker.sessionCount(), 1);
     }
 

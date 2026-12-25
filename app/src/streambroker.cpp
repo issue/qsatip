@@ -116,25 +116,8 @@ StreamLease *StreamBroker::acquire(const QList<Stream::Options> &candidates, con
             }
         }
     }
-    // Alone in a session on one of the servers: retune it in place.
-    const auto onCandidate = [&candidates](const Stream::Options &o) {
-        return std::any_of(candidates.cbegin(), candidates.cend(), [&o](const Stream::Options &c) {
-            return c.host == o.host && c.transport == o.transport;
-        });
-    };
-    if (old && shareable && old->leases.size() == 1 && old->opened && old->stream && onCandidate(old->options)
-        && (old->stream->state() == Stream::State::Playing || old->stream->state() == Stream::State::Opening)) {
-        old->leases.clear();
-        replace->deleteLater();
-        old->tune = withoutPids(pinned(old->options, requested));
-        old->key = transponderKey(old->options, old->tune);
-        old->leases << lease;
-        lease->m_stream = old->stream;
-        qCDebug(lcBroker) << "retune for" << label << old->tune.toQuery();
-        old->requested = {};
-        updatePids(old);
-        return lease;
-    }
+    // Another transponder gets a new session, opened once the old one is torn
+    // down: some tuners don't lock when a running session is retuned.
     if (old)
         release(replace);
     Session *s = createSession(options, tune);

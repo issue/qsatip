@@ -55,8 +55,9 @@ public:
     explicit StreamBroker(QObject *parent = nullptr);
     ~StreamBroker() override;
 
-    // A new lease. With replace, that lease is given up: when it was alone in
-    // its session, the session is retuned instead of set up again.
+    // A new lease. With replace, that lease is given up: on the same
+    // transponder the session goes on, for another one a new session is set up
+    // after the old one is torn down.
     StreamLease *acquire(const satip::Stream::Options &options, const satip::TuneRequest &tune, const QString &label,
                          StreamLease *replace = nullptr);
     // The same with servers to try in turn: the next one is used when a

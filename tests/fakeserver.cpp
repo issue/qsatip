@@ -339,7 +339,10 @@ void FakeRtspServer::handle(QTcpSocket *socket, const QByteArray &text)
     if (r.method == "TEARDOWN") {
         stopData();
         m_session.clear();
-        reply(socket, 200, cseq);
+        if (teardownDelayMs > 0)
+            QTimer::singleShot(teardownDelayMs, socket, [this, socket, cseq] { reply(socket, 200, cseq); });
+        else
+            reply(socket, 200, cseq);
         return;
     }
     reply(socket, 405, cseq);

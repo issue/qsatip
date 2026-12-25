@@ -18,8 +18,8 @@ namespace {
 
 const auto uuid = u"0f0f0f0f-1111-2222-3333-444444444444"_s;
 
-// Packets of PID 100, scrambled or not.
-QByteArray packets(int count, bool scrambled)
+// Packets of one PID, scrambled or not.
+QByteArray packets(int count, char pid, bool scrambled)
 {
     static int n = 0;
     QByteArray out;
@@ -27,7 +27,7 @@ QByteArray packets(int count, bool scrambled)
         QByteArray p(188, '\xff');
         p[0] = 0x47;
         p[1] = 0;
-        p[2] = 100;
+        p[2] = pid;
         p[3] = char((scrambled ? 0x90 : 0x10) | (n++ & 0x0f)); // the continuity counter
         out += p;
     }
@@ -36,8 +36,8 @@ QByteArray packets(int count, bool scrambled)
 
 }
 
-// Channel changes on one connection: 610 MHz plays, 618 MHz has no signal,
-// 626 MHz is encrypted.
+// Channel changes on one transponder, so on one connection: PID 100 plays,
+// 101 brings nothing, 102 is encrypted.
 class TestTvController : public QObject
 {
     Q_OBJECT
@@ -74,11 +74,13 @@ private slots:
 
         m_rtsp = std::make_unique<FakeRtspServer>();
         m_rtsp->tsSource = [](const QByteArray &query, int count) {
-            return query.contains("freq=618") ? QByteArray() : packets(count, query.contains("freq=626"));
+            if (query.contains(",101"))
+                return QByteArray();
+            return query.contains(",102") ? packets(count, 102, true) : packets(count, 100, false);
         };
         m_rtsp->rtcpText = [](const QByteArray &query) {
-            return query.contains("freq=618") ? QByteArray("ver=1.1;tuner=1,150,0,0,618,8,dvbc,,256qam,,6900,,,0;pids=0,100")
-                                              : QByteArray("ver=1.1;tuner=1,200,1,15,610,8,dvbc,,256qam,,6900,,,0;pids=0,100");
+            return query.contains(",101") ? QByteArray("ver=1.1;tuner=1,150,0,0,610,8,dvbc,,256qam,,6900,,,0;pids=0,101")
+                                          : QByteArray("ver=1.1;tuner=1,200,1,15,610,8,dvbc,,256qam,,6900,,,0;pids=0,100");
         };
         m_http = std::make_unique<FakeHttpServer>();
         m_http->setFile("/desc.xml", "<root xmlns=\"urn:schemas-upnp-org:device-1-0\"><device>"
@@ -88,9 +90,9 @@ private slots:
                                      "<satip:X_SATIPM3U xmlns:satip=\"urn:ses-com:satip\">/list.m3u</satip:X_SATIPM3U>"
                                      "</device></root>", "text/xml");
         QByteArray list = "#EXTM3U\n";
-        for (const QByteArray freq : {"610", "618", "626"})
-            list += "#EXTINF:0," + freq + "\nrtsp://127.0.0.1:" + QByteArray::number(m_rtsp->port()) + "/?freq=" + freq
-                + "&msys=dvbc&mtype=256qam&sr=6900&pids=0,100\n";
+        for (const QByteArray pid : {"100", "101", "102"})
+            list += "#EXTINF:0,Channel " + pid + "\nrtsp://127.0.0.1:" + QByteArray::number(m_rtsp->port()) + "/?freq=610"
+                + "&msys=dvbc&mtype=256qam&sr=6900&pids=0," + pid + "\n";
         m_http->setFile("/list.m3u", list, "audio/x-mpegurl");
 
         m_tv = std::make_unique<TvController>();
@@ -113,7 +115,7 @@ private slots:
         QVERIFY(start(1));
         QCOMPARE(m_rtsp->count("SETUP"), 1);
         QTRY_COMPARE_WITH_TIMEOUT(m_rtsp->count("SETUP"), 2, 16000);
-        QVERIFY(m_rtsp->lastQuery().contains("freq=618"));
+        QVERIFY(m_rtsp->lastQuery().contains(",101"));
 
         // The next channel gets its own 12 s, also while the server takes its time.
         QTest::qWait(12500);
