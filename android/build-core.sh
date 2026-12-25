@@ -39,7 +39,8 @@ for abi in android_arm64_v8a:arm64-v8a:aarch64-linux-android android_armv7:armea
     rest=${abi#*:}
     name=${rest%%:*}
     triple=${rest#*:}
-    "$kit/bin/qt-cmake" -S "$src" -B "$out/$name" -G "Unix Makefiles" \
+    # Through sh, as the 32-bit Qt can come without the executable bit.
+    sh "$kit/bin/qt-cmake" -S "$src" -B "$out/$name" -G "Unix Makefiles" \
         -DCMAKE_BUILD_TYPE=Release \
         -DQT_HOST_PATH="$qt_host" \
         -DANDROID_SDK_ROOT="$ANDROID_SDK_ROOT" -DANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
