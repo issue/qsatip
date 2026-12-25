@@ -27,12 +27,12 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: QSatIP
-        CFBundleShortVersionString: "0.2.0"
+        CFBundleShortVersionString: "1.0.0"
         CFBundleVersion: "1"
         # Only the system's TLS, which needs no export papers.
         ITSAppUsesNonExemptEncryption: false
         NSHumanReadableCopyright: Copyright 2026 Baris Altuncay, GPL-3.0-or-later
-        NSLocalNetworkUsageDescription: qsatip finds SAT>IP servers on your network and streams TV from them.
+        NSLocalNetworkUsageDescription: QSatIP finds SAT>IP servers on your network and streams TV from them.
         UIBackgroundModes: [audio]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
