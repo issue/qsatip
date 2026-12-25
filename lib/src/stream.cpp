@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <satip/stream.h>
 
+#include "rtspclient.h"
 #include "streamengine.h"
 #include "streamshared.h"
 
@@ -37,6 +38,7 @@ Stream::Stream(const Options &options, QObject *parent)
                 m_streamId = streamId >= 0 ? std::optional<int>(streamId) : std::nullopt;
                 m_sessionId = session;
                 m_transportText = transport;
+                emit sessionChanged();
             });
     m_thread->start();
 }
@@ -51,6 +53,21 @@ Stream::~Stream()
     }, Qt::QueuedConnection);
     m_thread->wait();
     delete m_thread;
+}
+
+void Stream::endSession(const Options &options, int streamId, const QByteArray &sessionId, QObject *parent,
+                        std::function<void()> done)
+{
+    auto *client = new RtspClient(options.host, options.rtspPort, options.requestTimeoutMs, parent);
+    RtspRequest r;
+    r.method = "TEARDOWN";
+    r.uri = rtspUri(options.host, options.rtspPort, streamId);
+    r.headers.add("Session", sessionId);
+    client->send(r, [client, done = std::move(done)](const RtspResponse &, const Error &) {
+        client->deleteLater();
+        if (done)
+            done();
+    });
 }
 
 void Stream::setState(State state)

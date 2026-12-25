@@ -273,6 +273,7 @@ private:
     QTimer m_reconnectTimer;
     QTimer m_stallTimer;
     int m_reconnectAttempts = 0;
+    QElapsedTimer m_busySince; // the server has had no free tuner since
     QElapsedTimer m_lastSignal; // the last RTCP report of the live session
     bool m_dataMissing = false;
     bool m_videoShown = false; // the live session has shown a picture or played sound

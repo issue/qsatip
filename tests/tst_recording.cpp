@@ -117,6 +117,43 @@ private slots:
         qRegisterMetaType<satip::Stream::State>();
     }
 
+    // A session the app left on the server when it was killed ends at the next
+    // start, before a new one is set up.
+    void sessionLeftBehind()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("sessions.json"));
+        const QString copy = dir.filePath(QStringLiteral("copy.json"));
+        FakeRtspServer server;
+        QByteArray session;
+        {
+            StreamBroker broker(nullptr, path);
+            StreamLease *a = broker.acquire(options(server), tune(610, {0, 100}), QStringLiteral("A"));
+            QVERIFY(waitFor([a] { return a->isReady(); }));
+            session = a->stream()->sessionId();
+            QVERIFY(QFile::copy(path, copy));
+            // A second copy of the app leaves the sessions of the first alone.
+            StreamBroker other(nullptr, path);
+            QTest::qWait(200);
+            QCOMPARE(server.count("TEARDOWN"), 0);
+            // Ended the normal way, nothing is left.
+            broker.release(a);
+            QVERIFY(waitFor([&path] { return !QFile::exists(path); }));
+            QCOMPARE(server.count("TEARDOWN"), 1);
+        }
+
+        QVERIFY(QFile::rename(copy, path));
+        server.requests.clear();
+        StreamBroker broker(nullptr, path);
+        StreamLease *b = broker.acquire(options(server), tune(626, {0, 100}), QStringLiteral("B"));
+        QVERIFY(waitFor([b] { return b->isReady(); }));
+        QCOMPARE(server.requests[0].method, QByteArray("TEARDOWN"));
+        QCOMPARE(server.requests[0].session, session);
+        QVERIFY(server.requests[0].uri.endsWith("/stream=7"));
+        QCOMPARE(server.requests[1].method, QByteArray("SETUP"));
+        QCOMPARE(server.count("TEARDOWN"), 1);
+    }
+
     // A server that sends each packet twice: the copies go.
     void duplicatePackets()
     {

@@ -129,6 +129,27 @@ private slots:
         QVERIFY(m_tv->streaming()); // still the same session
     }
 
+    // A server without a free tuner is asked again until it has one.
+    void busyServer()
+    {
+        m_rtsp->busySetups = 8; // more than the stream itself tries
+        QSignalSpy ready(m_tv.get(), &TvController::streamReady);
+        m_tv->play(0);
+        QTRY_COMPARE_WITH_TIMEOUT(m_tv->message(), u"No free tuner. Trying again…"_s, 8000);
+        QVERIFY(ready.wait(12000));
+        QCOMPARE(m_rtsp->count("SETUP"), 9);
+
+        // Not after the user stopped.
+        m_rtsp->busySetups = 100;
+        m_tv->stop();
+        m_tv->play(0);
+        QTRY_COMPARE_WITH_TIMEOUT(m_tv->message(), u"No free tuner. Trying again…"_s, 8000);
+        m_tv->stop();
+        const int count = m_rtsp->count("SETUP");
+        QTest::qWait(4500);
+        QCOMPARE(m_rtsp->count("SETUP"), count);
+    }
+
     // The log says whether packets got lost on the network or were missing before.
     void damageInLog_data()
     {

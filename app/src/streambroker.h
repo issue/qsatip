@@ -5,7 +5,9 @@
 #include <satip/stream.h>
 
 #include <QHash>
+#include <QJsonObject>
 #include <QList>
+#include <QLockFile>
 #include <QObject>
 #include <QPointer>
 
@@ -52,7 +54,9 @@ class StreamBroker : public QObject
 {
     Q_OBJECT
 public:
-    explicit StreamBroker(QObject *parent = nullptr);
+    // The open sessions are kept in the file journal, so that the next start can
+    // end those the app left on a server when it was killed.
+    explicit StreamBroker(QObject *parent = nullptr, const QString &journal = QString());
     ~StreamBroker() override;
 
     // A new lease. With replace, that lease is given up: on the same
@@ -106,10 +110,18 @@ private:
     void failAll(Session *session, const satip::Error &error);
     void closeSession(Session *session);
     void openPending();
+    void endLeftSessions();
+    void keepJournal(satip::Stream *stream);
+    void saveJournal() const;
 
     QList<std::shared_ptr<Session>> m_sessions;
     // Streams being torn down: a new session on the same host waits for them,
     // because a server with one tuner refuses it until then.
     QList<QPointer<satip::Stream>> m_closing;
     QHash<QString, std::optional<int>> m_pins;
+
+    QString m_journal;
+    std::unique_ptr<QLockFile> m_journalLock; // another running copy of the app has its own sessions
+    QHash<const satip::Stream *, QJsonObject> m_open;
+    QStringList m_ending; // hosts with a session left from before
 };

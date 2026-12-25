@@ -33,7 +33,7 @@ TvController::TvController(QObject *parent)
       m_updater(new EpgUpdater(m_epg, this)),
       m_logos(new LogoProvider(this)),
       m_nam(new QNetworkAccessManager(this)),
-      m_broker(new StreamBroker(this)),
+      m_broker(new StreamBroker(this, QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + u"/sessions.json"_s)),
       m_recorder(nullptr),
       m_teletext(new TeletextModel(this))
 {
@@ -438,6 +438,9 @@ void TvController::fetchServerList(bool merge, int attempt)
 
 namespace {
 
+// How long to try for a tuner: servers drop a session that went silent after a minute.
+constexpr int BusyRetryMs = 75000;
+
 bool isM3uFile(const QString &path)
 {
     return path.endsWith(u".m3u", Qt::CaseInsensitive) || path.endsWith(u".m3u8", Qt::CaseInsensitive);
@@ -589,6 +592,7 @@ void TvController::play(int channelIndex)
     }
     m_updater->cancel();
     m_reconnectTimer.stop();
+    m_busySince.invalidate();
     const M3uEntry entryValue = entryFor(channelIndex);
     const M3uEntry *entry = &entryValue;
     const auto options = optionsFor(*entry);
@@ -637,6 +641,7 @@ void TvController::play(int channelIndex)
         watchStream(lease->stream());
         m_reconnectAttempts = 0;
         m_reconnectTimer.stop();
+        m_busySince.invalidate();
         if (m_pendingLoad)
             loadIntoPlayer();
     });
@@ -654,9 +659,21 @@ void TvController::play(int channelIndex)
         }
         const QStringList others = m_broker->holders(hosts, lease);
         // A server with one tuner refuses a second transponder while a recording runs.
-        if (!others.isEmpty() && (e.kind == Error::Kind::ServiceUnavailable || e.kind == Error::Kind::NotEnoughBandwidth))
+        const bool busy = e.kind == Error::Kind::ServiceUnavailable || e.kind == Error::Kind::NotEnoughBandwidth;
+        if (busy && !others.isEmpty()) {
             setMessage(tr("The tuner is in use: %1").arg(others.join(u", ")));
-        else
+        } else if (busy) {
+            // Someone else has it, or the server hasn't noticed yet that they left.
+            if (!m_busySince.isValid())
+                m_busySince.start();
+            if (m_busySince.elapsed() < BusyRetryMs) {
+                qCInfo(lcTv) << "no free tuner, trying again";
+                setMessage(tr("No free tuner. Trying again…"));
+                m_reconnectTimer.start(3000);
+                return;
+            }
+            setMessage(tr("No free tuner"));
+        } else
             setMessage(e.message);
         emit tunerConflict(others);
     });
@@ -1324,7 +1341,11 @@ void TvController::reconnect()
     // play() skips the channel that plays; this one has to start over.
     const QString previous = m_previousKey;
     m_currentKey.clear();
+    const QElapsedTimer busySince = m_busySince;
     play(index);
+    m_busySince = busySince;
+    if (m_busySince.isValid())
+        setMessage(tr("No free tuner. Trying again…"));
     m_previousKey = previous;
 }
 

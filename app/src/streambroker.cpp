@@ -2,8 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "streambroker.h"
 
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QLoggingCategory>
+#include <QSaveFile>
 #include <QTimer>
 
 #include <algorithm>
@@ -32,7 +39,18 @@ StreamLease::StreamLease(StreamBroker *broker, const QString &label, const TuneR
 
 StreamLease::~StreamLease() = default;
 
-StreamBroker::StreamBroker(QObject *parent) : QObject(parent) {}
+StreamBroker::StreamBroker(QObject *parent, const QString &journal) : QObject(parent), m_journal(journal)
+{
+    if (m_journal.isEmpty())
+        return;
+    QDir().mkpath(QFileInfo(m_journal).path());
+    m_journalLock = std::make_unique<QLockFile>(m_journal + QStringLiteral(".lock"));
+    m_journalLock->setStaleLockTime(0);
+    if (m_journalLock->tryLock(0))
+        endLeftSessions();
+    else
+        m_journal.clear();
+}
 
 StreamBroker::~StreamBroker()
 {
@@ -40,6 +58,78 @@ StreamBroker::~StreamBroker()
         delete s->stream;
     for (const auto &s : std::as_const(m_closing))
         delete s;
+    m_open.clear();
+    saveJournal();
+}
+
+void StreamBroker::endLeftSessions()
+{
+    QFile file(m_journal);
+    if (!file.open(QIODevice::ReadOnly))
+        return;
+    const QJsonArray left = QJsonDocument::fromJson(file.readAll()).array();
+    file.close();
+    saveJournal();
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    for (const QJsonValue &v : left) {
+        const QJsonObject o = v.toObject();
+        Stream::Options options;
+        options.host = o.value(QStringLiteral("host")).toString();
+        options.rtspPort = quint16(o.value(QStringLiteral("port")).toInt(554));
+        options.requestTimeoutMs = 2000;
+        const QByteArray session = o.value(QStringLiteral("session")).toString().toLatin1();
+        const QDateTime opened = QDateTime::fromString(o.value(QStringLiteral("opened")).toString(), Qt::ISODate);
+        // The server dropped it long ago, and may use the number again.
+        if (options.host.isEmpty() || session.isEmpty() || !opened.isValid() || opened.secsTo(now) > 24 * 3600)
+            continue;
+        qCInfo(lcBroker) << "ending a session left on" << options.host;
+        m_ending << options.host;
+        Stream::endSession(options, o.value(QStringLiteral("stream")).toInt(), session, this,
+                           [this, host = options.host] {
+                               m_ending.removeOne(host);
+                               openPending();
+                           });
+    }
+}
+
+void StreamBroker::keepJournal(Stream *stream)
+{
+    if (m_journal.isEmpty())
+        return;
+    // With the stream as context, as closeSession() disconnects the broker
+    // before the session has ended.
+    connect(stream, &Stream::sessionChanged, stream, [this, stream] {
+        if (stream->sessionId().isEmpty() || !stream->streamId())
+            return;
+        m_open.insert(stream, {{QStringLiteral("host"), stream->options().host},
+                               {QStringLiteral("port"), stream->options().rtspPort},
+                               {QStringLiteral("stream"), *stream->streamId()},
+                               {QStringLiteral("session"), QString::fromLatin1(stream->sessionId())},
+                               {QStringLiteral("opened"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}});
+        saveJournal();
+    });
+    connect(stream, &Stream::stateChanged, stream, [this, stream](Stream::State state) {
+        if ((state == Stream::State::Idle || state == Stream::State::Failed) && m_open.remove(stream))
+            saveJournal();
+    });
+}
+
+void StreamBroker::saveJournal() const
+{
+    if (m_journal.isEmpty())
+        return;
+    if (m_open.isEmpty()) {
+        QFile::remove(m_journal);
+        return;
+    }
+    QJsonArray list;
+    for (const QJsonObject &o : m_open)
+        list << o;
+    QSaveFile file(m_journal);
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(QJsonDocument(list).toJson(QJsonDocument::Compact));
+        file.commit();
+    }
 }
 
 QString StreamBroker::transponderKey(const Stream::Options &options, const TuneRequest &tune)
@@ -175,6 +265,7 @@ void StreamBroker::startStream(Session *s)
 {
     s->stream = new Stream(s->options, this);
     Stream *stream = s->stream;
+    keepJournal(stream);
     connect(stream, &Stream::readyRead, this, [this, s] { dispatch(s); });
     connect(stream, &Stream::stateChanged, this, [this, s](Stream::State state) {
         if (state == Stream::State::Playing) {
@@ -308,7 +399,7 @@ void StreamBroker::openPending()
         const bool waiting = std::any_of(m_closing.cbegin(), m_closing.cend(), [&s](const QPointer<Stream> &c) {
             return c && c->options().host == s->options.host;
         });
-        if (waiting)
+        if (waiting || m_ending.contains(s->options.host))
             continue;
         s->opened = true;
         s->sent = s->requested.toQuery();

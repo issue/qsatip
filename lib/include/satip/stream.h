@@ -14,6 +14,7 @@
 #include <QObject>
 #include <QString>
 
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -97,6 +98,11 @@ public:
     void retune(const TuneRequest &request);
     void close();
 
+    // Ends a session that was left on the server, as when the program that
+    // opened it was killed. done is called once the server answered, or not.
+    static void endSession(const Options &options, int streamId, const QByteArray &sessionId, QObject *parent,
+                           std::function<void()> done);
+
     State state() const { return m_state; }
     Error lastError() const { return m_error; }
     std::optional<SignalStatus> signalStatus() const { return m_signal; }
@@ -120,6 +126,8 @@ signals:
     void aliveChanged(bool alive);
     void retuned();
     void readyRead();
+    // sessionId() and streamId() are those of a new session.
+    void sessionChanged();
 
 private:
     void setState(State state);
