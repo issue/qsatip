@@ -17,8 +17,8 @@ discovery, tuning and scans.
 
 Packages are on the [releases page](https://github.com/issue/qsatip/releases). They are not signed yet:
 
-- **macOS** (15 or later, Apple silicon): right-click the app and choose Open the first time, or allow
-  it under System Settings → Privacy & Security.
+- **macOS** (15 or later, Apple silicon): open the app once, then choose Open Anyway under
+  System Settings → Privacy & Security.
 - **Windows:** in the SmartScreen warning, choose More info → Run anyway.
 - **Linux:** make the AppImage executable and run it.
 - **Android** (9 or later, 64-bit ARM): install the APK; Android asks to allow installs from the browser
