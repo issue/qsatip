@@ -107,7 +107,9 @@ public:
     bool answerOptionsWith454 = false;
     bool ignoreRequests = false;  // never reply
     bool sendData = true;
-    int packetsPerTick = 4;       // RTP packets each 5 ms
+    int packetsPerTick = 4;       // RTP packets each dataIntervalMs
+    int dataIntervalMs = 5;
+    int rtcpIntervalMs = 200;
     int tsPerRtp = 7;
     // Faults in the RTP flow, by packet number since PLAY
     int dropEvery = 0;            // 0: none

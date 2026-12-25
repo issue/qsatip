@@ -161,10 +161,8 @@ FakeRtspServer::FakeRtspServer(QObject *parent) : QObject(parent)
     m_udpRtcp.bind(QHostAddress::AnyIPv4, 0);
     connect(&m_server, &QTcpServer::newConnection, this, &FakeRtspServer::onConnection);
     m_dataTimer = new QTimer(this);
-    m_dataTimer->setInterval(5);
     connect(m_dataTimer, &QTimer::timeout, this, &FakeRtspServer::tick);
     m_rtcpTimer = new QTimer(this);
-    m_rtcpTimer->setInterval(200);
     connect(m_rtcpTimer, &QTimer::timeout, this, [this] {
         // DVB-T2 format: tuner=fe,level,lock,quality,freq,bw,msys,...
         const QByteArray text = rtcpText ? rtcpText(m_query)
@@ -352,8 +350,8 @@ void FakeRtspServer::startData()
     if (m_playing)
         return;
     m_playing = true;
-    m_dataTimer->start();
-    m_rtcpTimer->start();
+    m_dataTimer->start(dataIntervalMs);
+    m_rtcpTimer->start(rtcpIntervalMs);
 }
 
 void FakeRtspServer::stopData()

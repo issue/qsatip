@@ -372,6 +372,22 @@ private slots:
                                      "freq=362&msys=dvbc&mtype=256qam&sr=6900"}));
     }
 
+    void statusBeforeTables()
+    {
+        // The signal status comes first, so the last table ends the transponder.
+        FakeRtspServer server;
+        server.dataIntervalMs = 40;
+        server.rtcpIntervalMs = 20;
+        FakeAir air(server);
+        air.muxes << FakeMux{346, "dvbc", 0x401, 0x0085, {{0x10, "Eins", 0x01, 0}}, {354}};
+        air.muxes << FakeMux{354, "dvbc", 0x500, 0x0085, {{0x20, "Zwei", 0x01, 0}}, {346}};
+
+        Scanner scanner(scanOptions(server));
+        QVERIFY(runScan(scanner, cableTargets(BandPlan::range(346, 346, 8, 8), {6900}, {Modulation::Qam256})));
+        QCOMPARE(scanner.result().transponders.size(), 2);
+        QCOMPARE(scanner.result().services.size(), 2);
+    }
+
     void manyPrograms()
     {
         // More programs than a server takes PIDs in one request.

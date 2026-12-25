@@ -64,7 +64,7 @@ struct Scanner::Private
     Scanner *q;
     Options options;
     QPointer<Stream> stream;
-    std::unique_ptr<si::Decoder> decoder;
+    std::shared_ptr<si::Decoder> decoder;
     QTimer timer;
 
     QList<ScanTarget> queue;
@@ -146,7 +146,7 @@ struct Scanner::Private
         o.eit = false;
         o.time = false;
         o.nitOther = options.nitOther;
-        decoder = std::make_unique<si::Decoder>(cb, o);
+        decoder = std::make_shared<si::Decoder>(cb, o);
     }
 
     void start(const QList<ScanTarget> &targets)
@@ -269,8 +269,11 @@ struct Scanner::Private
         if (!stream)
             return;
         const QByteArray data = stream->readAll();
-        if (phase == Phase::WaitLock || phase == Phase::WaitTables)
-            decoder->feed(data);
+        if (phase != Phase::WaitLock && phase != Phase::WaitTables)
+            return;
+        // The last table tunes to the next transponder, which replaces the decoder.
+        const auto running = decoder;
+        running->feed(data);
     }
 
     void onStatus(const SignalStatus &s)
