@@ -3,11 +3,15 @@
 package io.github.issue.qsatip
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +63,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -88,12 +96,19 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
     }
     val touch: () -> Unit = { touched++ }
     val live = target is PlayerTarget.Live
+    var screen by remember { mutableStateOf(IntSize.Zero) }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
-            .clickable(MutableInteractionSource(), indication = null) { controls = !controls },
+            .onSizeChanged { screen = it }
+            .clickable(MutableInteractionSource(), indication = null) { controls = !controls }
+            .pointerInput(tv) { detectPinch { tv.chooseFillScreen(it) } },
     ) {
         val aspect = player.aspect
+        val fill = tv.fillScreen && !pictureInPicture && aspect > 0 && screen.width > screen.height
+        val screenAspect = if (screen.height > 0) screen.width.toFloat() / screen.height else 1f
+        val zoom by animateFloatAsState(
+            if (fill) maxOf(screenAspect / aspect, aspect / screenAspect) else 1f, label = "zoom")
         // The picture, and the subtitles over it.
         Box(Modifier.align(Alignment.Center)
             .then(if (aspect > 0) Modifier.aspectRatio(aspect) else Modifier.size(1.dp))) {
@@ -115,8 +130,9 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
                         }
                     }
                 },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom },
             )
+            // Not zoomed, so they stay on the screen.
             Subtitles(player)
         }
         // Before the first picture, or while no data comes and the picture stands still.
@@ -204,6 +220,24 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
             }
         }
     }
+}
+
+/** Calls [onPinch] with true once two fingers move apart, with false once they move together. */
+private suspend fun PointerInputScope.detectPinch(onPinch: (Boolean) -> Unit) = awaitEachGesture {
+    awaitFirstDown(requireUnconsumed = false)
+    var zoom = 1f
+    do {
+        val event = awaitPointerEvent()
+        if (event.changes.count { it.pressed } > 1) {
+            zoom *= event.calculateZoom()
+            if (zoom > 1.1f || zoom < 0.9f) {
+                onPinch(zoom > 1f)
+                zoom = 1f
+            }
+            // Not a tap for the controls.
+            event.changes.forEach { it.consume() }
+        }
+    } while (event.changes.any { it.pressed })
 }
 
 @Composable

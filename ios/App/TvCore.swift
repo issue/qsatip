@@ -198,6 +198,13 @@ final class TvCore: ObservableObject {
             player.timeshiftMinutes = timeshiftMinutes
         }
     }
+    /// The picture fills the screen in landscape, cut at the edges.
+    var fillScreen = UserDefaults.standard.bool(forKey: "fillScreen") {
+        didSet {
+            UserDefaults.standard.set(fillScreen, forKey: "fillScreen")
+            videoView.fill = fillScreen
+        }
+    }
     @Published var pipActive = false
     /// Paused by the user, from the player or the lock screen.
     private(set) var playbackPaused = false
@@ -237,6 +244,7 @@ final class TvCore: ObservableObject {
             self?.selectedSubtitles = selected
         }
         videoView.subtitleLayer = player.subtitleLayer
+        videoView.fill = fillScreen
         player.timeshiftMinutes = timeshiftMinutes
         player.progressChanged = { [weak self] in
             guard let self else { return }
@@ -623,9 +631,15 @@ final class VideoLayerView: UIView {
         didSet { setNeedsLayout() }
     }
 
+    var fill = false {
+        didSet { setNeedsLayout() }
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        // Subtitles cover the picture, not the bars around it.
+        displayLayer.videoGravity = fill && bounds.width > bounds.height ? .resizeAspectFill : .resizeAspect
+        // Subtitles cover the whole picture, not the bars around it. They stay
+        // there when it fills the screen, so none are cut off.
         subtitleLayer?.frame = videoSize.width > 0 && videoSize.height > 0
             ? AVMakeRect(aspectRatio: videoSize, insideRect: bounds) : bounds
     }

@@ -54,6 +54,13 @@ struct PlayerView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { toggleControls() }
+        .simultaneousGesture(MagnifyGesture().onChanged { pinch in
+            if pinch.magnification > 1.1 {
+                core.fillScreen = true
+            } else if pinch.magnification < 0.9 {
+                core.fillScreen = false
+            }
+        })
         .onAppear { scheduleHide() }
         // Glass on a black picture: light mode would make the controls grey.
         .environment(\.colorScheme, .dark)

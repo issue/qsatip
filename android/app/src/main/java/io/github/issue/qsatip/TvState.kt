@@ -43,6 +43,9 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
     /** Minutes of live TV kept on the phone to pause and go back in; 0 is off. */
     var timeshiftMinutes by mutableIntStateOf(settings.getInt("timeshiftMinutes", 30))
         private set
+    /** The picture fills the screen in landscape, cut at the edges. */
+    var fillScreen by mutableStateOf(settings.getBoolean("fillScreen", false))
+        private set
 
     init {
         player.timeshiftMinutes = timeshiftMinutes
@@ -83,6 +86,13 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
             status = Core.status()
         if (what == Core.ALL_CHANGED)
             settingsChanged()
+    }
+
+    fun chooseFillScreen(fill: Boolean) {
+        if (fill == fillScreen)
+            return
+        fillScreen = fill
+        settings.edit().putBoolean("fillScreen", fill).apply()
     }
 
     private fun settingsChanged() {
