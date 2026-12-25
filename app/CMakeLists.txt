@@ -50,7 +50,8 @@ qt_add_library(qsatip_core STATIC
     src/servermodel.cpp src/servermodel.h
     src/tvcontroller.cpp src/tvcontroller.h
 )
-target_include_directories(qsatip_core PUBLIC src)
+# The player's folder for how recordings are named (parts.h).
+target_include_directories(qsatip_core PUBLIC src ${PROJECT_SOURCE_DIR}/player)
 target_link_libraries(qsatip_core PUBLIC satip::satip Qt6::Core Qt6::Network Qt6::Sql)
 # Lets the app's QML registrations see the core's types.
 qt_extract_metatypes(qsatip_core)

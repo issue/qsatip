@@ -5,7 +5,7 @@ A TV client for SAT>IP servers, for Linux, Windows and macOS, with apps for iOS,
 - Finds servers on the network, or takes an address
 - Channel search for satellite, cable and terrestrial, or the server's own channel list
 - Programme guide, teletext, timeshift
-- Recordings, planned from the guide or started while watching
+- Recordings, planned from the guide or started while watching; on Android also with the app closed
 - Several servers and tuners, with reconnect when a server goes away
 - Full screen TV mode, run from the keyboard
 - DVB and teletext subtitles, hardware decoding

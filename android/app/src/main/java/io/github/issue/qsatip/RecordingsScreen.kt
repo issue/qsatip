@@ -27,6 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.text.DateFormat
 import java.util.Date
 
@@ -48,6 +50,11 @@ fun RecordingsScreen(tv: TvState) {
     var menuFor by remember { mutableStateOf<Recording?>(null) }
     var renaming by remember { mutableStateOf<Recording?>(null) }
     var deleting by remember { mutableStateOf<Recording?>(null) }
+    var allowed by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(Unit) {
+        allowed = tv.recordsWhileClosed
+        onPauseOrDispose { }
+    }
     val running = tv.recordings.filter { it.state == "recording" }
     val planned = tv.recordings.filter { it.state == "scheduled" }
     val finished = tv.recordings.filter { it.state != "recording" && it.state != "scheduled" }
@@ -78,13 +85,12 @@ fun RecordingsScreen(tv: TvState) {
                     }
                 }
             }
-            item {
-                Footnote(
-                    "Recordings run only while QSatIP is open, or while it plays in the background. " +
-                        "Keep the app open for planned ones.",
-                    Modifier.padding(vertical = 12.dp),
-                )
-            }
+            if (planned.isNotEmpty() && !allowed)
+                item {
+                    Footnote("Planned recordings only start while QSatIP is open. Allow alarms for it, and they start " +
+                        "with the app closed too.", Modifier.padding(top = 12.dp))
+                    TextButton({ tv.askRecordWhileClosed() }, Modifier.padding(horizontal = 4.dp)) { Text("Allow") }
+                }
         }
     }
 

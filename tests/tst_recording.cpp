@@ -4,8 +4,13 @@
 #include "recorder.h"
 #include "streambroker.h"
 
+#include <source.h>
+
 #include <QDir>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSet>
 #include <QSettings>
 #include <QSignalSpy>
@@ -372,6 +377,147 @@ private slots:
         settings.remove(QStringLiteral("recording"));
         QCOMPARE(recorder.list().size(), 1);
         QCOMPARE(recorder.list().first().file, dir.filePath(QStringLiteral("now/Show.ts")));
+    }
+
+    // Just started, the server is not known yet: the recording waits for it.
+    void serverFoundLater()
+    {
+        FakeRtspServer server;
+        server.tsSource = [](const QByteArray &, int count) { return packets(count); };
+        StreamBroker broker;
+        QTemporaryDir dir;
+        std::optional<RecordingSource> source;
+        Recorder recorder(&broker, [&source](const QString &) { return source; }, QString());
+        recorder.setFolder(dir.path());
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const QString id = recorder.schedule(QStringLiteral("dvb:1"), QStringLiteral("Das Erste"), QStringLiteral("News"),
+                                             QString(), now, now.addSecs(600));
+        QCOMPARE(recorder.nextStart(), recorder.list().first().recordFrom());
+        recorder.check();
+        QVERIFY(!recorder.nextStart().isValid());
+        QCOMPARE(recorder.list().first().state, Recording::State::Recording);
+        QVERIFY(recorder.recordings().first().toMap().value(QStringLiteral("waiting")).toBool());
+        source = RecordingSource{options(server), {}, tune(610, {100}), QStringLiteral("Das Erste")};
+        recorder.check(now.addSecs(10));
+        QVERIFY(waitFor([&recorder] { return recorder.list().first().bytes > 0; }));
+        QVERIFY(recorder.list().first().error.isEmpty());
+        recorder.stop(id);
+        QCOMPARE(recorder.list().first().state, Recording::State::Done);
+    }
+
+    // The app was killed while recording: it goes on, in the same file or in a
+    // new one when the drive is gone.
+    void goesOnAfterKill()
+    {
+        FakeRtspServer server;
+        server.tsSource = [](const QByteArray &, int count) { return packets(count); };
+        const Stream::Options o = options(server);
+        QTemporaryDir dir;
+        const QString kept = dir.filePath(QStringLiteral("Kept.ts"));
+        {
+            QFile f(kept);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(packets(10));
+        }
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        auto item = [&now](const QString &id, const QString &file) {
+            return QJsonObject{{QStringLiteral("id"), id}, {QStringLiteral("channelKey"), id},
+                               {QStringLiteral("channel"), QStringLiteral("C")}, {QStringLiteral("title"), id},
+                               {QStringLiteral("start"), now.addSecs(-60).toString(Qt::ISODate)},
+                               {QStringLiteral("end"), now.addSecs(600).toString(Qt::ISODate)},
+                               {QStringLiteral("state"), QStringLiteral("recording")}, {QStringLiteral("file"), file}};
+        };
+        const QString store = dir.filePath(QStringLiteral("recordings.json"));
+        {
+            QFile f(store);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(QJsonDocument(QJsonArray{item(QStringLiteral("Kept"), kept),
+                                             item(QStringLiteral("Lost"), dir.filePath(QStringLiteral("Kept.ts/Lost.ts")))})
+                        .toJson());
+        }
+        QSettings settings;
+        settings.setValue(QStringLiteral("recording/folder"), dir.path());
+        StreamBroker broker;
+        Recorder recorder(&broker, [o](const QString &) {
+            return std::optional<RecordingSource>(RecordingSource{o, {}, tune(610, {100}), QStringLiteral("C")});
+        }, store);
+        settings.remove(QStringLiteral("recording"));
+        QCOMPARE(recorder.activeCount(), 2);
+        QVERIFY(waitFor([&recorder] { return recorder.list().size() == 3 && recorder.list().last().bytes > 0; }));
+        QVERIFY(waitFor([&recorder] { return recorder.list().first().bytes > 188 * 10; }));
+        QCOMPARE(recorder.list().first().file, kept);
+        QCOMPARE(recorder.list().at(1).state, Recording::State::Done);
+        QCOMPARE(recorder.list().last().title, QStringLiteral("Lost (2)"));
+        QVERIFY(QFile::exists(recorder.list().last().file));
+    }
+
+    // At the drive's limit it goes on in another file: nothing is lost, it plays
+    // as one, and is renamed and deleted as one.
+    void severalFiles()
+    {
+        FakeRtspServer server;
+        QByteArray sent;
+        server.tsSource = [&sent](const QByteArray &, int count) {
+            const QByteArray p = packets(count);
+            sent += p;
+            return p;
+        };
+        StreamBroker broker;
+        QTemporaryDir dir;
+        const Stream::Options o = options(server);
+        Recorder recorder(&broker, [o](const QString &) {
+            return std::optional<RecordingSource>(RecordingSource{o, {}, tune(610, {100, 200, 300}), QStringLiteral("C")});
+        }, QString());
+        recorder.setFolder(dir.path());
+        recorder.setFileLimit(10001); // in the middle of a packet
+        const QDateTime now = QDateTime::currentDateTimeUtc();
+        const QString id = recorder.schedule(QStringLiteral("dvb:1"), QStringLiteral("C"), QStringLiteral("Long"),
+                                             QString(), now, now.addSecs(600));
+        recorder.check();
+        QVERIFY(waitFor([&recorder] { return recorder.list().first().bytes > 5000; }));
+        auto readAll = [](FileSource &source, QByteArray &out) {
+            uint8_t buffer[3000];
+            for (int n; (n = source.read(buffer, sizeof buffer, 10)) > 0;)
+                out.append(reinterpret_cast<char *>(buffer), n);
+        };
+        // Played while it still runs.
+        const std::string first = recorder.list().first().file.toStdString();
+        auto running = std::make_unique<FileSource>(first, true);
+        QByteArray played;
+        QVERIFY(waitFor([&] {
+            readAll(*running, played);
+            return recorder.list().first().bytes > 35000;
+        }, 10000));
+        recorder.stop(id);
+        readAll(*running, played);
+        running.reset(); // Windows can't delete open files
+        QCOMPARE(recorder.list().size(), 1);
+        const Recording &r = recorder.list().first();
+        QVERIFY(QFile::exists(QString::fromStdString(partPath(first, 4))));
+        QCOMPARE(QFileInfo(r.file).size(), 10001);
+        QCOMPARE(played.size(), r.bytes);
+        QCOMPARE(played.size() % 188, 0);
+        QVERIFY(sent.contains(played));
+
+        QVERIFY(recorder.rename(id, QStringLiteral("Short")));
+        QVERIFY(!QFile::exists(QString::fromStdString(partPath(first, 2))));
+        {
+            FileSource source(r.file.toStdString(), false);
+            QCOMPARE(source.size(), r.bytes);
+            QByteArray all;
+            readAll(source, all);
+            QVERIFY(all == played);
+            // Back into the second file, over the end of it.
+            source.seek(19000);
+            uint8_t buffer[2000];
+            int n = 0;
+            while (n < 2000)
+                n += source.read(buffer + n, 2000 - n, 10);
+            QCOMPARE(QByteArray(reinterpret_cast<char *>(buffer), 2000), played.mid(19000, 2000));
+        }
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files).size(), QDir(dir.path()).entryList({QStringLiteral("Short*")}).size());
+        recorder.remove(id, true);
+        QVERIFY(QDir(dir.path()).entryList(QDir::Files).isEmpty());
     }
 
     // With the only tuner on another transponder, the recording reports who holds it.

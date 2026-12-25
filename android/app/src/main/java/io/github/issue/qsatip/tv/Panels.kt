@@ -57,7 +57,7 @@ internal fun RecordingCards(tv: TvState, ui: TvUi) {
         val groupAt = ui.groupAt.coerceAtMost(groups.lastIndex)
         val at = ui.recordingAt.coerceAtMost(groups[groupAt].recordings.lastIndex)
         Column {
-            Header(chosen, Modifier.height(168.dp).padding(start = 8.dp, end = Edge))
+            Header(chosen, tv.recordsWhileClosed, Modifier.height(168.dp).padding(start = 8.dp, end = Edge))
             val rows = rememberLazyListState()
             Follow(rows, groupAt, before = 0)
             LazyColumn(state = rows, verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -81,7 +81,7 @@ internal fun RecordingCards(tv: TvState, ui: TvUi) {
 }
 
 @Composable
-private fun Header(r: Recording, modifier: Modifier) {
+private fun Header(r: Recording, recordsWhileClosed: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(r.title, color = Light, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium, maxLines = 1,
@@ -96,6 +96,7 @@ private fun Header(r: Recording, modifier: Modifier) {
                 overflow = TextOverflow.Ellipsis)
         Line(when {
             r.playable -> "OK to play, hold OK for more"
+            r.state == "scheduled" && recordsWhileClosed -> "OK to cancel"
             r.state == "scheduled" -> "OK to cancel. QSatIP has to be open to record"
             else -> "OK for more"
         }, Hint, 14.sp, FontWeight.Medium)

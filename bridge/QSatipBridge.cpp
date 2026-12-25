@@ -850,6 +850,33 @@ void retryRecording(const std::string &id)
         core().tv->recorder()->retry(QString::fromStdString(id));
 }
 
+RecordingPlan recordingPlan()
+{
+    RecordingPlan plan;
+    if (!core().tv)
+        return plan;
+    const Recorder *recorder = core().tv->recorder();
+    const QDateTime next = recorder->nextStart();
+    if (next.isValid())
+        plan.nextMs = double(next.toMSecsSinceEpoch());
+    for (const Recording &r : recorder->list()) {
+        if (r.state == Recording::State::Recording)
+            plan.running.push_back(str(r.title));
+    }
+    return plan;
+}
+
+std::string recordingFolder()
+{
+    return core().tv ? str(core().tv->recorder()->folder()) : std::string();
+}
+
+void setRecordingFolder(const std::string &folder)
+{
+    if (core().tv)
+        core().tv->recorder()->setFolder(QString::fromStdString(folder));
+}
+
 int recordingPadBefore()
 {
     return core().tv ? core().tv->recorder()->padBeforeMinutes() : 0;

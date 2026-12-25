@@ -6,6 +6,8 @@
 // own), a file (that may still grow, as a recording that runs), or the
 // timeshift ring that keeps the last minutes of live TV on disk.
 
+#include "parts.h"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -143,25 +145,41 @@ public:
     virtual void wake() {}
 };
 
+// A file, with its further parts (parts.h) as if they were one.
 class FileSource : public TsSource
 {
 public:
     // growing: wait at the end for more, until the file stops growing.
-    FileSource(const std::string &path, bool growing) : m_file(path, false), m_growing(growing) {}
-    bool isOpen() const { return m_file.isOpen(); }
+    FileSource(const std::string &path, bool growing) : m_path(path), m_growing(growing)
+    {
+        while (openNext()) { }
+    }
+    bool isOpen() const { return part(0) != nullptr; }
 
     int read(uint8_t *data, int size, int timeoutMs) override
     {
-        if (!m_file.isOpen())
+        if (!isOpen())
             return -1;
-        const int64_t n = m_file.read(data, size, m_pos);
-        if (n > 0) {
-            m_pos += n;
-            m_lastGrowth = Clock::now();
-            return int(n);
+        int64_t start = 0;
+        for (size_t i = 0;; ++i) {
+            const std::shared_ptr<RawFile> file = part(i);
+            const int64_t end = start + file->size();
+            // The part after it is only begun when this one is complete.
+            const bool last = !part(i + 1) && !(m_growing && m_pos >= end && openNext());
+            if (m_pos >= start + file->size() && !last) {
+                start += file->size();
+                continue;
+            }
+            const int64_t n = file->read(data, size, m_pos - start);
+            if (n > 0) {
+                m_pos += n;
+                m_lastGrowth = Clock::now();
+                return int(n);
+            }
+            if (n < 0 || !m_growing)
+                return -1;
+            break;
         }
-        if (n < 0 || !m_growing)
-            return -1;
         // Ten seconds without new data: the recording ended.
         if (Clock::now() - m_lastGrowth > std::chrono::seconds(10))
             return -1;
@@ -170,14 +188,23 @@ public:
         m_woken = false;
         return 0;
     }
-    bool canSeek() const override { return m_file.isOpen(); }
+    bool canSeek() const override { return isOpen(); }
     bool seek(int64_t offset) override
     {
         m_pos = std::clamp<int64_t>(offset, 0, std::max<int64_t>(0, size()));
         m_lastGrowth = Clock::now();
         return true;
     }
-    int64_t size() const override { return m_file.size(); }
+    int64_t size() const override
+    {
+        if (!isOpen())
+            return -1;
+        int64_t sum = 0;
+        while (m_growing && openNext()) { }
+        for (size_t i = 0; const auto file = part(i); ++i)
+            sum += file->size();
+        return sum;
+    }
     int64_t position() const override { return m_pos; }
     bool growing() const override { return m_growing; }
     void wake() override
@@ -189,7 +216,27 @@ public:
 
 private:
     using Clock = std::chrono::steady_clock;
-    RawFile m_file;
+
+    std::shared_ptr<RawFile> part(size_t i) const
+    {
+        std::lock_guard lock(m_partsMutex);
+        return i < m_parts.size() ? m_parts[i] : nullptr;
+    }
+    // False when there is no further part (yet).
+    bool openNext() const
+    {
+        std::lock_guard lock(m_partsMutex);
+        auto file = std::make_shared<RawFile>(partPath(m_path, int(m_parts.size()) + 1), false);
+        if (!file->isOpen())
+            return false;
+        m_parts.push_back(std::move(file));
+        return true;
+    }
+
+    const std::string m_path;
+    // More are found while the recording runs.
+    mutable std::vector<std::shared_ptr<RawFile>> m_parts;
+    mutable std::mutex m_partsMutex;
     std::atomic<int64_t> m_pos{0};
     bool m_growing;
     Clock::time_point m_lastGrowth = Clock::now();

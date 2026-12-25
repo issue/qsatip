@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.issue.qsatip
 
+import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
@@ -12,7 +13,7 @@ import androidx.compose.runtime.setValue
 import java.util.concurrent.Executors
 
 /** What the core reports, as Compose state. Read and changed on the main thread. */
-class TvState(private val player: TvPlayer, private val settings: SharedPreferences) {
+class TvState(private val player: TvPlayer, private val settings: SharedPreferences, private val context: Context) {
     var servers by mutableStateOf(listOf<Server>())
         private set
     var manualServers by mutableStateOf(listOf<String>())
@@ -42,6 +43,11 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
     var padBefore by mutableIntStateOf(0)
         private set
     var padAfter by mutableIntStateOf(0)
+        private set
+    /** Where recordings can go; read with [readStorages]. */
+    var storages by mutableStateOf(listOf<Storage>())
+        private set
+    var recordingFolder by mutableStateOf("")
         private set
     /** Minutes of live TV kept on the phone to pause and go back in; 0 is off. */
     var timeshiftMinutes by mutableIntStateOf(settings.getInt("timeshiftMinutes", 30))
@@ -198,6 +204,28 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
         Core.setRecordingPadding(before, after)
         settingsChanged()
     }
+
+    /** Drives come and go, so whenever the choice is shown. */
+    fun readStorages() {
+        if (reader.isShutdown)
+            return
+        reader.execute {
+            val found = storages(context)
+            val folder = Core.recordingFolder()
+            main.post { storages = found; recordingFolder = folder }
+        }
+    }
+
+    fun changeStorage(storage: Storage) {
+        Core.setRecordingFolder(storage.folder)
+        recordingFolder = storage.folder
+    }
+
+    /** Whether planned recordings start with the app closed. The user can allow it. */
+    val recordsWhileClosed get() = RecordingService.onTime(context)
+
+    /** Opens Android's page for it; false when there is none. */
+    fun askRecordWhileClosed() = RecordingService.askOnTime(context)
 
     /** The guide update visits every transponder, so TV stops. */
     fun updateGuide() {

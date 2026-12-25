@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -122,6 +123,13 @@ private fun SettingsHome(tv: TvState, open: (String) -> Unit) {
             Stepper("Start ${tv.padBefore} min early", tv.padBefore, 0..30) { tv.setPadding(it, tv.padAfter) }
             Stepper("End ${tv.padAfter} min late", tv.padAfter, 0..60) { tv.setPadding(tv.padBefore, it) }
             Footnote("For programmes planned in the Guide, as broadcasts rarely keep to the minute.")
+            LaunchedEffect(Unit) { tv.readStorages() }
+            if (tv.storages.size > 1)
+                Choice(
+                    "Save recordings on",
+                    tv.storages.map { it.name.ifEmpty { "This device" } },
+                    tv.storages.indexOfFirst { it.folder == tv.recordingFolder }.coerceAtLeast(0),
+                ) { tv.changeStorage(tv.storages[it]) }
 
             SectionHeader("Logos")
             ListItem(

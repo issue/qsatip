@@ -3,6 +3,8 @@
 #include "recorder.h"
 #include "streambroker.h"
 
+#include <parts.h>
+
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -12,6 +14,7 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QStorageInfo>
 #include <QUuid>
 
 Q_LOGGING_CATEGORY(lcRec, "qsatip.recorder")
@@ -23,6 +26,38 @@ namespace {
 
 constexpr int RetrySeconds = 30;
 constexpr int StallSeconds = 20;
+// FAT32, the usual format of USB drives, takes no larger files.
+constexpr qint64 FatFileLimit = (Q_INT64_C(1) << 32) - 1;
+
+QString partFile(const QString &file, int n)
+{
+    return QString::fromStdString(partPath(file.toStdString(), n));
+}
+
+QStringList partFiles(const QString &file)
+{
+    QStringList list;
+    for (QString part = file; QFile::exists(part); part = partFile(file, int(list.size()) + 1))
+        list << part;
+    return list;
+}
+
+qint64 totalSize(const QString &file)
+{
+    qint64 sum = 0;
+    for (const QString &part : partFiles(file))
+        sum += QFileInfo(part).size();
+    return sum;
+}
+
+// The largest file the drive takes, 0 for no limit.
+qint64 fileLimit(const QString &path)
+{
+    const QByteArray type = QStorageInfo(QFileInfo(path).path()).fileSystemType().toLower();
+    // Android shows "fuse", whatever the drive has.
+    static const QList<QByteArray> fat{"vfat", "msdos", "fat", "fat32", "fuse", "sdcardfs"};
+    return fat.contains(type) ? FatFileLimit : 0;
+}
 
 QString stateName(Recording::State s)
 {
@@ -83,11 +118,12 @@ Recorder::Recorder(StreamBroker *broker, Resolver resolver, const QString &store
         m_folder = QDir::tempPath();
         m_padBefore = m_padAfter = 0;
     }
-    // Recordings that ran when the app quit are cut short; planned ones whose time passed are missed.
+    // Recordings that ran when the app was killed go on if there is time left, else they are
+    // cut short; planned ones whose time passed are missed.
     const QDateTime now = QDateTime::currentDateTimeUtc();
     for (Recording &r : m_list) {
-        if (r.state == Recording::State::Recording) {
-            r.state = r.bytes > 0 || QFileInfo(r.file).size() > 0 ? Recording::State::Done : Recording::State::Failed;
+        if (r.state == Recording::State::Recording && r.recordUntil() <= now) {
+            r.state = r.bytes > 0 || totalSize(r.file) > 0 ? Recording::State::Done : Recording::State::Failed;
             r.error = tr("Stopped when the app quit");
         } else if (r.state == Recording::State::Scheduled && r.recordUntil() <= now) {
             r.state = Recording::State::Missed;
@@ -173,6 +209,16 @@ int Recorder::activeCount() const
                              [](const Recording &r) { return r.state == Recording::State::Recording; }));
 }
 
+QDateTime Recorder::nextStart() const
+{
+    QDateTime next;
+    for (const Recording &r : m_list) {
+        if (r.state == Recording::State::Scheduled && (!next.isValid() || r.recordFrom() < next))
+            next = r.recordFrom();
+    }
+    return next;
+}
+
 Recording *Recorder::find(const QString &id)
 {
     for (Recording &r : m_list) {
@@ -231,7 +277,8 @@ void Recorder::remove(const QString &id, bool deleteFile)
     if (r->state == Recording::State::Recording)
         finish(*r, Recording::State::Done);
     if (deleteFile && !r->file.isEmpty()) {
-        QFile::remove(r->file);
+        for (const QString &part : partFiles(r->file))
+            QFile::remove(part);
         QFile::remove(r->file + u".json"_s);
     }
     m_list.removeIf([&id](const Recording &x) { return x.id == id; });
@@ -249,8 +296,16 @@ bool Recorder::rename(const QString &id, const QString &name)
         const QFileInfo fi(r->file);
         const QString target = fi.dir().filePath(clean + u".ts"_s);
         if (target != r->file) {
-            if (QFile::exists(target) || !QFile::rename(r->file, target))
+            if (QFile::exists(target) || QFile::exists(partFile(target, 2)))
                 return false;
+            const int count = int(partFiles(r->file).size());
+            for (int n = 1; n <= count || n == 1; ++n) {
+                if (QFile::rename(partFile(r->file, n), partFile(target, n)))
+                    continue;
+                while (--n > 0)
+                    QFile::rename(partFile(target, n), partFile(r->file, n));
+                return false;
+            }
             QFile::rename(r->file + u".json"_s, target + u".json"_s);
             r->file = target;
         }
@@ -340,7 +395,9 @@ void Recorder::begin(Recording &r)
         return;
     const std::optional<RecordingSource> source = m_resolver(r.channelKey);
     if (!source) {
-        finish(r, Recording::State::Failed, tr("The channel is not available"));
+        // Just started, the app may not have found the server yet.
+        r.error = tr("The channel is not available");
+        a->lastTry = a->lastTry.addSecs(-RetrySeconds + 5);
         return;
     }
     TuneRequest tune = source->tune;
@@ -361,16 +418,25 @@ void Recorder::begin(Recording &r)
         const auto a = m_active.value(id);
         if (!r || !a || a->file)
             return;
-        if (r->file.isEmpty())
+        const bool resumed = !r->file.isEmpty();
+        if (!resumed)
             r->file = fileNameFor(*r);
         QDir().mkpath(QFileInfo(r->file).path());
-        auto file = std::make_unique<QFile>(r->file);
         // Appends when a recording comes back after a tuner conflict.
-        if (!file->open(QIODevice::WriteOnly | QIODevice::Append)) {
+        a->part = qMax(1, int(partFiles(r->file).size()));
+        auto file = std::make_unique<QFile>(partFile(r->file, a->part));
+        if (!file->open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Unbuffered)) {
+            // It began on a drive that is gone.
+            if (resumed && !QFile::exists(r->file)) {
+                QTimer::singleShot(0, this, [this, id] { continueElsewhere(id); });
+                return;
+            }
             finish(*r, Recording::State::Failed, file->errorString());
             return;
         }
         a->file = std::move(file);
+        a->limit = m_fileLimit ? m_fileLimit : fileLimit(r->file);
+        r->bytes = totalSize(r->file);
         a->lastData = QDateTime::currentDateTimeUtc();
         a->conflictReported = false;
         r->error.clear();
@@ -419,15 +485,14 @@ void Recorder::finish(Recording &r, Recording::State state, const QString &error
         if (a->lease)
             m_broker->release(a->lease);
         if (a->file) {
-            a->file->flush();
-            r.bytes = a->file->size();
             a->file->close();
+            r.bytes = totalSize(r.file);
         }
     }
     r.state = state;
     if (!error.isEmpty())
         r.error = error;
-    if (!r.file.isEmpty() && QFileInfo(r.file).size() > 0)
+    if (!r.file.isEmpty() && totalSize(r.file) > 0)
         writeSidecar(r);
     qCInfo(lcRec) << "finished" << r.title << stateName(state) << r.bytes << r.error;
     if (m_active.isEmpty())
@@ -445,30 +510,95 @@ void Recorder::drain()
         const QByteArray data = a->lease->buffer()->readAll();
         if (data.isEmpty())
             continue;
-        if (a->file->write(data) != data.size()) {
+        Recording *r = find(it.key());
+        if (!r)
+            continue;
+        if (!write(*a, *r, data)) {
             const QString err = a->file->errorString();
-            if (Recording *r = find(it.key())) {
-                QTimer::singleShot(0, this, [this, id = r->id, err] {
-                    if (Recording *r = find(id))
-                        finish(*r, Recording::State::Failed, err);
-                });
-            }
+            const bool gone = r->bytes > 0 && !QFile::exists(r->file);
+            QTimer::singleShot(0, this, [this, id = r->id, err, gone] {
+                if (gone)
+                    continueElsewhere(id);
+                else if (Recording *r = find(id))
+                    finish(*r, Recording::State::Failed, err);
+            });
             continue;
         }
         a->lastData = QDateTime::currentDateTimeUtc();
-        if (Recording *r = find(it.key()))
-            r->bytes += data.size();
     }
+}
+
+bool Recorder::write(Active &a, Recording &r, const QByteArray &data)
+{
+    qsizetype done = 0;
+    while (done < data.size()) {
+        const qint64 size = a.file->size();
+        const qint64 room = a.limit ? a.limit - size : data.size();
+        if (room <= 0) {
+            auto next = std::make_unique<QFile>(partFile(r.file, a.part + 1));
+            const bool open = next->open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Unbuffered);
+            a.file = std::move(next);
+            if (!open)
+                return false;
+            ++a.part;
+            qCInfo(lcRec) << r.title << "goes on in" << a.file->fileName();
+            continue;
+        }
+        const qint64 n = a.file->write(data.constData() + done, qMin<qint64>(room, data.size() - done));
+        if (n <= 0) {
+            // A limit the drive didn't tell of.
+            if (size > 0 && size >= FatFileLimit) {
+                a.limit = size;
+                continue;
+            }
+            return false;
+        }
+        done += n;
+        r.bytes += n;
+    }
+    return true;
+}
+
+void Recorder::continueElsewhere(const QString &id)
+{
+    const Recording *r = find(id);
+    if (!r || r->state != Recording::State::Recording)
+        return;
+    Recording next = *r;
+    next.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const QString suffix = u" (%1)"_s.arg(next.part);
+    if (next.part > 1 && next.title.endsWith(suffix))
+        next.title.chop(suffix.size());
+    next.title += u" (%1)"_s.arg(++next.part);
+    next.file.clear();
+    next.error.clear();
+    next.bytes = 0;
+    m_list << next;
+    // Before the first one ends, so that they share its session.
+    begin(m_list.last());
+    if (Recording *r = find(id)) {
+        r->error.clear();
+        finish(*r, Recording::State::Done);
+    }
+}
+
+// The default folder while the chosen one is on a drive that is not there.
+QString Recorder::usableFolder() const
+{
+    if ((QDir().mkpath(m_folder) && QFileInfo(m_folder).isWritable()) || m_storePath.isEmpty())
+        return m_folder;
+    return defaultFolder();
 }
 
 QString Recorder::fileNameFor(const Recording &r) const
 {
+    const QDir folder(usableFolder());
     const QString when = r.start.toLocalTime().toString(u"yyyy-MM-dd HHmm"_s);
     const QString base = safeName(r.title == r.channelName ? u"%1 - %2"_s.arg(r.channelName, when)
                                                            : u"%1 - %2 - %3"_s.arg(r.channelName, r.title, when));
-    QString path = QDir(m_folder).filePath(base + u".ts"_s);
-    for (int n = 2; QFile::exists(path); ++n)
-        path = QDir(m_folder).filePath(u"%1 (%2).ts"_s.arg(base).arg(n));
+    QString path = folder.filePath(base + u".ts"_s);
+    for (int n = 2; QFile::exists(path) || QFile::exists(partFile(path, 2)); ++n)
+        path = folder.filePath(u"%1 (%2).ts"_s.arg(base).arg(n));
     return path;
 }
 
@@ -506,6 +636,7 @@ void Recorder::load()
         r.end = QDateTime::fromString(o.value(u"end").toString(), Qt::ISODate);
         r.padBefore = o.value(u"padBefore").toInt();
         r.padAfter = o.value(u"padAfter").toInt();
+        r.part = o.value(u"part").toInt(1);
         r.state = stateFromName(o.value(u"state").toString());
         r.file = o.value(u"file").toString();
         // The folder can move: on iOS the app's container changes with updates.
@@ -536,6 +667,7 @@ void Recorder::save() const
                              {u"end"_s, r.end.toString(Qt::ISODate)},
                              {u"padBefore"_s, r.padBefore},
                              {u"padAfter"_s, r.padAfter},
+                             {u"part"_s, r.part},
                              {u"state"_s, stateName(r.state)},
                              {u"file"_s, r.file},
                              {u"error"_s, r.error},

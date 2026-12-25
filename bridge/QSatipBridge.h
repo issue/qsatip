@@ -119,6 +119,15 @@ struct RecordingItem
     bool waiting = false;
 };
 
+// What an app has to stay awake for.
+struct RecordingPlan
+{
+    // The titles of the running recordings.
+    std::vector<std::string> running;
+    // When the next planned one begins, with its padding; 0 without one.
+    double nextMs = 0;
+};
+
 // Channel logos from the tv-logos collection, off by default.
 struct LogoState
 {
@@ -245,6 +254,8 @@ void setTransport(int transport);
 // only while editing.
 std::vector<Channel> channels();
 void setChannelFilter(const std::string &text);
+// The playable channels with text in their name, whatever the view.
+std::vector<Channel> searchChannels(const std::string &text);
 
 // "All channels", "TV", "Radio", then the favourites lists.
 std::vector<std::string> channelViews();
@@ -254,8 +265,6 @@ void setChannelView(int view);
 constexpr int FirstFavouriteView = 3;
 // Editing lists hidden channels too and allows moving them.
 void setEditing(bool editing);
-// The playable channels with text in their name, whatever the view.
-std::vector<Channel> searchChannels(const std::string &text);
 // Moving works in "All channels" and in favourites lists, without a search.
 bool canReorder();
 // to is the row the channel ends up in.
@@ -312,6 +321,10 @@ void stopRecording(const std::string &id);
 void removeRecording(const std::string &id, bool deleteFile);
 bool renameRecording(const std::string &id, const std::string &name);
 void retryRecording(const std::string &id);
+RecordingPlan recordingPlan();
+// Where new recordings go.
+std::string recordingFolder();
+void setRecordingFolder(const std::string &folder);
 // Minutes added before and after a planned programme.
 int recordingPadBefore();
 int recordingPadAfter();

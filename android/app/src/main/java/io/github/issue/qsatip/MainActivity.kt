@@ -75,9 +75,10 @@ class MainActivity : ComponentActivity() {
             acquire()
         }
         // Loads the native libraries, the player's too.
-        Core.start(this) { what -> tv.refresh(what) }
+        Core.start(this)
+        Core.setChangeListener { what -> tv.refresh(what) }
         player = TvPlayer(this)
-        tv = TvState(player, getSharedPreferences("qsatip", MODE_PRIVATE))
+        tv = TvState(player, getSharedPreferences("qsatip", MODE_PRIVATE), this)
         // For testing where discovery can't reach the servers, as in the emulator.
         intent.getStringExtra("server")?.let { Core.addServer(it) }
         val mode = (getSystemService(UI_MODE_SERVICE) as UiModeManager).currentModeType

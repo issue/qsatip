@@ -353,6 +353,12 @@ const QHash<QString, Call> &calls()
         {"removeRecording", none([](const Args &a) { removeRecording(str(a, 0), b(a, 1)); })},
         {"renameRecording", [](const Args &a) { return QJsonValue(renameRecording(str(a, 0), str(a, 1))); }},
         {"retryRecording", none([](const Args &a) { retryRecording(str(a, 0)); })},
+        {"recordingPlan", [](const Args &) {
+             const RecordingPlan plan = recordingPlan();
+             return QJsonValue(QJsonObject{{"running", strings(plan.running)}, {"nextMs", plan.nextMs}});
+         }},
+        {"recordingFolder", [](const Args &) { return QJsonValue(q(recordingFolder())); }},
+        {"setRecordingFolder", none([](const Args &a) { setRecordingFolder(str(a, 0)); })},
         {"recordingPadBefore", [](const Args &) { return QJsonValue(recordingPadBefore()); }},
         {"recordingPadAfter", [](const Args &) { return QJsonValue(recordingPadAfter()); }},
         {"setRecordingPadding", none([](const Args &a) { setRecordingPadding(i(a, 0), i(a, 1)); })},

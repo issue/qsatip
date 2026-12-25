@@ -19,9 +19,11 @@ import io.github.issue.qsatip.GuideEvent
 import io.github.issue.qsatip.PlayerMode
 import io.github.issue.qsatip.PlayerTarget
 import io.github.issue.qsatip.Recording
+import io.github.issue.qsatip.Storage
 import io.github.issue.qsatip.TvPlayer
 import io.github.issue.qsatip.TvState
 import io.github.issue.qsatip.playable
+import java.io.File
 
 enum class Screen { LIVE, CONTROLS, SEARCH, CHANNELS, GUIDE, RECORDINGS, SETTINGS, LICENSES }
 
@@ -287,6 +289,7 @@ class TvUi(
                 guideRow = maxOf(0, playable.indexOfFirst { it.index == channel?.index })
             }
             Screen.RECORDINGS -> { groupAt = 0; recordingAt = 0 }
+            Screen.SETTINGS -> tv.readStorages()
             else -> {}
         }
         wantedScreen = to
@@ -663,11 +666,12 @@ class TvUi(
     private fun toggleRecording(event: GuideEvent) {
         val plan = planned(event)
         when {
-            plan == null -> say(when {
-                !Core.recordEvent(event) -> "“${event.title}” can't be recorded"
-                event.at(System.currentTimeMillis()) -> "Recording ${event.title}"
-                else -> "Will record ${event.title}"
-            })
+            plan == null -> when {
+                !Core.recordEvent(event) -> say("“${event.title}” can't be recorded")
+                event.at(System.currentTimeMillis()) -> say("Recording ${event.title}")
+                tv.recordsWhileClosed -> say("Will record ${event.title}")
+                else -> askRecordWhileClosed()
+            }
             plan.state == "recording" -> {
                 Core.stopRecording(plan.id)
                 say("Recording stopped")
@@ -678,6 +682,13 @@ class TvUi(
             }
         }
     }
+
+    private fun askRecordWhileClosed() =
+        ask(Picker("Record with QSatIP closed?", listOf("Allow", "Not now"),
+            text = "Android asks you to allow alarms for QSatIP. Without it, QSatIP has to be open when a recording starts.") {
+            if (it == 0 && !tv.askRecordWhileClosed())
+                say("This TV has no setting for it")
+        })
 
     private fun halfHour(time: Long) = time - time % HALF_HOUR
 
@@ -721,6 +732,10 @@ class TvUi(
     }
 
     private fun play(recording: Recording) {
+        if (!File(recording.file).exists()) {
+            say("The recording isn't there. Is its drive connected?")
+            return
+        }
         if (player.paused)
             tv.pause(false)
         tv.play(recording)
@@ -777,6 +792,15 @@ class TvUi(
         choice("End recordings late", pads.map { "$it min" }, pads.indexOf(tv.padAfter)) {
             tv.setPadding(tv.padBefore, pads[it])
         }
+        val at = tv.storages.indexOfFirst { it.folder == tv.recordingFolder }
+        add(Setting("Save recordings on", if (at < 0 && tv.recordingFolder.isNotEmpty())
+            "Drive not connected, using the TV's storage" else tv.storages.getOrNull(at)?.let(::describe).orEmpty()) {
+            ask(Picker("Save recordings on", tv.storages.map(::describe), at,
+                if (tv.storages.size > 1) "Recordings made so far stay where they are."
+                else "Connect a USB drive to the TV to choose it here.") { tv.changeStorage(tv.storages[it]) })
+        })
+        if (!tv.recordsWhileClosed)
+            add(Setting("Record with QSatIP closed", "Not allowed yet") { askRecordWhileClosed() })
         add(Setting("Channel logos", if (tv.logos.enabled) "On" else "Off") { Core.setLogosEnabled(!tv.logos.enabled) })
         if (tv.guideUpdate.running)
             add(Setting("Updating the guide, ${(tv.guideUpdate.progress * 100).toInt()} %", "OK to stop") {
@@ -793,6 +817,9 @@ class TvUi(
         })
         add(Setting("Licenses", "GPL-3.0-or-later, and the parts from elsewhere") { wantedScreen = Screen.LICENSES })
     }
+
+    private fun describe(storage: Storage) =
+        "${storage.name.ifEmpty { "TV's own storage" }}, ${"%.1f".format(storage.free / 1e9)} GB free"
 
     /** Read by the settings screen, as this class keeps some settings itself. */
     var settingsVersion by mutableIntStateOf(0)

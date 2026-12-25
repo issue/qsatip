@@ -3,6 +3,8 @@
 package io.github.issue.qsatip
 
 import android.app.Activity
+import android.app.Service
+import android.content.Context
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -93,6 +95,13 @@ data class Recording(
     val waiting: Boolean,
 )
 
+data class RecordingPlan(
+    /** The titles of the running recordings. */
+    val running: List<String>,
+    /** When the next planned one begins, 0 without one. */
+    val nextMs: Double,
+)
+
 data class LogoState(
     val enabled: Boolean = false,
     val ready: Boolean = false,
@@ -158,18 +167,31 @@ object Core {
     private val main = Handler(Looper.getMainLooper())
     private var changeListener: ((Int) -> Unit)? = null
     private var streamListener: (() -> Unit)? = null
+    private var app: Context? = null
 
     /** onChange gets the *_CHANGED flags, on the main thread. */
-    fun start(activity: Activity, onChange: (Int) -> Unit) {
+    fun setChangeListener(onChange: (Int) -> Unit) {
         changeListener = onChange
-        // Qt's Java side holds the activity, as when Qt starts an app itself.
+    }
+
+    /** From the activity or the recording service, whichever comes first. */
+    fun start(context: Context) {
+        val started = app != null
+        app = context.applicationContext
+        // Qt's Java side holds the activity or service, as when Qt starts an app itself.
         // Qt Core reads it when it loads, so this comes first. The methods
         // are package-private.
         val qtNative = Class.forName("org.qtproject.qt.android.QtNative")
         qtNative.getDeclaredMethod("setClassLoader", ClassLoader::class.java)
             .apply { isAccessible = true }.invoke(null, javaClass.classLoader)
-        qtNative.getDeclaredMethod("setActivity", Activity::class.java)
-            .apply { isAccessible = true }.invoke(null, activity)
+        if (context is Activity)
+            qtNative.getDeclaredMethod("setActivity", Activity::class.java)
+                .apply { isAccessible = true }.invoke(null, context)
+        else if (context is Service)
+            qtNative.getDeclaredMethod("setService", Service::class.java)
+                .apply { isAccessible = true }.invoke(null, context)
+        if (started)
+            return
         // Android calls JNI_OnLoad only for libraries loaded here, and Qt's
         // needs it, so Qt goes first, in the order it depends on.
         val abi = (if (Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS).first()
@@ -178,7 +200,7 @@ object Core {
             System.loadLibrary("${name}_$abi")
         }
         // Qt's plugins are files in the app's library folder.
-        nativeStart(activity.applicationInfo.nativeLibraryDir)
+        nativeStart(context.applicationInfo.nativeLibraryDir)
     }
 
     /** Called on the main thread whenever a stream starts, after a zap or a reconnect too. */
@@ -205,6 +227,8 @@ object Core {
     // Channels
 
     fun channels() = list(call("channels")) { channel(it) }
+    /** The playable channels with [text] in their name, whatever the view. */
+    fun searchChannels(text: String) = list(call("searchChannels", text)) { channel(it) }
     fun setChannelFilter(text: String) = call("setChannelFilter", text)
     /** "All channels", "TV", "Radio", then the favourites lists. */
     fun channelViews() = strings(call("channelViews"))
@@ -227,8 +251,6 @@ object Core {
 
     // Guide
 
-    /** The playable channels with [text] in their name, whatever the view. */
-    fun searchChannels(text: String) = list(call("searchChannels", text)) { channel(it) }
     fun guideEvents(channelIndex: Int) = list(call("guideEvents", channelIndex)) { guideEvent(it) }
     fun searchGuide(text: String) = list(call("searchGuide", text)) { guideEvent(it) }
     fun updateGuide() = call("updateGuide")
@@ -288,6 +310,11 @@ object Core {
     fun removeRecording(id: String, deleteFile: Boolean) = call("removeRecording", id, deleteFile)
     fun renameRecording(id: String, name: String) = call("renameRecording", id, name) as Boolean
     fun retryRecording(id: String) = call("retryRecording", id)
+    fun recordingPlan() = (call("recordingPlan") as JSONObject).let {
+        RecordingPlan(strings(it.getJSONArray("running")), it.getDouble("nextMs"))
+    }
+    fun recordingFolder() = call("recordingFolder") as String
+    fun setRecordingFolder(folder: String) = call("setRecordingFolder", folder)
     fun recordingPadBefore() = call("recordingPadBefore") as Int
     fun recordingPadAfter() = call("recordingPadAfter") as Int
     fun setRecordingPadding(before: Int, after: Int) = call("setRecordingPadding", before, after)
@@ -339,7 +366,11 @@ object Core {
     // From Qt's thread.
     @JvmStatic
     fun onChanged(what: Int) {
-        main.post { changeListener?.invoke(what) }
+        main.post {
+            changeListener?.invoke(what)
+            if (what and RECORDINGS_CHANGED != 0)
+                app?.let { RecordingService.update(it) }
+        }
     }
 
     @JvmStatic
