@@ -264,6 +264,25 @@ private slots:
         QVERIFY(two.count("SETUP") >= 1);
     }
 
+    // The same channel again after it failed: a new session, not the dead one.
+    void againAfterFailure()
+    {
+        FakeRtspServer server;
+        server.busySetups = 100;
+        StreamBroker broker;
+        StreamLease *a = broker.acquire(options(server), tune(610, {0, 100}), QStringLiteral("Live TV"));
+        QSignalSpy failed(a, &StreamLease::failed);
+        QVERIFY(failed.wait(6000));
+        server.busySetups = 0;
+        // Someone else on that transponder, while the failed one is still there.
+        StreamLease *other = broker.acquire(options(server), tune(610, {0, 200}), QStringLiteral("B"));
+        QVERIFY(waitFor([other] { return other->isReady(); }));
+        broker.release(other);
+        StreamLease *b = broker.acquire(options(server), tune(610, {0, 100}), QStringLiteral("Live TV"), a);
+        QVERIFY(waitFor([b] { return b->isReady(); }));
+        QCOMPARE(broker.sessionCount(), 1);
+    }
+
     void pinnedFrontend()
     {
         FakeRtspServer server;

@@ -96,8 +96,13 @@ StreamLease *StreamBroker::acquire(const QList<Stream::Options> &candidates, con
         keys << transponderKey(o, pinned(o, requested));
     const QString key = keys.first();
 
+    // A failed session does not come back; it needs a new one.
+    const auto usable = [&](const Session *s) {
+        return shareable && keys.contains(s->key) && s->stream && s->stream->state() != Stream::State::Failed;
+    };
+
     Session *old = replace ? sessionOf(replace) : nullptr;
-    if (old && keys.contains(old->key) && shareable) {
+    if (old && usable(old)) {
         // Same transponder: only the PIDs change. Attach first, or the
         // session would close with its last lease gone.
         old->leases << lease;
@@ -106,14 +111,12 @@ StreamLease *StreamBroker::acquire(const QList<Stream::Options> &candidates, con
         replace->deleteLater();
         return lease;
     }
-    if (shareable) {
-        for (const auto &s : std::as_const(m_sessions)) {
-            if (keys.contains(s->key)) {
-                if (old)
-                    release(replace);
-                attach(s.get(), lease);
-                return lease;
-            }
+    for (const auto &s : std::as_const(m_sessions)) {
+        if (usable(s.get())) {
+            if (old)
+                release(replace);
+            attach(s.get(), lease);
+            return lease;
         }
     }
     // Another transponder gets a new session, opened once the old one is torn
