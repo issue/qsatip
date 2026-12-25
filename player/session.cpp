@@ -22,6 +22,8 @@ namespace {
 
 // How much is queued before the clock starts, against network jitter.
 constexpr double Preroll = 0.5;
+// And this much, when the sound for it doesn't come.
+constexpr double LongPreroll = 1.5;
 // A jump in the timestamps larger than this starts the clock over.
 constexpr double MaxJump = 3.0;
 // A picture this late is dropped.
@@ -296,7 +298,11 @@ private:
     };
 
     void run();
+    bool nextPacket(AVPacket *packet);
     bool open();
+    void skipUnknown();
+    void findFieldOrder(int index);
+    bool beforePicture(const AVPacket *packet);
     void close();
     AVCodecContext *openVideo(int index);
     bool openHardware(int index);
@@ -325,6 +331,7 @@ private:
     void playAudio(const AVFrame *frame);
     void queued(double at);
     void startClock();
+    bool soundReady() const;
     void startOver();
     double clock() const;
     void show();
@@ -363,6 +370,12 @@ private:
     std::deque<Position> m_positions;
 
     AVFormatContext *m_format = nullptr;
+    // Read ahead by open(), for run().
+    std::deque<AVPacket *> m_ahead;
+    // At the start and after a seek, the sound begins with the first keyframe.
+    bool m_align = true;
+    double m_keyAt = NAN;
+    double m_soundFrom = NAN;
     AVCodecContext *m_videoCtx = nullptr;
     // For the drawing thread, which must not touch m_videoCtx.
     std::atomic<AVCodecID> m_videoCodec{AV_CODEC_ID_NONE};
@@ -491,6 +504,7 @@ void Session::setPaused(bool paused)
 int Session::readPacket(void *opaque, uint8_t *data, int size)
 {
     auto *s = static_cast<Session *>(opaque);
+    s->skipUnknown();
     // A seek waits for no data: it is done before the next packet.
     while (!s->m_stop && s->m_seekOffset < 0) {
         const int n = s->m_input->read(data, size, 100);
@@ -552,6 +566,12 @@ void Session::seekBytes(int64_t offset)
     for (AVPacket *packet : m_pending)
         av_packet_free(&packet);
     m_pending.clear();
+    for (AVPacket *packet : m_ahead)
+        av_packet_free(&packet);
+    m_ahead.clear();
+    m_align = true;
+    m_keyAt = NAN;
+    m_soundFrom = NAN;
     m_waitKey = true;
     m_fed = false;
     std::lock_guard lock(m_positionMutex);
@@ -593,6 +613,31 @@ int Session::interrupted(void *opaque)
     return static_cast<Session *>(opaque)->m_stop ? 1 : 0;
 }
 
+bool Session::nextPacket(AVPacket *packet)
+{
+    if (m_ahead.empty())
+        return av_read_frame(m_format, packet) >= 0;
+    av_packet_move_ref(packet, m_ahead.front());
+    av_packet_free(&m_ahead.front());
+    m_ahead.pop_front();
+    return true;
+}
+
+// Whether this sound comes before the first whole picture. Playing it would
+// hold the picture back, for up to two seconds.
+bool Session::beforePicture(const AVPacket *packet)
+{
+    if (!m_align || m_videoIndex < 0 || m_videoOff || packet->pts == AV_NOPTS_VALUE)
+        return false;
+    const double at = seconds(packet->pts, m_format->streams[packet->stream_index]->time_base);
+    if (std::isnan(m_soundFrom))
+        m_soundFrom = at;
+    if ((std::isnan(m_keyAt) || at < m_keyAt) && std::fabs(at - m_soundFrom) < MaxJump)
+        return true;
+    m_align = false;
+    return false;
+}
+
 void Session::run()
 {
     if (!open() && !m_stop) {
@@ -605,7 +650,7 @@ void Session::run()
                 seekBytes(seekTo);
             if (m_stop)
                 break;
-            if (av_read_frame(m_format, packet) < 0) {
+            if (!nextPacket(packet)) {
                 if (m_seekOffset >= 0)
                     continue;
                 if (m_stop)
@@ -633,6 +678,8 @@ void Session::run()
             if (packet->stream_index == (m_videoIndex >= 0 ? m_videoIndex : m_audioIndex))
                 notePosition(packet);
             if (packet->stream_index == m_videoIndex) {
+                if (m_align && std::isnan(m_keyAt) && (packet->flags & AV_PKT_FLAG_KEY) && packet->pts != AV_NOPTS_VALUE)
+                    m_keyAt = seconds(packet->pts, m_format->streams[m_videoIndex]->time_base);
                 if (m_useHardware) {
                     feedHardware(packet);
                 } else if (m_videoCtx && (!m_softWaitKey || (packet->flags & AV_PKT_FLAG_KEY))) {
@@ -642,15 +689,71 @@ void Session::run()
             } else if (m_useHardware) {
                 pumpHardware();
             }
-            if (packet->stream_index == m_audioIndex)
-                decodeAudio(packet);
-            else if (packet->stream_index == m_subtitleIndex)
+            if (packet->stream_index == m_audioIndex) {
+                if (!beforePicture(packet))
+                    decodeAudio(packet);
+            } else if (packet->stream_index == m_subtitleIndex) {
                 subtitlePacket(packet);
+            }
             av_packet_unref(packet);
         }
         av_packet_free(&packet);
     }
     close();
+}
+
+// Keeps FFmpeg from reading on until analyzeduration is over, once it knows
+// the streams of this channel: for the PMTs of the transponder's other
+// channels, which don't come, and for streams of a type it doesn't know.
+void Session::skipUnknown()
+{
+    if (!m_format || m_format->nb_streams == 0)
+        return;
+    m_format->ctx_flags &= ~AVFMTCTX_NOHEADER;
+    for (unsigned i = 0; i < m_format->nb_streams; ++i) {
+        AVCodecParameters *par = m_format->streams[i]->codecpar;
+        if (par->codec_type == AVMEDIA_TYPE_UNKNOWN && par->codec_id == AV_CODEC_ID_NONE)
+            par->codec_type = AVMEDIA_TYPE_DATA;
+    }
+}
+
+// FFmpeg often doesn't tell after such a short look: decodes one picture to see
+// whether the video is interlaced. The packets are kept for run().
+void Session::findFieldOrder(int index)
+{
+    AVCodecParameters *par = m_format->streams[index]->codecpar;
+    const AVCodec *codec = avcodec_find_decoder(par->codec_id);
+    if (par->field_order != AV_FIELD_UNKNOWN || par->width <= 0 || !codec)
+        return;
+    AVCodecContext *ctx = avcodec_alloc_context3(codec);
+    avcodec_parameters_to_context(ctx, par);
+    ctx->flags |= AV_CODEC_FLAG_LOW_DELAY;
+    ctx->thread_count = 1;
+    AVFrame *frame = av_frame_alloc();
+    bool key = false;
+    if (avcodec_open2(ctx, codec, nullptr) >= 0) {
+        for (int pictures = 0; pictures < 100 && !m_stop && m_seekOffset < 0;) {
+            AVPacket *packet = av_packet_alloc();
+            if (av_read_frame(m_format, packet) < 0) {
+                av_packet_free(&packet);
+                break;
+            }
+            m_ahead.push_back(packet);
+            if (packet->stream_index != index)
+                continue;
+            ++pictures;
+            key = key || (packet->flags & AV_PKT_FLAG_KEY);
+            if (!key || avcodec_send_packet(ctx, packet) < 0 || avcodec_receive_frame(ctx, frame) < 0)
+                continue;
+            const int flags = frame->flags;
+            par->field_order = !(flags & AV_FRAME_FLAG_INTERLACED) ? AV_FIELD_PROGRESSIVE
+                : (flags & AV_FRAME_FLAG_TOP_FIELD_FIRST)          ? AV_FIELD_TT
+                                                                   : AV_FIELD_BB;
+            break;
+        }
+    }
+    av_frame_free(&frame);
+    avcodec_free_context(&ctx);
 }
 
 bool Session::open()
@@ -666,6 +769,8 @@ bool Session::open()
 
     AVDictionary *options = nullptr;
     av_dict_set(&options, "analyzeduration", "1500000", 0);
+    // The pictures come with their times, so the frame rate isn't needed.
+    av_dict_set(&options, "fpsprobesize", "0", 0);
     // The timeshift ring has no end to find a length at.
     if (dynamic_cast<RingSource *>(m_input.get()))
         av_dict_set(&options, "skip_estimate_duration_from_pts", "1", 0);
@@ -677,6 +782,7 @@ bool Session::open()
         return false;
     }
     av_dict_free(&options);
+    skipUnknown();
     if (avformat_find_stream_info(m_format, nullptr) < 0)
         return false;
     if (m_format->start_time != AV_NOPTS_VALUE)
@@ -686,6 +792,8 @@ bool Session::open()
 
     m_videoIndex = av_find_best_stream(m_format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     m_audioIndex = pickAudio();
+    if (m_videoIndex >= 0)
+        findFieldOrder(m_videoIndex);
     if (m_videoIndex >= 0 && !m_videoOff) {
         m_useHardware = openHardware(m_videoIndex);
         if (!m_useHardware)
@@ -756,6 +864,9 @@ void Session::close()
     swr_free(&m_swr);
     av_channel_layout_uninit(&m_swrLayout);
     m_sound->close();
+    for (AVPacket *packet : m_ahead)
+        av_packet_free(&packet);
+    m_ahead.clear();
     if (m_format) {
         AVIOContext *io = m_format->pb;
         avformat_close_input(&m_format);
@@ -877,6 +988,11 @@ void Session::feedHardware(const AVPacket *packet)
     auto span = [&] {
         return m_pending.size() < 2 ? 0.0 : seconds(m_pending.back()->dts - m_pending.front()->dts, tb);
     };
+    if (!m_clockStarted && span() > LongPreroll) {
+        std::lock_guard lock(m_mutex);
+        if (!m_pictures.empty())
+            startClock();
+    }
     while (!m_stop && m_seekOffset < 0 && m_useHardware && span() > MaxPending) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
         pumpHardware();
@@ -1001,7 +1117,23 @@ AVCodecContext *Session::openCodec(int index)
 // The first track in a wanted language, audio description last.
 int Session::pickAudio() const
 {
-    const int best = av_find_best_stream(m_format, AVMEDIA_TYPE_AUDIO, -1, m_videoIndex, nullptr, 0);
+    int best = av_find_best_stream(m_format, AVMEDIA_TYPE_AUDIO, -1, m_videoIndex, nullptr, 0);
+    // FFmpeg prefers the stream it saw more of, which is chance after a short
+    // look: of a channel's own sounds, take the one with the highest bitrate.
+    if (const AVProgram *program = best < 0 ? nullptr : av_find_program_from_stream(m_format, nullptr, best)) {
+        for (unsigned i = 0; i < program->nb_stream_indexes; ++i) {
+            const int index = int(program->stream_index[i]);
+            const AVStream *st = m_format->streams[index];
+            const AVStream *old = m_format->streams[best];
+            if (st->codecpar->codec_type != AVMEDIA_TYPE_AUDIO || !avcodec_find_decoder(st->codecpar->codec_id)
+                || st->codecpar->sample_rate <= 0)
+                continue;
+            if (describes(st) != describes(old) ? describes(old)
+                                                : st->codecpar->bit_rate > old->codecpar->bit_rate
+                        || (st->codecpar->bit_rate == old->codecpar->bit_rate && index < best))
+                best = index;
+        }
+    }
     for (const std::string &wanted : m_options.languages) {
         int found = -1;
         for (unsigned i = 0; i < m_format->nb_streams; ++i) {
@@ -1320,7 +1452,7 @@ void Session::queueHardware(int64_t id, double at)
     }
     queued(at);
     m_pictures.push_back({nullptr, at, id});
-    if (!m_clockStarted && heldByHardware() >= HardwarePreroll)
+    if (!m_clockStarted && heldByHardware() >= HardwarePreroll && soundReady())
         startClock();
     m_changed.notify_all();
 }
@@ -1388,6 +1520,10 @@ void Session::playAudio(const AVFrame *frame)
     else if (std::isnan(m_firstAudio))
         m_firstAudio = at;
     m_sound->write(std::move(samples), at);
+    // The pictures were there first.
+    if (!m_clockStarted && !m_pictures.empty() && soundReady()
+        && (m_pictures.back().at - m_start >= Preroll || heldByHardware() >= HardwarePreroll))
+        startClock();
     if (m_videoIndex < 0 && m_clockStarted && !m_reported) {
         m_reported = true;
         lock.unlock();
@@ -1404,8 +1540,14 @@ void Session::queued(double at)
     m_last = at;
     if (std::isnan(m_start))
         m_start = at;
-    if (!m_clockStarted && at - m_start >= Preroll)
+    if (!m_clockStarted && at - m_start >= (soundReady() ? Preroll : LongPreroll))
         startClock();
+}
+
+// Whether enough sound is there to start with.
+bool Session::soundReady() const
+{
+    return m_audioIndex < 0 || m_sound->queued() >= LowSound;
 }
 
 void Session::startClock()
@@ -1465,13 +1607,14 @@ void Session::show()
             lock.lock();
             continue;
         }
-        if (m_pictures.empty() || !m_clockStarted) {
+        // The first picture is shown at once, the others wait for the clock.
+        if (m_pictures.empty() || (!m_clockStarted && m_reported)) {
             m_changed.wait_for(lock, std::chrono::milliseconds(50));
             continue;
         }
         Picture p = m_pictures.front();
         const double t = clock();
-        if (!std::isnan(t) && p.at > t) {
+        if (!std::isnan(t) && p.at > t && m_reported) {
             const double wait = std::min(p.at - t, 0.05);
             m_changed.wait_for(lock, std::chrono::microseconds(int64_t(wait * 1e6)));
             continue;
