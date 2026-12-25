@@ -177,7 +177,7 @@ private fun SettingsHome(tv: TvState, open: (String) -> Unit) {
 
 /** Asks for a server's address. */
 @Composable
-private fun AddServer(onDismiss: () -> Unit) {
+fun AddServer(onDismiss: () -> Unit) {
     var address by remember { mutableStateOf("") }
     val add = {
         val text = address.trim()

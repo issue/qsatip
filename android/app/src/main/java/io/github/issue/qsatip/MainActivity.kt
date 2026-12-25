@@ -3,12 +3,14 @@
 package io.github.issue.qsatip
 
 import android.app.PictureInPictureParams
+import android.app.UiModeManager
 import android.content.Context
 import android.content.res.Configuration
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -48,12 +50,16 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import io.github.issue.qsatip.tv.TvApp
+import io.github.issue.qsatip.tv.TvUi
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var multicast: WifiManager.MulticastLock? = null
     private lateinit var player: TvPlayer
     private lateinit var tv: TvState
+    // On a TV: its own screens, for the remote.
+    private var remote: TvUi? = null
     private var pictureInPicture by mutableStateOf(false)
     // Picture-in-picture is offered while a picture plays, not for radio.
     private var pictureInPictureAllowed = false
@@ -74,6 +80,9 @@ class MainActivity : ComponentActivity() {
         tv = TvState(player, getSharedPreferences("qsatip", MODE_PRIVATE))
         // For testing where discovery can't reach the servers, as in the emulator.
         intent.getStringExtra("server")?.let { Core.addServer(it) }
+        val mode = (getSystemService(UI_MODE_SERVICE) as UiModeManager).currentModeType
+        if (mode == Configuration.UI_MODE_TYPE_TELEVISION || intent.getBooleanExtra("tv", false))
+            remote = TvUi(tv, player, getSharedPreferences("qsatip", MODE_PRIVATE), leave = { finish() })
         tv.refresh(Core.ALL_CHANGED)
 
         PlaybackService.controls = object : PlaybackService.Controls {
@@ -91,6 +100,13 @@ class MainActivity : ComponentActivity() {
                 .collect { (picture, aspect, paused) -> updatePictureInPicture(picture, aspect, paused) }
         }
 
+        remote?.let { ui ->
+            setContent {
+                TvApp(tv, player, ui)
+                FullScreen(tv.playing != null)
+            }
+            return
+        }
         setContent {
             val context = LocalContext.current
             val dark = isSystemInDarkTheme()
@@ -108,10 +124,15 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         player.showVideo(true)
+        remote?.shown()
     }
 
-    // In the background only the sound plays.
+    override fun dispatchKeyEvent(event: KeyEvent) =
+        remote?.onKey(event) == true || super.dispatchKeyEvent(event)
+
+    // In the background only the sound plays; on a TV nothing does.
     override fun onStop() {
+        remote?.hidden()
         player.showVideo(false)
         super.onStop()
     }
@@ -136,6 +157,7 @@ class MainActivity : ComponentActivity() {
         // Ends the server's session too, so the tuner is free at once. The player
         // goes with the activity, even when Android only creates it again.
         tv.closePlayer()
+        remote?.release()
         tv.release()
         PlaybackService.update(this, null)
         PlaybackService.controls = null
@@ -187,6 +209,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showsPicture(): Boolean {
+        if (remote != null)
+            return false
         val target = tv.playing ?: return false
         return !(target is PlayerTarget.Live && target.channel.radio)
     }

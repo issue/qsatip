@@ -5,11 +5,14 @@ package io.github.issue.qsatip
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -23,13 +26,24 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /** A part of the app from elsewhere; its licence texts are assets, from the repository's licenses folder. */
 private class LicensedPart(
@@ -166,7 +180,25 @@ private fun LicensePage(part: LicensedPart, back: () -> Unit) {
             title = { Text(part.name) },
             navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
         )
-        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        // For a remote or a keyboard: up and down scroll the text.
+        val list = rememberLazyListState()
+        val scope = rememberCoroutineScope()
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { focus.requestFocus() }
+        val step = with(LocalDensity.current) { 200.dp.toPx() }
+        LazyColumn(
+            Modifier.fillMaxSize().padding(horizontal = 16.dp).focusRequester(focus).onKeyEvent {
+                val by = when (it.key) {
+                    Key.DirectionDown -> step
+                    Key.DirectionUp -> -step
+                    else -> return@onKeyEvent false
+                }
+                if (it.type == KeyEventType.KeyDown)
+                    scope.launch { list.animateScrollBy(by) }
+                true
+            }.focusable(),
+            state = list,
+        ) {
             if (part.license != SeeText)
                 item { ListItem(trailingContent = { Text(part.license) }) { Text("License") } }
             if (part.version.isNotEmpty())

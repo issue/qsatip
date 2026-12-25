@@ -61,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -109,32 +110,7 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
         val screenAspect = if (screen.height > 0) screen.width.toFloat() / screen.height else 1f
         val zoom by animateFloatAsState(
             if (fill) maxOf(screenAspect / aspect, aspect / screenAspect) else 1f, label = "zoom")
-        // The picture, and the subtitles over it.
-        Box(Modifier.align(Alignment.Center)
-            .then(if (aspect > 0) Modifier.aspectRatio(aspect) else Modifier.size(1.dp))) {
-            // A TextureView draws with the other views; a SurfaceView would be hidden
-            // behind this screen's background.
-            AndroidView(
-                factory = { context ->
-                    TextureView(context).apply {
-                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                            override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-                                player.setTexture(texture)
-                            }
-                            override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {}
-                            override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-                                player.setTexture(null)
-                                return true
-                            }
-                            override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom },
-            )
-            // Not zoomed, so they stay on the screen.
-            Subtitles(player)
-        }
+        TvPicture(player, zoom, Modifier.align(Alignment.Center))
         // Before the first picture, or while no data comes and the picture stands still.
         if (!player.showing || (live && tv.status.dataMissing)) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -222,6 +198,37 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
     }
 }
 
+/** The picture, and the subtitles over it. */
+@Composable
+internal fun TvPicture(player: TvPlayer, zoom: Float, modifier: Modifier = Modifier) {
+    val aspect = player.aspect
+    // Unseen until its shape is known, but as large, or the first picture shows out of place.
+    Box(modifier.aspectRatio(if (aspect > 0) aspect else 16f / 9).alpha(if (aspect > 0) 1f else 0f)) {
+        // A TextureView draws with the other views; a SurfaceView would be hidden
+        // behind this screen's background.
+        AndroidView(
+            factory = { context ->
+                TextureView(context).apply {
+                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                        override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                            player.setTexture(texture)
+                        }
+                        override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {}
+                        override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                            player.setTexture(null)
+                            return true
+                        }
+                        override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom },
+        )
+        // Not zoomed, so they stay on the screen.
+        Subtitles(player)
+    }
+}
+
 /** Calls [onPinch] with true once two fingers move apart, with false once they move together. */
 private suspend fun PointerInputScope.detectPinch(onPinch: (Boolean) -> Unit) = awaitEachGesture {
     awaitFirstDown(requireUnconsumed = false)
@@ -292,7 +299,7 @@ private fun Timeline(player: TvPlayer, touch: () -> Unit) {
     }
 }
 
-private fun time(seconds: Double): String {
+internal fun time(seconds: Double): String {
     val s = maxOf(0L, Math.round(seconds))
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }

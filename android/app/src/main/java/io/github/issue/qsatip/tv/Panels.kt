@@ -1,0 +1,160 @@
+// SPDX-FileCopyrightText: 2026 Baris Altuncay
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.issue.qsatip.tv
+
+import android.text.format.Formatter
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.issue.qsatip.EmptyState
+import io.github.issue.qsatip.Recording
+import io.github.issue.qsatip.TvState
+import io.github.issue.qsatip.playable
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+internal fun RecordingCards(tv: TvState, ui: TvUi) {
+    Box(Modifier.fillMaxSize().background(Color(0xE60A0D13)).padding(start = Left - 8.dp, top = 27.dp)) {
+        val chosen = ui.chosenRecording()
+        if (chosen == null) {
+            EmptyState("No recordings", "Press OK while watching to record, or choose a programme in the guide.")
+            return@Box
+        }
+        val groups = ui.groups()
+        val groupAt = ui.groupAt.coerceAtMost(groups.lastIndex)
+        val at = ui.recordingAt.coerceAtMost(groups[groupAt].recordings.lastIndex)
+        Column {
+            Header(chosen, Modifier.height(168.dp).padding(start = 8.dp, end = Edge))
+            val rows = rememberLazyListState()
+            Follow(rows, groupAt, before = 0)
+            LazyColumn(state = rows, verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(bottom = 27.dp)) {
+                itemsIndexed(groups, key = { _, g -> g.title }) { i, group ->
+                    Column {
+                        Line(group.title, Light, 16.sp, FontWeight.Medium, Modifier.padding(start = 8.dp, bottom = 6.dp))
+                        val cards = rememberLazyListState()
+                        Follow(cards, if (i == groupAt) at else 0, before = 1)
+                        LazyRow(state = cards, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(end = Edge)) {
+                            itemsIndexed(group.recordings, key = { _, r -> r.id }) { j, r ->
+                                Card(r, i == groupAt && j == at && !ui.railOpen)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(r: Recording, modifier: Modifier) {
+    val context = LocalContext.current
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(r.title, color = Light, fontSize = 28.sp, lineHeight = 32.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            overflow = TextOverflow.Ellipsis)
+        val minutes = ((r.endMs - r.startMs) / 60000).toInt()
+        Line(listOfNotNull(r.channelName, day(r), if (minutes > 0) "$minutes min" else null,
+            if (r.bytes > 0) Formatter.formatShortFileSize(context, r.bytes.toLong()) else null).joinToString(" · "), Soft, 14.sp)
+        val problem = r.error.isNotEmpty() && r.state != "done"
+        val text = if (problem) r.error else r.description
+        if (text.isNotEmpty())
+            Text(text, color = if (problem) Red else Soft, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 3,
+                overflow = TextOverflow.Ellipsis)
+        Line(when {
+            r.playable -> "OK to play, hold OK for more"
+            r.state == "scheduled" -> "OK to cancel. QSatIP has to be open to record"
+            else -> "OK for more"
+        }, Hint, 14.sp, FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun Card(r: Recording, chosen: Boolean) {
+    val shape = RoundedCornerShape(12.dp)
+    // The frame has its own room, so the cards don't move.
+    Box(Modifier.size(200.dp, 112.dp).then(if (chosen) Modifier.border(3.dp, Light, shape) else Modifier).padding(6.dp)) {
+        Column(Modifier.fillMaxSize().background(Color(if (chosen) 0xFF35507E else 0xFF25324A), RoundedCornerShape(8.dp))
+            .padding(12.dp)) {
+            val (icon, tint) = when (r.state) {
+                "recording" -> Icons.Filled.FiberManualRecord to Red
+                "scheduled" -> Icons.Filled.Schedule to Soft
+                "done" -> Icons.Filled.PlayArrow to Light
+                else -> Icons.Filled.Warning to Color(0xFFE08A00)
+            }
+            Icon(icon, null, Modifier.size(18.dp), tint = tint)
+            Spacer(Modifier.weight(1f))
+            Text(r.title, color = Light, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, maxLines = 2,
+                overflow = TextOverflow.Ellipsis)
+            Line(day(r), Soft, 12.sp)
+        }
+    }
+}
+
+private fun day(r: Recording): String =
+    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(r.startMs.toLong()))
+
+/** At the right, so the picture stays in view. */
+@Composable
+internal fun SettingsPanel(ui: TvUi) {
+    ui.settingsVersion
+    val settings = ui.settings()
+    val context = LocalContext.current
+    val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))) {
+        Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(430.dp).background(Color(0xFF171C26))
+            .padding(start = 24.dp, end = Edge, top = 27.dp)) {
+            Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.Bottom) {
+                Line("Settings", Light, 21.sp, FontWeight.Medium, Modifier.weight(1f))
+                Line("QSatIP $version", Soft, 13.sp)
+            }
+            Spacer(Modifier.height(12.dp))
+            val list = rememberLazyListState()
+            Follow(list, ui.settingAt)
+            LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(bottom = 27.dp)) {
+                itemsIndexed(settings) { i, setting ->
+                    FocusRow(i == ui.settingAt.coerceAtMost(settings.lastIndex) && !ui.railOpen, false, 52.dp) { colour ->
+                        Column {
+                            Line(setting.name, colour, 15.sp, FontWeight.Medium)
+                            Line(setting.value, colour.copy(alpha = 0.78f), 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
