@@ -44,6 +44,9 @@ jobs:
           - name: Windows
             os: windows-2022
             qt: "6.12.*"
+            # aqtinstall 3.3 doesn't find Qt 6.11 and later for Windows. Can go
+            # with its next release, here and in release.yml.
+            aqtsource: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
             cmake_args: ""
             app: true
 
@@ -98,6 +101,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ matrix.qt }}
+          aqtsource: ${{ matrix.aqtsource }}
           cache: true
 
       - name: Configure
