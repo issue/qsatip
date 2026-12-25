@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Icon
@@ -83,11 +84,12 @@ fun TvApp(tv: TvState, player: TvPlayer, ui: TvUi) {
         Box(Modifier.fillMaxSize().background(if (tv.playing == null) Dark else Color.Black)) {
             if (tv.playing != null)
                 LiveScreen(tv, player, ui)
+            Fade(screen == Screen.SEARCH) { SearchPanel(tv, ui) }
             Fade(screen == Screen.CHANNELS) { ChannelsPanel(tv, ui) }
             Fade(screen == Screen.GUIDE) { GuideGrid(tv, ui) }
             Fade(screen == Screen.RECORDINGS) { RecordingCards(tv, ui) }
             Fade(screen == Screen.SETTINGS) { SettingsPanel(ui) }
-            if (screen in listOf(Screen.CHANNELS, Screen.GUIDE, Screen.RECORDINGS, Screen.SETTINGS))
+            if (screen in rail)
                 Rail(ui)
             if (screen == Screen.LICENSES)
                 Surface(Modifier.fillMaxSize()) { Box(Modifier.padding(Edge, 27.dp)) { LicensesPage { ui.back() } } }
@@ -108,12 +110,12 @@ private fun Fade(visible: Boolean, content: @Composable () -> Unit) =
     AnimatedVisibility(visible, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) { content() }
 
 private val menu = listOf(
+    "Search" to Icons.Filled.Search,
     "Live TV" to Icons.Filled.Tv,
     "Guide" to Icons.Filled.CalendarMonth,
     "Recordings" to Icons.Filled.FiberManualRecord,
     "Settings" to Icons.Filled.Settings,
 )
-private val menuScreens = listOf(Screen.CHANNELS, Screen.GUIDE, Screen.RECORDINGS, Screen.SETTINGS)
 
 /** The menu at the left: icons, with names once it is entered. */
 @Composable
@@ -129,7 +131,7 @@ private fun Rail(ui: TvUi) {
     ) {
         menu.forEachIndexed { i, (name, icon) ->
             val chosen = open && i == ui.railAt
-            val here = menuScreens[i] == ui.screen
+            val here = rail[i] == ui.screen
             Row(
                 Modifier.then(if (open) Modifier.fillMaxWidth() else Modifier.width(48.dp)).height(44.dp).clip(CircleShape)
                     .background(if (chosen) Light else if (here) Color(0xFF2C3A52) else Color.Transparent)

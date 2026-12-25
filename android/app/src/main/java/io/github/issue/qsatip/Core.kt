@@ -227,6 +227,8 @@ object Core {
 
     // Guide
 
+    /** The playable channels with [text] in their name, whatever the view. */
+    fun searchChannels(text: String) = list(call("searchChannels", text)) { channel(it) }
     fun guideEvents(channelIndex: Int) = list(call("guideEvents", channelIndex)) { guideEvent(it) }
     fun searchGuide(text: String) = list(call("searchGuide", text)) { guideEvent(it) }
     fun updateGuide() = call("updateGuide")

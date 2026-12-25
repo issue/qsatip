@@ -74,6 +74,9 @@ public:
     QString source() const;
     // The channels of the current view without hidden ones, ignoring the search.
     QList<int> exportChannels() const;
+    // The playable channels with text in their name, whatever the view.
+    QList<int> search(const QString &text) const;
+    QVariant channelData(int channelIndex, int role) const;
 
     Q_INVOKABLE int rowOfChannel(int channelIndex) const;
     Q_INVOKABLE int channelOfRow(int row) const;

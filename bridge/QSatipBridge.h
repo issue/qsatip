@@ -254,6 +254,8 @@ void setChannelView(int view);
 constexpr int FirstFavouriteView = 3;
 // Editing lists hidden channels too and allows moving them.
 void setEditing(bool editing);
+// The playable channels with text in their name, whatever the view.
+std::vector<Channel> searchChannels(const std::string &text);
 // Moving works in "All channels" and in favourites lists, without a search.
 bool canReorder();
 // to is the row the channel ends up in.

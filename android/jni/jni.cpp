@@ -304,6 +304,7 @@ const QHash<QString, Call> &calls()
         // Channels
         {"channels", [](const Args &) { return array(channels()); }},
         {"setChannelFilter", none([](const Args &a) { setChannelFilter(str(a, 0)); })},
+        {"searchChannels", [](const Args &a) { return array(searchChannels(str(a, 0))); }},
         {"channelViews", [](const Args &) { return strings(channelViews()); }},
         {"channelView", [](const Args &) { return QJsonValue(channelView()); }},
         {"setChannelView", none([](const Args &a) { setChannelView(i(a, 0)); })},

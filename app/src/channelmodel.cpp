@@ -16,7 +16,11 @@ QVariant ChannelModel::data(const QModelIndex &index, int role) const
 {
     if (index.row() < 0 || index.row() >= m_rows.size())
         return {};
-    const int i = m_rows[index.row()];
+    return channelData(m_rows[index.row()], role);
+}
+
+QVariant ChannelModel::channelData(int i, int role) const
+{
     const Channel &c = m_store->channels[i];
     switch (role) {
     case Qt::DisplayRole:
@@ -251,6 +255,17 @@ QList<int> ChannelModel::exportChannels() const
 {
     QList<int> list = viewChannels(false);
     list.removeIf([this](int i) { return m_store->channels[i].hidden; });
+    return list;
+}
+
+QList<int> ChannelModel::search(const QString &text) const
+{
+    QList<int> list;
+    for (int i = 0; i < m_store->channels.size(); ++i) {
+        const Channel &c = m_store->channels[i];
+        if (!c.hidden && c.kind != Channel::Kind::Other && c.name.contains(text, Qt::CaseInsensitive))
+            list << i;
+    }
     return list;
 }
 

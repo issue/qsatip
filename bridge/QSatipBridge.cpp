@@ -376,42 +376,60 @@ void setTransport(int transport)
         core().tv->setTransport(transport);
 }
 
+namespace {
+Channel channelItem(int index, int row)
+{
+    const Core &c = core();
+    const ChannelModel *m = c.tv->channels();
+    auto value = [m, index](int role) { return m->channelData(index, role); };
+    Channel ch;
+    ch.index = index;
+    ch.row = row;
+    ch.hidden = value(ChannelModel::HiddenRole).toBool();
+    ch.renamed = value(ChannelModel::RenamedRole).toBool();
+    ch.originalName = str(value(ChannelModel::OriginalNameRole).toString());
+    const int favouriteCount = int(m->favouriteNames().size());
+    for (int list = 0; list < favouriteCount; ++list) {
+        if (m->isFavourite(index, list))
+            ch.favouriteLists.push_back(list);
+    }
+    ch.number = value(ChannelModel::NumberRole).toInt();
+    ch.name = str(value(ChannelModel::NameRole).toString());
+    ch.initials = str(value(ChannelModel::InitialsRole).toString());
+    ch.radio = value(ChannelModel::RadioRole).toBool();
+    ch.hd = value(ChannelModel::HdRole).toBool();
+    ch.scrambled = value(ChannelModel::ScrambledRole).toBool();
+    ch.favourite = value(ChannelModel::FavouriteRole).toBool();
+    ch.playable = value(ChannelModel::PlayableRole).toBool();
+    ch.hasGuide = c.tv->hasGuide(index);
+    ch.nowTitle = str(value(ChannelModel::NowTitleRole).toString());
+    ch.nowProgress = value(ChannelModel::NowProgressRole).toDouble();
+    ch.nextTitle = str(value(ChannelModel::NextTitleRole).toString());
+    ch.logo = str(value(ChannelModel::LogoRole).toString());
+    return ch;
+}
+}
+
 std::vector<Channel> channels()
 {
     std::vector<Channel> list;
-    const Core &c = core();
-    if (!c.tv)
+    if (!core().tv)
         return list;
-    ChannelModel *m = c.tv->channels();
-    const int favouriteCount = int(m->favouriteNames().size());
+    const ChannelModel *m = core().tv->channels();
     list.reserve(m->rowCount());
-    for (int row = 0; row < m->rowCount(); ++row) {
-        const QModelIndex i = m->index(row);
-        Channel ch;
-        ch.index = i.data(ChannelModel::ChannelIndexRole).toInt();
-        ch.row = row;
-        ch.hidden = i.data(ChannelModel::HiddenRole).toBool();
-        ch.renamed = i.data(ChannelModel::RenamedRole).toBool();
-        ch.originalName = str(i.data(ChannelModel::OriginalNameRole).toString());
-        for (int list = 0; list < favouriteCount; ++list) {
-            if (m->isFavourite(ch.index, list))
-                ch.favouriteLists.push_back(list);
-        }
-        ch.number = i.data(ChannelModel::NumberRole).toInt();
-        ch.name = str(i.data(ChannelModel::NameRole).toString());
-        ch.initials = str(i.data(ChannelModel::InitialsRole).toString());
-        ch.radio = i.data(ChannelModel::RadioRole).toBool();
-        ch.hd = i.data(ChannelModel::HdRole).toBool();
-        ch.scrambled = i.data(ChannelModel::ScrambledRole).toBool();
-        ch.favourite = i.data(ChannelModel::FavouriteRole).toBool();
-        ch.playable = i.data(ChannelModel::PlayableRole).toBool();
-        ch.hasGuide = c.tv->hasGuide(ch.index);
-        ch.nowTitle = str(i.data(ChannelModel::NowTitleRole).toString());
-        ch.nowProgress = i.data(ChannelModel::NowProgressRole).toDouble();
-        ch.nextTitle = str(i.data(ChannelModel::NextTitleRole).toString());
-        ch.logo = str(i.data(ChannelModel::LogoRole).toString());
-        list.push_back(std::move(ch));
-    }
+    for (int row = 0; row < m->rowCount(); ++row)
+        list.push_back(channelItem(m->channelOfRow(row), row));
+    return list;
+}
+
+std::vector<Channel> searchChannels(const std::string &text)
+{
+    std::vector<Channel> list;
+    if (!core().tv)
+        return list;
+    const ChannelModel *m = core().tv->channels();
+    for (int index : m->search(QString::fromStdString(text)))
+        list.push_back(channelItem(index, m->rowOfChannel(index)));
     return list;
 }
 

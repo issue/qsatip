@@ -23,7 +23,7 @@ import io.github.issue.qsatip.TvPlayer
 import io.github.issue.qsatip.TvState
 import io.github.issue.qsatip.playable
 
-enum class Screen { LIVE, CONTROLS, CHANNELS, GUIDE, RECORDINGS, SETTINGS, LICENSES }
+enum class Screen { LIVE, CONTROLS, SEARCH, CHANNELS, GUIDE, RECORDINGS, SETTINGS, LICENSES }
 
 enum class Key { UP, DOWN, LEFT, RIGHT, OK, HOLD }
 
@@ -47,7 +47,7 @@ const val HALF_HOUR = 30 * 60_000L
 const val GUIDE_SPAN = 5 * HALF_HOUR
 
 private val startChoices = listOf("Last channel", "Channel list", "Guide")
-private val rail = listOf(Screen.CHANNELS, Screen.GUIDE, Screen.RECORDINGS, Screen.SETTINGS)
+internal val rail = listOf(Screen.SEARCH, Screen.CHANNELS, Screen.GUIDE, Screen.RECORDINGS, Screen.SETTINGS)
 
 /** What the TV shows, moved by the remote's keys. Used on the main thread. */
 class TvUi(
@@ -85,6 +85,19 @@ class TvUi(
     var control by mutableStateOf(Control.PLAY)
         private set
     var channelAt by mutableIntStateOf(0)
+        private set
+    var searchText by mutableStateOf("")
+        private set
+    var found by mutableStateOf(listOf<Channel>())
+        private set
+    /** What [found] was found for. */
+    var foundFor by mutableStateOf("")
+        private set
+    /** -1 is the text field. */
+    var foundAt by mutableIntStateOf(-1)
+        private set
+    /** Goes up to show the keyboard. */
+    var keyboard by mutableIntStateOf(0)
         private set
     var settingAt by mutableIntStateOf(0)
         private set
@@ -172,6 +185,11 @@ class TvUi(
         if (screen == Screen.LICENSES && picker == null)
             return false
         when (code) {
+            // The field keeps the focus, so numbers go into it.
+            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9, in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> when {
+                screen == Screen.SEARCH && picker == null && !railOpen -> return false
+                first -> digit(if (code <= KeyEvent.KEYCODE_9) code - KeyEvent.KEYCODE_0 else code - KeyEvent.KEYCODE_NUMPAD_0)
+            }
             KeyEvent.KEYCODE_DPAD_UP -> if (down) press(Key.UP, first)
             KeyEvent.KEYCODE_DPAD_DOWN -> if (down) press(Key.DOWN, first)
             KeyEvent.KEYCODE_DPAD_LEFT -> if (down) press(Key.LEFT, first)
@@ -198,8 +216,6 @@ class TvUi(
             KeyEvent.KEYCODE_MEDIA_STOP -> if (first) stop()
             KeyEvent.KEYCODE_MEDIA_REWIND -> if (down) skip(-10.0)
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> if (down) skip(30.0)
-            in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> if (first) digit(code - KeyEvent.KEYCODE_0)
-            in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> if (first) digit(code - KeyEvent.KEYCODE_NUMPAD_0)
             else -> return false
         }
         return true
@@ -215,6 +231,7 @@ class TvUi(
             else -> when (screen) {
                 Screen.LIVE -> liveKey(key, first)
                 Screen.CONTROLS -> controlsKey(key)
+                Screen.SEARCH -> searchKey(key)
                 Screen.CHANNELS -> channelsKey(key)
                 Screen.GUIDE -> guideKey(key)
                 Screen.RECORDINGS -> recordingsKey(key)
@@ -259,6 +276,10 @@ class TvUi(
         picker = null
         banner = false
         when (to) {
+            Screen.SEARCH -> {
+                search("")
+                keyboard++
+            }
             Screen.CHANNELS -> channelAt = maxOf(0, tv.channels.indexOfFirst { it.index == channel?.index })
             Screen.GUIDE -> {
                 guideTime = System.currentTimeMillis()
@@ -524,6 +545,39 @@ class TvUi(
             val was = tv.status.recordingCurrent
             Core.toggleRecording()
             say(if (was) "Recording stopped" else "Recording ${tv.status.nowTitle.ifEmpty { tv.status.channelName }}")
+        }
+    }
+
+    // --- Search ---
+
+    fun search(text: String) {
+        searchText = text
+        foundAt = -1
+        if (text.isBlank())
+            showFound("", emptyList())
+    }
+
+    /** From the search screen, which asks the core. */
+    fun showFound(text: String, channels: List<Channel>) {
+        foundFor = text
+        found = channels
+    }
+
+    /** From the keyboard's own button. */
+    fun toFound() {
+        if (found.isNotEmpty())
+            foundAt = 0
+    }
+
+    private fun searchKey(key: Key) {
+        val chosen = found.getOrNull(foundAt)
+        when (key) {
+            Key.UP -> if (foundAt > 0) foundAt-- else { foundAt = -1; keyboard++ }
+            Key.DOWN -> foundAt = minOf(found.lastIndex, foundAt + 1)
+            Key.LEFT -> openRail()
+            Key.OK -> if (chosen != null) tune(chosen) else keyboard++
+            Key.HOLD -> chosen?.let { channelMenu(it) }
+            Key.RIGHT -> {}
         }
     }
 

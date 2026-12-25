@@ -3,6 +3,7 @@
 package io.github.issue.qsatip.tv
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,9 +19,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -33,18 +39,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.issue.qsatip.Channel
 import io.github.issue.qsatip.ChannelBadge
+import io.github.issue.qsatip.Core
 import io.github.issue.qsatip.EmptyState
 import io.github.issue.qsatip.TvState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.Date
 
 /** The channel list, over the picture that plays on. */
@@ -86,6 +101,63 @@ internal fun ChannelsPanel(tv: TvState, ui: TvUi) {
             LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(tv.channels, key = { _, c -> c.index }) { i, channel ->
                     ChannelLine(channel, i == ui.channelAt && !ui.railOpen, channel.index == ui.channel?.index)
+                }
+                item { Spacer(Modifier.height(27.dp)) }
+            }
+        }
+        if (chosen != null && chosen.nowTitle.isNotEmpty())
+            Details(ui, chosen, Modifier.align(Alignment.BottomEnd).padding(start = 484.dp, end = Edge, bottom = 27.dp))
+    }
+}
+
+/** Finds channels by name, in all lists. */
+@Composable
+internal fun SearchPanel(tv: TvState, ui: TvUi) {
+    val text = ui.searchText.trim()
+    LaunchedEffect(text, tv.channels) {
+        if (text.isNotEmpty())
+            ui.showFound(text, withContext(Dispatchers.IO) { Core.searchChannels(text) })
+    }
+    val chosen = ui.found.getOrNull(ui.foundAt)
+    LoadEvents(tv, ui, listOfNotNull(chosen?.index))
+    val field = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(ui.keyboard) {
+        field.requestFocus()
+        keyboard?.show()
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxHeight().width(460.dp).background(Panel).padding(start = Left, end = 14.dp, top = 27.dp)) {
+            val inField = ui.foundAt < 0 && !ui.railOpen
+            Row(
+                Modifier.fillMaxWidth().height(44.dp).background(Color(0xFF283142), CircleShape)
+                    .then(if (inField) Modifier.border(2.dp, Light, CircleShape) else Modifier).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(Icons.Filled.Search, null, Modifier.size(20.dp), tint = Soft)
+                Box(Modifier.weight(1f)) {
+                    if (ui.searchText.isEmpty())
+                        Line("Search channels", Soft, 16.sp)
+                    BasicTextField(
+                        ui.searchText, ui::search, Modifier.fillMaxWidth().focusRequester(field),
+                        textStyle = TextStyle(color = Light, fontSize = 16.sp),
+                        cursorBrush = SolidColor(Light),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); ui.toFound() }),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (text.isNotEmpty() && ui.foundFor == text && ui.found.isEmpty())
+                Text("No channel with “$text”", Modifier.padding(horizontal = 14.dp), color = Soft, fontSize = 15.sp)
+            val list = rememberLazyListState()
+            Follow(list, maxOf(0, ui.foundAt))
+            LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                itemsIndexed(ui.found, key = { _, c -> c.index }) { i, channel ->
+                    ChannelLine(channel, i == ui.foundAt && !ui.railOpen, channel.index == ui.channel?.index)
                 }
                 item { Spacer(Modifier.height(27.dp)) }
             }
