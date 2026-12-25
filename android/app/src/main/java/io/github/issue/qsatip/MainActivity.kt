@@ -133,11 +133,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        // Ends the server's session too, so the tuner is free at once.
-        if (isFinishing) {
-            tv.closePlayer()
-            PlaybackService.update(this, null)
-        }
+        // Ends the server's session too, so the tuner is free at once. The player
+        // goes with the activity, even when Android only creates it again.
+        tv.closePlayer()
+        PlaybackService.update(this, null)
         PlaybackService.controls = null
         player.release()
         multicast?.release()
