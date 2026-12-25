@@ -103,7 +103,8 @@ class TvPlayer(private val context: Context) {
     }
 
     // Once drawn on by the CPU, a surface can't take MediaCodec's pictures: each
-    // playback gets a new one on the same texture.
+    // playback gets a new one on the same texture, once the one before has stopped
+    // drawing.
     private fun renewSurface() {
         val old = surface
         surface = texture?.let { Surface(it) }
@@ -117,6 +118,7 @@ class TvPlayer(private val context: Context) {
         file = false
         val capacity = ringCapacity()
         val ring = File(context.cacheDir, "timeshift.ts").path
+        nativeStop(handle)
         renewSurface()
         if (nativePlayLive(handle, languages(), ring, capacity))
             begin(if (capacity > 0) PlayerMode.TIMESHIFT else PlayerMode.LIVE)
@@ -126,6 +128,7 @@ class TvPlayer(private val context: Context) {
     fun playFile(path: String, growing: Boolean) {
         reset()
         file = true
+        nativeStop(handle)
         renewSurface()
         if (nativePlayFile(handle, path, growing, languages()))
             begin(PlayerMode.FILE)
@@ -246,11 +249,10 @@ class TvPlayer(private val context: Context) {
 
     @Suppress("unused")
     private fun onStarted(info: String) {
-        main.post {
-            showing = true
-            if (!file)
-                Core.videoStarted(info)
-        }
+        main.post { showing = true }
+        // From here, so the main thread doesn't wait for the core.
+        if (!file)
+            Core.videoStarted(info)
     }
 
     @Suppress("unused")

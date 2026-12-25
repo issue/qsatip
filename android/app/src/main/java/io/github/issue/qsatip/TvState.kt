@@ -3,10 +3,13 @@
 package io.github.issue.qsatip
 
 import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.util.concurrent.Executors
 
 /** What the core reports, as Compose state. Read and changed on the main thread. */
 class TvState(private val player: TvPlayer, private val settings: SharedPreferences) {
@@ -62,31 +65,79 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
 
     fun channel(index: Int) = channels.firstOrNull { it.index == index }
 
+    private val main = Handler(Looper.getMainLooper())
+    private val reader = Executors.newSingleThreadExecutor()
+    private var changed = 0
+    private var reading = false
+
+    /**
+     * Fetches what changed. Away from the main thread, as the core may be busy
+     * with the guide, and the picture would stand still meanwhile.
+     */
     fun refresh(what: Int) {
+        if (what == Core.ALL_CHANGED) {
+            read(what)()
+            settingsChanged()
+            return
+        }
+        changed = changed or what
+        if (!reading)
+            readNext()
+    }
+
+    private fun readNext() {
+        val what = changed
+        changed = 0
+        reading = what != 0
+        if (!reading || reader.isShutdown)
+            return
+        reader.execute {
+            val show = read(what)
+            main.post {
+                show()
+                readNext()
+            }
+        }
+    }
+
+    /** Returns what puts it into the state, for the main thread. */
+    private fun read(what: Int): () -> Unit {
+        val steps = mutableListOf<() -> Unit>()
         if (what and Core.SERVERS_CHANGED != 0) {
-            servers = Core.servers()
-            manualServers = Core.manualServers()
+            val found = Core.servers()
+            val manual = Core.manualServers()
+            steps += { servers = found; manualServers = manual }
         }
         if (what and Core.CHANNELS_CHANGED != 0) {
-            channels = Core.channels()
-            channelViews = Core.channelViews()
-            channelView = Core.channelView()
+            val list = Core.channels()
+            val views = Core.channelViews()
+            val view = Core.channelView()
+            steps += { channels = list; channelViews = views; channelView = view }
         }
         if (what and Core.GUIDE_CHANGED != 0) {
-            guideUpdate = Core.guideUpdate()
-            guideVersion++
+            val update = Core.guideUpdate()
+            steps += { guideUpdate = update; guideVersion++ }
         }
-        if (what and Core.SCAN_CHANGED != 0)
-            scan = Core.scanState()
-        if (what and Core.RECORDINGS_CHANGED != 0)
-            recordings = Core.recordings()
-        if (what and Core.LOGOS_CHANGED != 0)
-            logos = Core.logoState()
-        if (what and Core.STATUS_CHANGED != 0)
-            status = Core.status()
-        if (what == Core.ALL_CHANGED)
-            settingsChanged()
+        if (what and Core.SCAN_CHANGED != 0) {
+            val state = Core.scanState()
+            steps += { scan = state }
+        }
+        if (what and Core.RECORDINGS_CHANGED != 0) {
+            val list = Core.recordings()
+            steps += { recordings = list }
+        }
+        if (what and Core.LOGOS_CHANGED != 0) {
+            val state = Core.logoState()
+            steps += { logos = state }
+        }
+        if (what and Core.STATUS_CHANGED != 0) {
+            val state = Core.status()
+            steps += { status = state }
+        }
+        return { steps.forEach { it() } }
     }
+
+    fun release() = reader.shutdown()
 
     fun chooseFillScreen(fill: Boolean) {
         if (fill == fillScreen)

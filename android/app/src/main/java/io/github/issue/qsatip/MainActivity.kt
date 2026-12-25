@@ -136,6 +136,7 @@ class MainActivity : ComponentActivity() {
         // Ends the server's session too, so the tuner is free at once. The player
         // goes with the activity, even when Android only creates it again.
         tv.closePlayer()
+        tv.release()
         PlaybackService.update(this, null)
         PlaybackService.controls = null
         player.release()
