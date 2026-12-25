@@ -47,6 +47,11 @@
             android:name=".RecordingService"
             android:foregroundServiceType="connectedDevice"
             android:exported="false" />
+        <provider
+            android:name=".RecordingProvider"
+            android:authorities="${applicationId}.recordings"
+            android:grantUriPermissions="true"
+            android:exported="false" />
         <receiver
             android:name=".RecordingReceiver"
             android:exported="false">

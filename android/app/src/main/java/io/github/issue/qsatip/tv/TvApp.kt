@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.issue.qsatip.AddServer
 import io.github.issue.qsatip.Core
+import io.github.issue.qsatip.Export
 import io.github.issue.qsatip.LicensesPage
 import io.github.issue.qsatip.TvPlayer
 import io.github.issue.qsatip.TvState
@@ -94,7 +95,9 @@ fun TvApp(tv: TvState, player: TvPlayer, ui: TvUi) {
             if (screen == Screen.LICENSES)
                 Surface(Modifier.fillMaxSize()) { Box(Modifier.padding(Edge, 27.dp)) { LicensesPage { ui.back() } } }
             ui.picker?.let { PickerPanel(it, ui.pickerAt) }
-            val note = ui.typed.ifEmpty { ui.note }
+            val copying = Export.job?.takeIf { screen == Screen.RECORDINGS && ui.picker == null }
+                ?.let { "${if (it.moving) "Moving" else "Copying"} ${it.title}, ${(it.progress * 100).toInt()} %" }
+            val note = ui.typed.ifEmpty { ui.note.ifEmpty { copying.orEmpty() } }
             if (note.isNotEmpty())
                 Text(note, Modifier.align(Alignment.TopEnd).padding(top = 27.dp, end = Edge)
                     .background(Light, CircleShape).padding(horizontal = 18.dp, vertical = 10.dp),

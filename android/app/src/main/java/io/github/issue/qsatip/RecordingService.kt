@@ -25,7 +25,7 @@ import android.util.Log
 import java.util.concurrent.Executors
 
 /**
- * Runs while something is recorded, so that it goes on with the app closed. An alarm starts it
+ * Runs while something is recorded or copied, so that it goes on with the app closed. An alarm starts it
  * before each planned recording, and it starts the core when the app isn't running.
  */
 class RecordingService : Service() {
@@ -69,10 +69,11 @@ class RecordingService : Service() {
             if (!soon)
                 setAlarm(context, next)
             val running = instance
-            val needed = soon || plan.running.isNotEmpty()
+            val copying = Export.job
+            val needed = soon || plan.running.isNotEmpty() || copying != null
             when {
                 running == null -> if (needed) start(context)
-                needed -> running.show(plan.running)
+                needed -> running.show(plan.running, copying)
                 else -> running.stopSelf()
             }
         }
@@ -123,7 +124,7 @@ class RecordingService : Service() {
     private var multicast: WifiManager.MulticastLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var wakeLock: PowerManager.WakeLock? = null
-    private var shown: List<String>? = null
+    private var shown = Pair(emptyList<String>(), "")
 
     override fun onCreate() {
         super.onCreate()
@@ -151,7 +152,7 @@ class RecordingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Android wants the notification soon after the start, whatever else happens.
         val visible = runCatching {
-            val notification = notification(shown.orEmpty())
+            val notification = notification()
             if (Build.VERSION.SDK_INT >= 29)
                 startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             else
@@ -184,18 +185,24 @@ class RecordingService : Service() {
         super.onDestroy()
     }
 
-    private fun show(titles: List<String>) {
-        if (titles == shown)
+    private fun show(titles: List<String>, copying: Export.Job?) {
+        val now = Pair(titles, copying?.title.orEmpty())
+        if (now == shown)
             return
-        shown = titles
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(titles))
+        shown = now
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
     }
 
-    private fun notification(titles: List<String>): Notification {
+    private fun notification(): Notification {
+        val (titles, copying) = shown
         val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (titles.isEmpty()) "A recording is about to start" else "Recording")
-            .setContentText(titles.joinToString())
+            .setContentTitle(when {
+                titles.isNotEmpty() -> "Recording"
+                copying.isNotEmpty() -> "Copying"
+                else -> "A recording is about to start"
+            })
+            .setContentText(titles.joinToString().ifEmpty { copying })
             .setContentIntent(PendingIntent.getActivity(this, 0,
                 Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE))

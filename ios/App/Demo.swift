@@ -122,7 +122,7 @@ enum Demo {
             let from = now.addingTimeInterval(start * hour)
             return RecordingEntry(id: id, channelName: names[channel].name, title: title, description: "",
                                   start: from, end: from.addingTimeInterval(hours * hour), state: state,
-                                  file: state == .scheduled ? "" : "\(id).ts", error: "", bytes: bytes,
+                                  file: state == .scheduled ? "" : "\(id).ts", files: [], error: "", bytes: bytes,
                                   waiting: false)
         }
         c.recordings = [

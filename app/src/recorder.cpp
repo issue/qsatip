@@ -196,6 +196,7 @@ QVariantList Recorder::recordings() const
                            {u"endMs"_s, r->end.toMSecsSinceEpoch()},
                            {u"state"_s, stateName(r->state)},
                            {u"file"_s, r->file},
+                           {u"files"_s, r->file.isEmpty() ? QStringList() : partFiles(r->file)},
                            {u"error"_s, r->error},
                            {u"bytes"_s, double(r->bytes)},
                            {u"waiting"_s, r->state == Recording::State::Recording && !(a && a->file)}};
@@ -284,6 +285,22 @@ void Recorder::remove(const QString &id, bool deleteFile)
     m_list.removeIf([&id](const Recording &x) { return x.id == id; });
     save();
     emit changed();
+}
+
+bool Recorder::moved(const QString &id, const QString &file)
+{
+    Recording *r = find(id);
+    if (!r || r->state == Recording::State::Recording || file == r->file || totalSize(file) <= 0
+        || totalSize(file) != totalSize(r->file))
+        return false;
+    const QString old = std::exchange(r->file, file);
+    writeSidecar(*r);
+    save();
+    for (const QString &part : partFiles(old))
+        QFile::remove(part);
+    QFile::remove(old + u".json"_s);
+    emit changed();
+    return true;
 }
 
 bool Recorder::rename(const QString &id, const QString &name)

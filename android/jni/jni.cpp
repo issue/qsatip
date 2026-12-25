@@ -185,6 +185,7 @@ QJsonObject json(const RecordingItem &v)
             {"endMs", v.endMs},
             {"state", q(v.state)},
             {"file", q(v.file)},
+            {"files", strings(v.files)},
             {"error", q(v.error)},
             {"bytes", v.bytes},
             {"waiting", v.waiting}};
@@ -351,6 +352,7 @@ const QHash<QString, Call> &calls()
         {"isPlanned", [](const Args &a) { return QJsonValue(isPlanned(i(a, 0), d(a, 1))); }},
         {"stopRecording", none([](const Args &a) { stopRecording(str(a, 0)); })},
         {"removeRecording", none([](const Args &a) { removeRecording(str(a, 0), b(a, 1)); })},
+        {"recordingMoved", [](const Args &a) { return QJsonValue(recordingMoved(str(a, 0), str(a, 1))); }},
         {"renameRecording", [](const Args &a) { return QJsonValue(renameRecording(str(a, 0), str(a, 1))); }},
         {"retryRecording", none([](const Args &a) { retryRecording(str(a, 0)); })},
         {"recordingPlan", [](const Args &) {

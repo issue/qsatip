@@ -516,8 +516,23 @@ private slots:
             QCOMPARE(QByteArray(reinterpret_cast<char *>(buffer), 2000), played.mid(19000, 2000));
         }
         QCOMPARE(QDir(dir.path()).entryList(QDir::Files).size(), QDir(dir.path()).entryList({QStringLiteral("Short*")}).size());
-        recorder.remove(id, true);
+
+        // A copy takes its place, but only a complete one.
+        QVERIFY(QDir().mkpath(dir.filePath(QStringLiteral("other"))));
+        const QString copy = dir.filePath(QStringLiteral("other/Copy.ts"));
+        QFile f(copy);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(played.chopped(1));
+        f.flush();
+        QVERIFY(!recorder.moved(id, copy));
+        QVERIFY(QFile::exists(recorder.list().first().file));
+        f.write(played.right(1));
+        f.close();
+        QVERIFY(recorder.moved(id, copy));
+        QCOMPARE(recorder.list().first().file, copy);
         QVERIFY(QDir(dir.path()).entryList(QDir::Files).isEmpty());
+        recorder.remove(id, true);
+        QVERIFY(QDir(dir.filePath(QStringLiteral("other"))).entryList(QDir::Files).isEmpty());
     }
 
     // With the only tuner on another transponder, the recording reports who holds it.

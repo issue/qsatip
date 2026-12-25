@@ -3,6 +3,9 @@
 package io.github.issue.qsatip
 
 import android.text.format.Formatter
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +28,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +54,13 @@ fun RecordingsScreen(tv: TvState) {
     var menuFor by remember { mutableStateOf<Recording?>(null) }
     var renaming by remember { mutableStateOf<Recording?>(null) }
     var deleting by remember { mutableStateOf<Recording?>(null) }
+    var saving by remember { mutableStateOf<Recording?>(null) }
+    val context = LocalContext.current
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(RecordingProvider.TYPE)) { file ->
+        val r = saving
+        if (file != null && r != null)
+            Export.toFile(context, r, file) { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
     var allowed by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
         allowed = tv.recordsWhileClosed
@@ -68,6 +79,16 @@ fun RecordingsScreen(tv: TvState) {
             )
             return@Column
         }
+        Export.job?.let { job ->
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Saving a copy of ${job.title}", style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
+                    LinearProgressIndicator({ job.progress }, Modifier.fillMaxWidth().padding(top = 6.dp))
+                }
+                TextButton({ Export.stop() }) { Text("Stop") }
+            }
+        }
         LazyColumn(Modifier.fillMaxSize()) {
             for ((title, list) in listOf("Recording now" to running, "Planned" to planned, "Recordings" to finished)) {
                 if (list.isEmpty())
@@ -80,7 +101,7 @@ fun RecordingsScreen(tv: TvState) {
                             onLongClick = { menuFor = r },
                         ))
                         DropdownMenu(menuFor == r, { menuFor = null }) {
-                            RecordingMenu(tv, r, close = { menuFor = null }, rename = { renaming = it }, delete = { deleting = it })
+                            RecordingMenu(tv, r, close = { menuFor = null }, save = { saving = it; saver.launch("${Export.name(it)}.ts") }, rename = { renaming = it }, delete = { deleting = it })
                         }
                     }
                 }
@@ -104,9 +125,17 @@ fun RecordingsScreen(tv: TvState) {
 }
 
 @Composable
-private fun RecordingMenu(tv: TvState, r: Recording, close: () -> Unit, rename: (Recording) -> Unit, delete: (Recording) -> Unit) {
+private fun RecordingMenu(tv: TvState, r: Recording, close: () -> Unit, save: (Recording) -> Unit, rename: (Recording) -> Unit, delete: (Recording) -> Unit) {
+    val context = LocalContext.current
     if (r.playable)
         DropdownMenuItem(text = { Text("Play") }, onClick = { close(); tv.play(r) })
+    if (Export.job?.id == r.id)
+        return
+    if (r.files.isNotEmpty() && r.state != "recording") {
+        DropdownMenuItem(text = { Text("Share…") }, onClick = { close(); Export.share(context, r) })
+        if (Export.job == null)
+            DropdownMenuItem(text = { Text("Save a copy…") }, onClick = { close(); save(r) })
+    }
     if (r.state != "scheduled")
         DropdownMenuItem(text = { Text("Rename…") }, onClick = { close(); rename(r) })
     when (r.state) {

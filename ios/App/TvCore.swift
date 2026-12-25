@@ -123,6 +123,8 @@ struct RecordingEntry: Identifiable, Hashable {
     let end: Date
     let state: State
     let file: String
+    /// With its further parts, those that are there.
+    let files: [String]
     let error: String
     let bytes: Double
     let waiting: Bool
@@ -586,7 +588,7 @@ final class TvCore: ObservableObject {
                     start: Date(timeIntervalSince1970: r.startMs / 1000),
                     end: Date(timeIntervalSince1970: r.endMs / 1000),
                     state: RecordingEntry.State(rawValue: String(r.state)) ?? .failed,
-                    file: String(r.file), error: String(r.error), bytes: r.bytes, waiting: r.waiting)
+                    file: String(r.file), files: r.files.map { String($0) }, error: String(r.error), bytes: r.bytes, waiting: r.waiting)
             }
         }
         if changes & Int(qsatip.StatusChanged.rawValue) != 0 {

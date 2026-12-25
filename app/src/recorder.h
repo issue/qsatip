@@ -90,6 +90,8 @@ public:
     Q_INVOKABLE void stop(const QString &id);
     // Removes it from the list; with deleteFile also the recording.
     Q_INVOKABLE void remove(const QString &id, bool deleteFile);
+    // A complete copy was made at file: that becomes the recording, and the old one goes.
+    bool moved(const QString &id, const QString &file);
     Q_INVOKABLE bool rename(const QString &id, const QString &name);
     // Tries a recording that is waiting for a tuner again at once.
     Q_INVOKABLE void retry(const QString &id);

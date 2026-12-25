@@ -797,6 +797,8 @@ std::vector<RecordingItem> recordings()
         r.endMs = m.value(QStringLiteral("endMs")).toDouble();
         r.state = str(m.value(QStringLiteral("state")).toString());
         r.file = str(m.value(QStringLiteral("file")).toString());
+        for (const QString &file : m.value(QStringLiteral("files")).toStringList())
+            r.files.push_back(str(file));
         r.error = str(m.value(QStringLiteral("error")).toString());
         r.bytes = m.value(QStringLiteral("bytes")).toDouble();
         r.waiting = m.value(QStringLiteral("waiting")).toBool();
@@ -837,6 +839,11 @@ void removeRecording(const std::string &id, bool deleteFile)
 {
     if (core().tv)
         core().tv->recorder()->remove(QString::fromStdString(id), deleteFile);
+}
+
+bool recordingMoved(const std::string &id, const std::string &file)
+{
+    return core().tv && core().tv->recorder()->moved(QString::fromStdString(id), QString::fromStdString(file));
 }
 
 bool renameRecording(const std::string &id, const std::string &name)

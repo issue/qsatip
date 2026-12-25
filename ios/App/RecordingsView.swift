@@ -71,6 +71,11 @@ struct RecordingsView: View {
                         if r.playable {
                             Button { core.play(r) } label: { Label("Play", systemImage: "play") }
                         }
+                        if r.state == .done && !r.files.isEmpty {
+                            ShareLink(item: SharedRecording(recording: r), preview: SharePreview(r.title)) {
+                                Label("Share…", systemImage: "square.and.arrow.up")
+                            }
+                        }
                         if r.state != .scheduled {
                             Button {
                                 name = r.title

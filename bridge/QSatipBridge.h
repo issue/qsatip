@@ -113,6 +113,8 @@ struct RecordingItem
     // "scheduled", "recording", "done", "failed" or "missed"
     std::string state;
     std::string file;
+    // With its further parts, those that are there.
+    std::vector<std::string> files;
     std::string error;
     double bytes = 0;
     // Recording, but no data yet (waiting for a tuner or the signal).
@@ -319,6 +321,8 @@ bool recordEvent(const GuideEvent &event);
 bool isPlanned(int channelIndex, double startMs);
 void stopRecording(const std::string &id);
 void removeRecording(const std::string &id, bool deleteFile);
+// file is a complete copy, which takes the recording's place.
+bool recordingMoved(const std::string &id, const std::string &file);
 bool renameRecording(const std::string &id, const std::string &name);
 void retryRecording(const std::string &id);
 RecordingPlan recordingPlan();

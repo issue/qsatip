@@ -90,6 +90,8 @@ data class Recording(
     /** "scheduled", "recording", "done", "failed" or "missed" */
     val state: String,
     val file: String,
+    /** With its further parts, those that are there. */
+    val files: List<String>,
     val error: String,
     val bytes: Double,
     val waiting: Boolean,
@@ -300,6 +302,7 @@ object Core {
         Recording(
             it.getString("id"), it.getString("channelName"), it.getString("title"), it.getString("description"),
             it.getDouble("startMs"), it.getDouble("endMs"), it.getString("state"), it.getString("file"),
+            strings(it.getJSONArray("files")),
             it.getString("error"), it.getDouble("bytes"), it.getBoolean("waiting"),
         )
     }
@@ -308,6 +311,8 @@ object Core {
     fun isPlanned(channelIndex: Int, startMs: Double) = call("isPlanned", channelIndex, startMs) as Boolean
     fun stopRecording(id: String) = call("stopRecording", id)
     fun removeRecording(id: String, deleteFile: Boolean) = call("removeRecording", id, deleteFile)
+    /** [file] is a complete copy, which takes the recording's place. */
+    fun recordingMoved(id: String, file: String) = call("recordingMoved", id, file) as Boolean
     fun renameRecording(id: String, name: String) = call("renameRecording", id, name) as Boolean
     fun retryRecording(id: String) = call("retryRecording", id)
     fun recordingPlan() = (call("recordingPlan") as JSONObject).let {

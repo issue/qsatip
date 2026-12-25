@@ -216,6 +216,9 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
         }
     }
 
+    fun copy(recording: Recording, storage: Storage, move: Boolean, done: (String) -> Unit) =
+        Export.toFolder(context, recording, storage.folder, move, done)
+
     fun changeStorage(storage: Storage) {
         Core.setRecordingFolder(storage.folder)
         recordingFolder = storage.folder

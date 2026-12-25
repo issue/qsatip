@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.issue.qsatip.Channel
 import io.github.issue.qsatip.Core
+import io.github.issue.qsatip.Export
 import io.github.issue.qsatip.GuideEvent
 import io.github.issue.qsatip.PlayerMode
 import io.github.issue.qsatip.PlayerTarget
@@ -288,7 +289,7 @@ class TvUi(
                 guideStart = halfHour(guideTime)
                 guideRow = maxOf(0, playable.indexOfFirst { it.index == channel?.index })
             }
-            Screen.RECORDINGS -> { groupAt = 0; recordingAt = 0 }
+            Screen.RECORDINGS -> { groupAt = 0; recordingAt = 0; tv.readStorages() }
             Screen.SETTINGS -> tv.readStorages()
             else -> {}
         }
@@ -744,6 +745,11 @@ class TvUi(
     }
 
     private fun recordingMenu(r: Recording) {
+        val copying = Export.job
+        if (copying?.id == r.id) {
+            ask(Picker(r.title, listOf(if (copying.moving) "Stop moving" else "Stop copying")) { Export.stop() })
+            return
+        }
         val answers = buildList<Pair<String, () -> Unit>> {
             if (r.playable) add("Play" to { play(r) })
             when (r.state) {
@@ -752,11 +758,26 @@ class TvUi(
                 else -> {
                     if (r.state != "done" && r.endMs > System.currentTimeMillis())
                         add("Try again" to { Core.retryRecording(r.id) })
+                    if (r.files.isNotEmpty()) {
+                        add("Copy to…" to { copy(r, false) })
+                        add("Move to…" to { copy(r, true) })
+                    }
                     add("Delete" to { confirmDelete(r) })
                 }
             }
         }
         ask(Picker(r.title, answers.map { it.first }, text = r.error) { answers[it].second() })
+    }
+
+    private fun copy(r: Recording, move: Boolean) {
+        val others = tv.storages.filter { !r.file.startsWith("${it.folder}/") }
+        when {
+            Export.job != null -> say("Another recording is being copied")
+            others.isEmpty() -> say("Connect a USB drive first")
+            else -> ask(Picker(if (move) "Move to" else "Copy to", others.map(::describe), text = r.title) {
+                tv.copy(r, others[it], move) { result -> say(result) }
+            })
+        }
     }
 
     private fun confirmDelete(r: Recording) =

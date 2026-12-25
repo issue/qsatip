@@ -1,0 +1,286 @@
+// SPDX-FileCopyrightText: 2026 Baris Altuncay
+// SPDX-License-Identifier: GPL-3.0-or-later
+package io.github.issue.qsatip
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.Environment
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.ParcelFileDescriptor
+import android.os.ProxyFileDescriptorCallback
+import android.os.storage.StorageManager
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import android.system.ErrnoException
+import android.system.OsConstants
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileNotFoundException
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.io.RandomAccessFile
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.concurrent.thread
+
+/** Copies or moves a recording to a drive, or to a file the user chose. One at a time. */
+object Export {
+    data class Job(val id: String, val title: String, val moving: Boolean, val progress: Float)
+
+    /** What is being copied, on the main thread. */
+    var job by mutableStateOf<Job?>(null)
+        private set
+
+    /** FAT32, the usual format of USB drives, takes no larger files. */
+    private const val FILE_LIMIT = (1L shl 32) - 1
+    private const val BLOCK = 1 shl 20
+
+    private val main = Handler(android.os.Looper.getMainLooper())
+    @Volatile private var stopped = false
+
+    private class Failed(message: String) : IOException(message)
+
+    /** The name a copy gets: the title, with the date where that is only the channel. */
+    fun name(r: Recording): String {
+        val date = SimpleDateFormat("yyyy-MM-dd HHmm", Locale.ROOT).format(Date(r.startMs.toLong()))
+        val clean = r.title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trim(' ', '.').take(80).trim()
+        return if (clean.isEmpty() || r.title == r.channelName) "$clean $date".trim() else clean
+    }
+
+    fun stop() {
+        stopped = true
+    }
+
+    /** [done] gets what to tell the user, on the main thread. */
+    fun toFolder(context: Context, recording: Recording, folder: String, move: Boolean, done: (String) -> Unit) =
+        run(context, recording, move, done) {
+            val files = recording.files.map(::File)
+            val size = files.sumOf { it.length() }
+            val target = File(folder)
+            target.mkdirs()
+            if (!target.isDirectory)
+                throw Failed("The drive isn't connected")
+            // Left when a drive was pulled out during a copy.
+            target.listFiles { file -> file.name.endsWith(".ts.copy") }?.forEach { it.delete() }
+            if (target.usableSpace < size + BLOCK)
+                throw Failed("Not enough space on the drive")
+            val name = freeName(target, if (move) files.first().nameWithoutExtension else name(recording))
+            val made = mutableListOf<File>()
+            try {
+                // Under another name until complete, so that a cut-off copy isn't taken for a recording.
+                var out: FileOutputStream? = null
+                var room = 0L
+                fun close() = out?.let { it.fd.sync(); it.close() }
+                try {
+                    read(files, size) { data, count ->
+                        var at = 0
+                        while (at < count) {
+                            if (room == 0L) {
+                                close()
+                                val part = if (made.isEmpty()) "$name.ts" else "${name}_part${made.size + 1}.ts"
+                                made += File(target, "$part.copy")
+                                out = FileOutputStream(made.last())
+                                room = FILE_LIMIT
+                            }
+                            val n = minOf(room, (count - at).toLong()).toInt()
+                            out!!.write(data, at, n)
+                            at += n
+                            room -= n
+                        }
+                    }
+                } finally {
+                    close()
+                }
+                for (i in made.indices) {
+                    val whole = File(made[i].path.removeSuffix(".copy"))
+                    if (!made[i].renameTo(whole))
+                        throw IOException("can't rename ${made[i]}")
+                    made[i] = whole
+                }
+                val about = File("${files.first().path}.json")
+                if (about.exists())
+                    about.copyTo(File("${made.first().path}.json").also { made += it }, overwrite = true)
+                if (move && !Core.recordingMoved(recording.id, made.first().path))
+                    throw Failed("The recording is in use")
+            } catch (e: Exception) {
+                made.forEach { it.delete() }
+                throw e
+            }
+        }
+
+    /** To a file from Android's own save page. */
+    fun toFile(context: Context, recording: Recording, file: Uri, done: (String) -> Unit) =
+        run(context, recording, false, done) {
+            try {
+                val files = recording.files.map(::File)
+                val out: OutputStream = context.contentResolver.openOutputStream(file, "wt") ?: throw IOException("no file")
+                out.use { read(files, files.sumOf { it.length() }) { data, count -> it.write(data, 0, count) } }
+            } catch (e: Exception) {
+                runCatching { DocumentsContract.deleteDocument(context.contentResolver, file) }
+                throw e
+            }
+        }
+
+    private fun run(context: Context, recording: Recording, move: Boolean, done: (String) -> Unit, work: () -> Unit) {
+        if (job != null)
+            return
+        val app = context.applicationContext
+        stopped = false
+        job = Job(recording.id, recording.title, move, 0f)
+        // Goes on with the app closed, as recordings do.
+        RecordingService.update(app)
+        thread(name = "export") {
+            val result = try {
+                work()
+                if (move) "Moved ${recording.title}" else "Copied ${recording.title}"
+            } catch (e: Exception) {
+                Log.w("qsatip", "export: $e")
+                when {
+                    stopped -> "Stopped"
+                    e is Failed -> e.message!!
+                    (e.cause as? ErrnoException)?.errno == OsConstants.ENOSPC -> "Not enough space on the drive"
+                    else -> "${recording.title} couldn't be copied"
+                }
+            }
+            main.post {
+                job = null
+                RecordingService.update(app)
+                done(result)
+            }
+        }
+    }
+
+    private fun read(files: List<File>, size: Long, write: (ByteArray, Int) -> Unit) {
+        val data = ByteArray(BLOCK)
+        var total = 0L
+        var shown = 0
+        for (file in files) {
+            FileInputStream(file).use { input ->
+                while (true) {
+                    if (stopped)
+                        throw IOException("stopped")
+                    val n = input.read(data)
+                    if (n < 0)
+                        break
+                    write(data, n)
+                    total += n
+                    val percent = if (size > 0) (total * 100 / size).toInt() else 0
+                    if (percent != shown) {
+                        shown = percent
+                        main.post { job = job?.copy(progress = percent / 100f) }
+                    }
+                }
+            }
+        }
+        if (total != size || size == 0L)
+            throw IOException("read $total of $size bytes")
+    }
+
+    private fun freeName(folder: File, name: String): String {
+        fun taken(n: String) = File(folder, "$n.ts").exists() || File(folder, "${n}_part2.ts").exists()
+        return generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name ($it)" }.first { !taken(it) }
+    }
+
+    /** Opens Android's share page for it. */
+    fun share(context: Context, recording: Recording) {
+        val file = RecordingProvider.uri(context, recording.file, "${name(recording)}.ts")
+        val send = Intent(Intent.ACTION_SEND).setType(RecordingProvider.TYPE)
+            .putExtra(Intent.EXTRA_STREAM, file)
+            .putExtra(Intent.EXTRA_TITLE, recording.title)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = android.content.ClipData.newRawUri(recording.title, file)
+        context.startActivity(Intent.createChooser(send, null))
+    }
+}
+
+/** Gives a shared recording to the other app, as one file even when it is kept in several. */
+class RecordingProvider : ContentProvider() {
+    companion object {
+        const val TYPE = "video/mp2t"
+
+        fun uri(context: Context, file: String, name: String): Uri = Uri.Builder().scheme("content")
+            .authority("${context.packageName}.recordings").appendPath(file)
+            .appendQueryParameter("name", name).build()
+    }
+
+    private val handler by lazy { Handler(HandlerThread("shared").apply { start() }.looper) }
+
+    override fun onCreate() = true
+
+    /** The recording's files; only from the app's own folders. */
+    private fun files(uri: Uri): List<File> {
+        val context = context ?: throw FileNotFoundException()
+        val first = File(uri.lastPathSegment ?: throw FileNotFoundException()).canonicalFile
+        val folders = context.getExternalFilesDirs(Environment.DIRECTORY_MOVIES).filterNotNull()
+        if (first.extension != "ts" || folders.none { first.startsWith(it.canonicalFile) } || !first.isFile)
+            throw FileNotFoundException()
+        val more = generateSequence(2) { it + 1 }
+            .map { File(first.parentFile, "${first.nameWithoutExtension}_part$it.ts") }.takeWhile { it.isFile }
+        return listOf(first) + more
+    }
+
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        if (mode != "r")
+            throw FileNotFoundException("read only")
+        val files = files(uri)
+        if (files.size == 1)
+            return ParcelFileDescriptor.open(files[0], ParcelFileDescriptor.MODE_READ_ONLY)
+        val parts = files.map { RandomAccessFile(it, "r") }
+        val sizes = parts.map { it.length() }
+        return context!!.getSystemService(StorageManager::class.java).openProxyFileDescriptor(
+            ParcelFileDescriptor.MODE_READ_ONLY, object : ProxyFileDescriptorCallback() {
+                override fun onGetSize() = sizes.sum()
+                override fun onRead(offset: Long, size: Int, data: ByteArray): Int {
+                    var start = 0L
+                    var done = 0
+                    for ((i, part) in parts.withIndex()) {
+                        while (done < size && offset + done >= start && offset + done < start + sizes[i]) {
+                            part.seek(offset + done - start)
+                            val n = try {
+                                part.read(data, done, minOf(size - done.toLong(), start + sizes[i] - offset - done).toInt())
+                            } catch (e: IOException) {
+                                throw ErrnoException("read", OsConstants.EIO, e)
+                            }
+                            if (n <= 0)
+                                return done
+                            done += n
+                        }
+                        start += sizes[i]
+                    }
+                    return done
+                }
+                override fun onRelease() = parts.forEach { it.close() }
+            }, handler)
+    }
+
+    override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, sort: String?): Cursor {
+        val files = files(uri)
+        val columns = projection ?: arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+        return MatrixCursor(columns).apply {
+            addRow(columns.map {
+                when (it) {
+                    OpenableColumns.DISPLAY_NAME -> uri.getQueryParameter("name") ?: files.first().name
+                    OpenableColumns.SIZE -> files.sumOf { f -> f.length() }
+                    else -> null
+                }
+            })
+        }
+    }
+
+    override fun getType(uri: Uri) = TYPE
+    override fun insert(uri: Uri, values: ContentValues?) = null
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<String>?) = 0
+    override fun delete(uri: Uri, selection: String?, args: Array<String>?) = 0
+}
