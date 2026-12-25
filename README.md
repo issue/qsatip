@@ -15,11 +15,10 @@ discovery, tuning and scans.
 
 ## Install
 
-Packages are on the [releases page](https://github.com/issue/qsatip/releases). They are not signed yet:
+Packages are on the [releases page](https://github.com/issue/qsatip/releases).
 
-- **macOS** (15 or later, Apple silicon): open the app once, then choose Open Anyway under
-  System Settings → Privacy & Security.
-- **Windows:** in the SmartScreen warning, choose More info → Run anyway.
+- **macOS** (15 or later, Apple silicon): open the dmg and drag QSatIP to Applications.
+- **Windows:** the installer is not signed; in the SmartScreen warning, choose More info → Run anyway.
 - **Linux:** make the AppImage executable and run it.
 - **Android** (9 or later, 64-bit ARM): install the APK; Android asks to allow installs from the browser
   or file manager first.
