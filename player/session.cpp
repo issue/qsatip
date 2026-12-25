@@ -364,6 +364,8 @@ private:
 
     AVFormatContext *m_format = nullptr;
     AVCodecContext *m_videoCtx = nullptr;
+    // For the drawing thread, which must not touch m_videoCtx.
+    std::atomic<AVCodecID> m_videoCodec{AV_CODEC_ID_NONE};
     AVCodecContext *m_audioCtx = nullptr;
     int m_videoIndex = -1;
     int m_audioIndex = -1;
@@ -778,6 +780,7 @@ AVCodecContext *Session::openVideo(int index)
     AVCodecContext *ctx = avcodec_alloc_context3(codec);
     avcodec_parameters_to_context(ctx, st->codecpar);
     ctx->pkt_timebase = st->time_base;
+    m_videoCodec = codec->id;
     m_hardwareFormat = AV_PIX_FMT_NONE;
     AVHWDeviceType type = m_options.hardware;
     // VideoToolbox takes interlaced H.264 but returns broken, green
@@ -1502,7 +1505,7 @@ void Session::show()
         m_host->draw(p.frame);
         if (!m_reported) {
             m_reported = true;
-            m_host->started(videoInfo(p.frame->width, p.frame->height, m_videoCtx->codec_id, p.frame->color_trc));
+            m_host->started(videoInfo(p.frame->width, p.frame->height, m_videoCodec, p.frame->color_trc));
         }
         av_frame_free(&p.frame);
         lock.lock();
