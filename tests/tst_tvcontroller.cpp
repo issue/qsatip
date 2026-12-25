@@ -1,0 +1,140 @@
+// SPDX-FileCopyrightText: 2026 Baris Altuncay
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "channelmodel.h"
+#include "fakeserver.h"
+#include "player.h"
+#include "tvcontroller.h"
+
+#include <QDir>
+#include <QSettings>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTest>
+
+using namespace satip;
+using namespace Qt::StringLiterals;
+
+namespace {
+
+const auto uuid = u"0f0f0f0f-1111-2222-3333-444444444444"_s;
+
+// Packets of PID 100, scrambled or not.
+QByteArray packets(int count, bool scrambled)
+{
+    static int n = 0;
+    QByteArray out;
+    for (int i = 0; i < count; ++i) {
+        QByteArray p(188, '\xff');
+        p[0] = 0x47;
+        p[1] = 0;
+        p[2] = 100;
+        p[3] = char((scrambled ? 0x90 : 0x10) | (n++ & 0x0f)); // the continuity counter
+        out += p;
+    }
+    return out;
+}
+
+}
+
+// Channel changes on one connection: 610 MHz plays, 618 MHz has no signal,
+// 626 MHz is encrypted.
+class TestTvController : public QObject
+{
+    Q_OBJECT
+
+    std::unique_ptr<FakeRtspServer> m_rtsp;
+    std::unique_ptr<FakeHttpServer> m_http;
+    std::unique_ptr<TvController> m_tv;
+
+    // Plays the channel until its stream is ready.
+    bool start(int channel)
+    {
+        QSignalSpy ready(m_tv.get(), &TvController::streamReady);
+        m_tv->play(channel);
+        return ready.wait(3000);
+    }
+
+private slots:
+    void initTestCase()
+    {
+        // Settings and files of its own, apart from the app's.
+        QStandardPaths::setTestModeEnabled(true);
+        QCoreApplication::setOrganizationName(u"qsatip-tests"_s);
+        QCoreApplication::setApplicationName(u"tst_tvcontroller"_s);
+    }
+
+    void init()
+    {
+        QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).removeRecursively();
+        QSettings settings;
+        settings.clear();
+        // Only the server of this test, whatever else the network has.
+        settings.setValue(u"last/server"_s, uuid);
+        settings.setValue(u"servers/useOthers"_s, false);
+
+        m_rtsp = std::make_unique<FakeRtspServer>();
+        m_rtsp->tsSource = [](const QByteArray &query, int count) {
+            return query.contains("freq=618") ? QByteArray() : packets(count, query.contains("freq=626"));
+        };
+        m_rtsp->rtcpText = [](const QByteArray &query) {
+            return query.contains("freq=618") ? QByteArray("ver=1.1;tuner=1,150,0,0,618,8,dvbc,,256qam,,6900,,,0;pids=0,100")
+                                              : QByteArray("ver=1.1;tuner=1,200,1,15,610,8,dvbc,,256qam,,6900,,,0;pids=0,100");
+        };
+        m_http = std::make_unique<FakeHttpServer>();
+        m_http->setFile("/desc.xml", "<root xmlns=\"urn:schemas-upnp-org:device-1-0\"><device>"
+                                     "<deviceType>urn:ses-com:device:SatIPServer:1</deviceType><friendlyName>Test</friendlyName>"
+                                     "<UDN>uuid:" + uuid.toLatin1() + "</UDN>"
+                                     "<satip:X_SATIPCAP xmlns:satip=\"urn:ses-com:satip\">DVBC-1</satip:X_SATIPCAP>"
+                                     "<satip:X_SATIPM3U xmlns:satip=\"urn:ses-com:satip\">/list.m3u</satip:X_SATIPM3U>"
+                                     "</device></root>", "text/xml");
+        QByteArray list = "#EXTM3U\n";
+        for (const QByteArray freq : {"610", "618", "626"})
+            list += "#EXTINF:0," + freq + "\nrtsp://127.0.0.1:" + QByteArray::number(m_rtsp->port()) + "/?freq=" + freq
+                + "&msys=dvbc&mtype=256qam&sr=6900&pids=0,100\n";
+        m_http->setFile("/list.m3u", list, "audio/x-mpegurl");
+
+        m_tv = std::make_unique<TvController>();
+        m_tv->addServer(QString::fromLatin1(m_http->baseUrl() + "/desc.xml"));
+        QTRY_COMPARE(m_tv->channels()->totalCount(), 3);
+    }
+
+    void cleanup()
+    {
+        m_tv.reset();
+        m_http.reset();
+        m_rtsp.reset();
+    }
+
+    // No picture after a channel change: it tunes again, with a new session.
+    void noPictureAfterChange()
+    {
+        QVERIFY(start(0));
+        m_tv->videoStarted();
+        QVERIFY(start(1));
+        QCOMPARE(m_rtsp->count("SETUP"), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(m_rtsp->count("SETUP"), 2, 16000);
+        QVERIFY(m_rtsp->lastQuery().contains("freq=618"));
+
+        // The next channel gets its own 12 s, also while the server takes its time.
+        QTest::qWait(12500);
+        QCOMPARE(m_rtsp->count("SETUP"), 2);
+        m_rtsp->ignoreRequests = true;
+        m_tv->play(0);
+        QTest::qWait(2500);
+        QVERIFY(m_tv->streaming()); // still the same session
+    }
+
+    void encryptedAfterChange()
+    {
+        QVERIFY(start(0));
+        m_tv->videoStarted();
+        QVERIFY(start(2));
+        QTRY_VERIFY_WITH_TIMEOUT(m_tv->message().contains(u"encrypted"), 10000);
+        // And it is forgotten on the next channel.
+        QVERIFY(start(1));
+        QTRY_VERIFY(m_tv->message().startsWith(u"No signal"));
+    }
+};
+
+QTEST_GUILESS_MAIN(TestTvController)
+#include "tst_tvcontroller.moc"

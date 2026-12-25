@@ -612,6 +612,8 @@ void TvController::play(int channelIndex)
     }
     QSettings().setValue(QStringLiteral("last/channel"), channel->key);
     m_signal.reset();
+    // The time without a picture on the last channel doesn't count for this one.
+    m_streamStart.start();
     setMessage(tr("Tuning…"));
     m_pendingLoad = true;
     TuneRequest tune = entry->tune.value_or(TuneRequest{});
@@ -837,6 +839,13 @@ void TvController::playFile(const QString &path)
     setMessage({});
 }
 
+void TvController::expectPicture()
+{
+    m_videoShown = false;
+    m_encrypted = false;
+    m_streamStart.start();
+}
+
 void TvController::watchStream(Stream *stream)
 {
     if (stream == m_stream)
@@ -846,9 +855,7 @@ void TvController::watchStream(Stream *stream)
     m_stallTimer.stop();
     m_lastSignal.invalidate();
     setDataMissing(false);
-    m_videoShown = false;
-    m_encrypted = false;
-    m_streamStart.start();
+    expectPicture();
     m_stream = stream;
     m_lastBytes = 0;
     if (!stream)
@@ -1251,6 +1258,8 @@ void TvController::loadIntoPlayer()
         return;
     // A player does not follow a PID change inside one stream: it starts over.
     m_lease->buffer()->clear();
+    // The stream can be the last channel's, tuned to this one.
+    expectPicture();
     emit streamReady();
     if (m_player)
         m_player->playBuffer(m_lease->bufferHandle());

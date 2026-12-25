@@ -224,6 +224,8 @@ private:
     void dropStream();
     void watchStream(satip::Stream *stream);
     void loadIntoPlayer();
+    // The wait for the first picture starts now.
+    void expectPicture();
     void setMessage(const QString &message);
     // A message that goes away by itself after a few seconds.
     void setNote(const QString &note);
