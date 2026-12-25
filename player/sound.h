@@ -25,6 +25,8 @@ public:
     virtual bool open(int rate) = 0;
     virtual void close() = 0;
     virtual bool isOpen() const = 0;
+    // The device is gone, such as unplugged headphones, and plays no more.
+    virtual bool lost() const { return false; }
     virtual void start() = 0;
     virtual void pause() = 0;
 

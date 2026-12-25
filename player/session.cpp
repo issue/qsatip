@@ -1367,6 +1367,11 @@ void Session::playAudio(const AVFrame *frame)
 
     std::unique_lock lock(m_mutex);
     while (!m_stop && m_seekOffset < 0 && m_sound->queued() > MaxSound) {
+        // Nothing plays the queue any more: run() opens a new output.
+        if (!m_paused && (m_renewSound || m_sound->lost())) {
+            m_renewSound = true;
+            return;
+        }
         if (!m_clockStarted) {
             if (std::isnan(m_start))
                 m_start = m_firstAudio;

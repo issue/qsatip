@@ -112,6 +112,11 @@ public:
 
     bool isOpen() const override { return m_stream; }
 
+    bool lost() const override
+    {
+        return m_stream && AAudioStream_getState(m_stream) == AAUDIO_STREAM_STATE_DISCONNECTED;
+    }
+
     void start() override
     {
         if (m_stream)

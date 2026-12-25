@@ -40,7 +40,7 @@ double Sound::clock() const
     int64_t frame = 0;
     double when = 0;
     bool running = false;
-    if (!isOpen() || !timestamp(frame, when, running))
+    if (!isOpen() || lost() || !timestamp(frame, when, running))
         return NAN;
     std::lock_guard lock(m_mutex);
     // The last stretch of real sound that began at or before that frame.
