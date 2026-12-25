@@ -6,6 +6,7 @@ import android.app.Activity
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -171,7 +172,7 @@ object Core {
             .apply { isAccessible = true }.invoke(null, activity)
         // Android calls JNI_OnLoad only for libraries loaded here, and Qt's
         // needs it, so Qt goes first, in the order it depends on.
-        val abi = Build.SUPPORTED_ABIS.first { it == "arm64-v8a" || it == "x86_64" }
+        val abi = (if (Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS).first()
         System.loadLibrary("c++_shared")
         for (name in listOf("Qt6Core", "Qt6Network", "Qt6Sql", "qsatip_jni")) {
             System.loadLibrary("${name}_$abi")

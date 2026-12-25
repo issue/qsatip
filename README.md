@@ -1,6 +1,6 @@
 # QSatIP
 
-A TV client for SAT>IP servers, for Linux, Windows and macOS, with apps for iOS and Android.
+A TV client for SAT>IP servers, for Linux, Windows and macOS, with apps for iOS, Android and Android TV.
 
 - Finds servers on the network, or takes an address
 - Channel search for satellite, cable and terrestrial, or the server's own channel list
@@ -20,8 +20,9 @@ Packages are on the [releases page](https://github.com/issue/qsatip/releases).
 - **macOS** (15 or later, Apple silicon): open the dmg and drag QSatIP to Applications.
 - **Windows:** the installer is not signed; in the SmartScreen warning, choose More info → Run anyway.
 - **Linux:** make the AppImage executable and run it.
-- **Android** (9 or later, 64-bit ARM): install the APK; Android asks to allow installs from the browser
-  or file manager first.
+- **Android and Android TV** (9 or later): install the APK; Android asks to allow installs from the browser
+  or file manager first. Phones take `arm64`. Many TVs run 32-bit Android and need `arm32`; if one doesn't
+  install, take the other.
 
 ## Build
 
@@ -63,16 +64,17 @@ Qt for macOS, for iOS devices and for the arm64 simulator, install the three int
 ### Android
 
 The Android app (in `android/`) is Kotlin and Jetpack Compose on top of the app core, built with Qt for
-Android (arm64-v8a) and its host build. It needs the Android SDK, the NDK that Qt was built with, and
-JDK 21.
+Android (arm64-v8a, and armeabi-v7a for 32-bit TVs) and its host build. It needs the Android SDK, the
+NDK that Qt was built with, and JDK 21.
 
     export ANDROID_SDK_ROOT=<SDK folder> ANDROID_NDK_ROOT=<NDK folder>
     android/build-core.sh ~/Qt/6.12.1
     cd android && ./gradlew assembleRelease
 
-`build-core.sh` first builds OpenSSL and FFmpeg from their released sources, checked against pinned
-checksums. The APK is signed when `QSATIP_KEYSTORE`, `QSATIP_KEYSTORE_PASSWORD`, `QSATIP_KEY_ALIAS` and
-`QSATIP_KEY_PASSWORD` are set, and unsigned otherwise.
+That builds the 64-bit APK; add `-Pabi=armeabi-v7a` for the 32-bit one. `build-core.sh` first builds
+OpenSSL and FFmpeg from their released sources, checked against pinned checksums. The APK is signed when
+`QSATIP_KEYSTORE`, `QSATIP_KEYSTORE_PASSWORD`, `QSATIP_KEY_ALIAS` and `QSATIP_KEY_PASSWORD` are set, and
+unsigned otherwise.
 
 ## License
 

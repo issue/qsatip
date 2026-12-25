@@ -140,6 +140,13 @@ jobs:
           arch: android_arm64_v8a
           autodesktop: true
           cache: true
+      # For TVs with 32-bit Android; it goes next to the 64-bit Qt.
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.12.*"
+          target: android
+          arch: android_armv7
+          cache: true
       # The same key as in release.yml, so both use one build of OpenSSL
       # and FFmpeg.
       - uses: actions/cache@v5
@@ -148,12 +155,15 @@ jobs:
           key: android-deps-${{ env.ANDROID_NDK_VERSION }}-${{ hashFiles('android/build-deps.sh') }}
       - name: Build the core
         run: android/build-core.sh "$(dirname "$QT_ROOT_DIR")"
-      - name: Build the APK
-        working-directory: android
-        run: ./gradlew --no-daemon assembleDebug
+      - name: Build the APKs
+        run: |
+          for abi in arm64-v8a armeabi-v7a; do
+            (cd android && ./gradlew --no-daemon "-Pabi=$abi" assembleDebug)
+            cp android/app/build/outputs/apk/debug/app-debug.apk "qsatip-debug-$abi.apk"
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: qsatip-debug-*.apk
           retention-days: 7
           if-no-files-found: error

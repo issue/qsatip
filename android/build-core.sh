@@ -20,13 +20,22 @@ case $host in
 esac
 libcxx_dir=$(ls -d "$ANDROID_NDK_ROOT"/toolchains/llvm/prebuilt/*/sysroot/usr/lib | head -1)
 jars=$here/app/libs
-"$here/build-deps.sh" "$out"
+# The ABIs that Qt is installed for: 64-bit, and 32-bit for many TVs.
+abis=
+[ -d "$qt/android_arm64_v8a" ] && abis="$abis arm64-v8a"
+[ -d "$qt/android_armv7" ] && abis="$abis armeabi-v7a"
+if [ -z "$abis" ]; then
+    echo "no Qt for Android in $qt" >&2
+    exit 1
+fi
+ABIS=$abis "$here/build-deps.sh" "$out"
 rm -rf "$jars"
 mkdir -p "$jars"
 
 # Qt kit, ABI, and the NDK's folder for that ABI.
-for abi in android_arm64_v8a:arm64-v8a:aarch64-linux-android; do
+for abi in android_arm64_v8a:arm64-v8a:aarch64-linux-android android_armv7:armeabi-v7a:arm-linux-androideabi; do
     kit=$qt/${abi%%:*}
+    [ -d "$kit" ] || continue
     rest=${abi#*:}
     name=${rest%%:*}
     triple=${rest#*:}

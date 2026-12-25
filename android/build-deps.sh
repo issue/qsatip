@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Builds the libraries the app needs besides Qt from their released sources.
 # Usage: android/build-deps.sh [build folder]
-# Needs ANDROID_NDK_ROOT.
+# Needs ANDROID_NDK_ROOT. ABIS names the ABIs to build, all without it.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 src=$(dirname "$here")
@@ -37,8 +37,12 @@ fetch "$out/src/$openssl.tar.gz" \
 fetch "$out/src/$ffmpeg.tar.xz" "https://ffmpeg.org/releases/$ffmpeg.tar.xz" "$ffmpeg_sha256"
 
 # ABI, OpenSSL target, FFmpeg arch, and the compiler's target.
-for abi in arm64-v8a:android-arm64:aarch64:aarch64-linux-android; do
+for abi in arm64-v8a:android-arm64:aarch64:aarch64-linux-android armeabi-v7a:android-arm:arm:armv7a-linux-androideabi; do
     name=${abi%%:*}
+    case " ${ABIS:-$name} " in
+        *" $name "*) ;;
+        *) continue ;;
+    esac
     rest=${abi#*:}
     target=${rest%%:*}
     rest=${rest#*:}

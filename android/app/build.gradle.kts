@@ -24,7 +24,8 @@ android {
         versionCode = appVersionCode
         versionName = appVersion
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            // -Pabi=armeabi-v7a for TVs and boxes with 32-bit Android.
+            abiFilters += (findProperty("abi") as String? ?: "arm64-v8a")
         }
     }
 

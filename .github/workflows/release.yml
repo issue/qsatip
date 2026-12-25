@@ -183,7 +183,7 @@ jobs:
           if-no-files-found: error
 
   android:
-    name: Android APK
+    name: Android APKs
     needs: version
     if: inputs.only == '' || inputs.only == 'all' || inputs.only == 'android'
     runs-on: ubuntu-24.04
@@ -206,6 +206,13 @@ jobs:
           arch: android_arm64_v8a
           autodesktop: true
           cache: true
+      # For TVs with 32-bit Android; it goes next to the 64-bit Qt.
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          target: android
+          arch: android_armv7
+          cache: true
       # OpenSSL and FFmpeg, built from source; the script pins both.
       - uses: actions/cache@v5
         with:
@@ -213,7 +220,7 @@ jobs:
           key: android-deps-${{ env.ANDROID_NDK_VERSION }}-${{ hashFiles('android/build-deps.sh') }}
       - name: Build the core
         run: android/build-core.sh "$(dirname "$QT_ROOT_DIR")"
-      - name: Build the APK
+      - name: Build the APKs
         env:
           KEYSTORE_BASE64: ${{ secrets.QSATIP_KEYSTORE_BASE64 }}
           QSATIP_KEYSTORE_PASSWORD: ${{ secrets.QSATIP_KEYSTORE_PASSWORD }}
@@ -224,16 +231,18 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             export QSATIP_KEYSTORE=$RUNNER_TEMP/release.jks
-            name=qsatip-$version-android-arm64.apk
+            suffix=
           elif [ "${GITHUB_REF#refs/tags/}" != "$GITHUB_REF" ]; then
             echo "::error::A release needs the signing key in the repository secrets"
             exit 1
           else
-            name=qsatip-$version-android-arm64-unsigned.apk
+            suffix=-unsigned
           fi
           cd android
-          ./gradlew --no-daemon assembleRelease
-          cp app/build/outputs/apk/release/app-release*.apk "../$name"
+          for abi in arm64-v8a:arm64 armeabi-v7a:arm32; do
+            ./gradlew --no-daemon "-Pabi=${abi%:*}" assembleRelease
+            cp app/build/outputs/apk/release/app-release*.apk "../qsatip-$version-android-${abi#*:}$suffix.apk"
+          done
           rm -f "$RUNNER_TEMP/release.jks"
       - uses: actions/upload-artifact@v7
         with:
