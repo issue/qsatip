@@ -20,7 +20,7 @@ android {
         applicationId = "io.github.issue.qsatip"
         // Qt 6.12 needs Android 9.
         minSdk = 28
-        targetSdk = 37
+        targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersion
         ndk {
