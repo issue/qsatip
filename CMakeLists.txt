@@ -26,7 +26,7 @@ endif()
 
 if(MSVC)
     # C4702 (unreachable code) fires inside Qt's headers in generated QML code.
-    add_compile_options(/W4 /permissive- /wd4702)
+    add_compile_options(/W4 /permissive- /wd4702 /utf-8)
 else()
     add_compile_options(-Wall -Wextra)
 endif()
