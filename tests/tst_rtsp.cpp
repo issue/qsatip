@@ -7,6 +7,8 @@
 
 #include <QRegularExpression>
 
+#include <limits>
+
 using namespace satip;
 
 namespace {
@@ -328,6 +330,13 @@ private slots:
         parser.reset();
         parser.append("RTSP/1.0 200 OK\r\nContent-Length: -1\r\n\r\n");
         QCOMPARE(parser.next(), RtspResponseParser::Result::Error);
+
+        for (const qint64 length : {qint64(RtspResponseParser::MaxBodySize) + 1, std::numeric_limits<qint64>::max()}) {
+            parser.reset();
+            parser.append("RTSP/1.0 200 OK\r\nContent-Length: " + QByteArray::number(length) + "\r\n\r\nab");
+            QCOMPARE(parser.next(), RtspResponseParser::Result::Error);
+            QCOMPARE(parser.next(), RtspResponseParser::Result::NeedMore);
+        }
     }
 
     void transportVariants()

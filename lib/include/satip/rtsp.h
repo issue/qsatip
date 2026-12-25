@@ -98,6 +98,7 @@ public:
     void reset();
 
     static constexpr qsizetype MaxHeaderSize = 64 * 1024;
+    static constexpr qsizetype MaxBodySize = 1024 * 1024;
 
 private:
     QByteArray m_buffer;

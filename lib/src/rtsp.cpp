@@ -271,7 +271,7 @@ RtspResponseParser::Result RtspResponseParser::next()
     const qsizetype bodyStart = headerEnd + separator;
     if (response.headers.contains("Content-Length")) {
         const qsizetype length = response.headers.value("Content-Length").trimmed().toLongLong(&ok);
-        if (!ok || length < 0) {
+        if (!ok || length < 0 || length > MaxBodySize) {
             m_error = QStringLiteral("bad Content-Length");
             m_buffer.remove(0, bodyStart);
             return Result::Error;
