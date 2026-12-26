@@ -6,6 +6,8 @@
 
 #include <QLoggingCategory>
 
+#include <algorithm>
+
 Q_DECLARE_LOGGING_CATEGORY(lcEpg)
 
 using namespace satip;
@@ -47,9 +49,22 @@ void EpgUpdater::cancel()
     emit finished(m_events);
 }
 
+// Counts the time on the current transponder too: iOS stops background work
+// that doesn't get on.
+double EpgUpdater::progress() const
+{
+    if (m_targets.isEmpty())
+        return 0;
+    double part = 0;
+    if (m_running && m_since.isValid())
+        part = std::min(0.95, double(m_since.elapsed()) / MaxDwellMs);
+    return std::clamp((m_index + part) / m_targets.size(), 0.0, 1.0);
+}
+
 void EpgUpdater::next()
 {
     m_timer.stop();
+    m_since.invalidate();
     ++m_index;
     if (m_index >= m_targets.size()) {
         closeStream();

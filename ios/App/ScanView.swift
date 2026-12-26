@@ -250,6 +250,10 @@ struct ScanView: View {
                         .font(.headline)
                 }
                 .padding(.vertical, 4)
+            } footer: {
+                if core.scan.running {
+                    Text("Keep QSatIP open until the search is done.")
+                }
             }
             Section {
                 ForEach(Array(core.scan.found.enumerated()), id: \.offset) { _, name in

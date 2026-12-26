@@ -39,7 +39,7 @@ public:
     Q_INVOKABLE void cancel();
 
     bool running() const { return m_running; }
-    double progress() const { return m_targets.isEmpty() ? 0 : double(m_index) / m_targets.size(); }
+    double progress() const;
     QString status() const { return m_status; }
 
     // Per transponder: at most this long, and done earlier once nothing new comes.

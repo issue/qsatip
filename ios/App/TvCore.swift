@@ -171,6 +171,8 @@ final class TvCore: ObservableObject {
     @Published private(set) var canReorder = false
     @Published private(set) var status = StatusItem()
     @Published private(set) var guideUpdate = GuideUpdateItem()
+    /// The guide update goes on when the user leaves the app.
+    @Published private(set) var guideInBackground = false
     @Published private(set) var scan = ScanStateItem()
     /// Per input from 1: the orbital position it receives, nil when unused.
     @Published private(set) var antenna: [Int?] = []
@@ -217,6 +219,15 @@ final class TvCore: ObservableObject {
     private lazy var player = TsPlayer(layer: videoView.displayLayer)
     private(set) lazy var pictureInPicture = PictureInPicture(layer: videoView.displayLayer, core: self)
     private lazy var nowPlaying = NowPlaying(core: self)
+    private lazy var guideWork: BackgroundWork = BackgroundWork(name: "guide") {
+        let u = qsatip.guideUpdate()
+        return (u.progress, String(u.status))
+    } changed: { [weak self] in
+        guard let self else { return }
+        guideInBackground = guideWork.granted
+    } stop: {
+        qsatip.cancelGuideUpdate()
+    }
 
     private var started = false
     private var demoEvents: [Int: [GuideEventItem]] = [:]
@@ -317,9 +328,16 @@ final class TvCore: ObservableObject {
     func updateGuide() {
         stop()
         qsatip.updateGuide()
+        if qsatip.guideUpdate().running { guideWork.begin(title: "Updating the guide") }
     }
     func cancelGuideUpdate() { qsatip.cancelGuideUpdate() }
     func channel(_ index: Int) -> ChannelItem? { channels.first { $0.id == index } }
+
+    /// iOS pauses the app when the screen locks, and these take minutes.
+    private func updateIdleTimer() {
+        let busy = guideUpdate.running || scan.running || scan.detecting
+        if UIApplication.shared.isIdleTimerDisabled != busy { UIApplication.shared.isIdleTimerDisabled = busy }
+    }
 
     private static func event(_ e: qsatip.GuideEvent) -> GuideEventItem {
         GuideEventItem(
@@ -563,6 +581,8 @@ final class TvCore: ObservableObject {
             let u = qsatip.guideUpdate()
             guideUpdate = GuideUpdateItem(running: u.running, progress: u.progress, status: String(u.status))
             guideVersion += 1
+            if !u.running { guideWork.end() }
+            updateIdleTimer()
         }
         if changes & Int(qsatip.ScanChanged.rawValue) != 0 {
             let s = qsatip.scanState()
@@ -573,6 +593,7 @@ final class TvCore: ObservableObject {
                 transponderCount: Int(s.transponderCount), found: s.found.map { String($0) },
                 locked: s.locked)
             antenna = qsatip.antenna().map { $0.used ? Int($0.orbital) : nil }
+            updateIdleTimer()
         }
         if changes & Int(qsatip.LogosChanged.rawValue) != 0 {
             let l = qsatip.logoState()

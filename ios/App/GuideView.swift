@@ -130,6 +130,10 @@ private struct UpdateSection: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+            Text(core.guideInBackground ? "You can use other apps meanwhile."
+                                        : "Keep QSatIP open until the update is done.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
     }
