@@ -13,12 +13,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -132,30 +136,77 @@ private fun day(r: Recording): String =
 @Composable
 internal fun SettingsPanel(ui: TvUi) {
     ui.settingsVersion
-    val settings = ui.settings()
     val context = LocalContext.current
     val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    SidePanel("Settings", "QSatIP $version") { SettingRows(ui.settings(), ui.settingAt, !ui.railOpen) }
+}
+
+@Composable
+private fun SidePanel(title: String, detail: String, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))) {
         Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(430.dp).background(Color(0xFF171C26))
             .padding(start = 24.dp, end = Edge, top = 27.dp)) {
             Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.Bottom) {
-                Line("Settings", Light, 21.sp, FontWeight.Medium, Modifier.weight(1f))
-                Line("QSatIP $version", Soft, 13.sp)
+                Line(title, Light, 21.sp, FontWeight.Medium, Modifier.weight(1f))
+                Line(detail, Soft, 13.sp)
             }
             Spacer(Modifier.height(12.dp))
-            val list = rememberLazyListState()
-            Follow(list, ui.settingAt)
-            LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp),
-                contentPadding = PaddingValues(bottom = 27.dp)) {
-                itemsIndexed(settings) { i, setting ->
-                    FocusRow(i == ui.settingAt.coerceAtMost(settings.lastIndex) && !ui.railOpen, false, 52.dp) { colour ->
-                        Column {
-                            Line(setting.name, colour, 15.sp, FontWeight.Medium)
-                            Line(setting.value, colour.copy(alpha = 0.78f), 13.sp)
-                        }
-                    }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingRows(settings: List<Setting>, at: Int, active: Boolean) {
+    val list = rememberLazyListState()
+    Follow(list, at)
+    LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 27.dp)) {
+        itemsIndexed(settings) { i, setting ->
+            FocusRow(active && i == at.coerceAtMost(settings.lastIndex), false, 52.dp) { colour ->
+                Column {
+                    Line(setting.name, colour, 15.sp, FontWeight.Medium)
+                    if (setting.value.isNotEmpty())
+                        Line(setting.value, colour.copy(alpha = 0.78f), 13.sp)
                 }
             }
+        }
+    }
+}
+
+/** What to search for channels with. */
+@Composable
+internal fun ScanPanel(tv: TvState, ui: TvUi) {
+    SidePanel("Search for channels", tv.currentServer?.name.orEmpty()) {
+        val text = if (tv.scan.status.isNotEmpty()) tv.scan.status else tv.scanForm.explanation
+        Text(text, Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp), color = Soft, fontSize = 14.sp, lineHeight = 19.sp)
+        SettingRows(ui.scanSettings(), ui.scanAt, true)
+    }
+}
+
+/** The channels as they are found. */
+@Composable
+internal fun ScanFound(tv: TvState, ui: TvUi) {
+    val scan = tv.scan
+    Row(Modifier.fillMaxSize().background(Dark).padding(horizontal = Edge, vertical = 27.dp),
+        horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+        Column(Modifier.width(380.dp)) {
+            Line(if (scan.running) "Searching for channels" else "Channels found", Light, 28.sp, FontWeight.Medium,
+                Modifier.padding(horizontal = 14.dp))
+            Spacer(Modifier.height(10.dp))
+            Line("${scan.tvCount} TV, ${scan.radioCount} radio on ${scan.transponderCount} transponders", Soft, 15.sp,
+                modifier = Modifier.padding(horizontal = 14.dp))
+            Spacer(Modifier.height(16.dp))
+            Bar(scan.progress, Modifier.fillMaxWidth().padding(horizontal = 14.dp), height = 4.dp)
+            Spacer(Modifier.height(10.dp))
+            Line(scan.status + if (scan.running && scan.locked) " · Signal" else "", Soft, 14.sp,
+                modifier = Modifier.padding(horizontal = 14.dp))
+            Spacer(Modifier.height(24.dp))
+            SettingRows(ui.scanSettings(), ui.scanAt, true)
+        }
+        LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), userScrollEnabled = false,
+            horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            // The newest first; more than fit are only counted.
+            items(scan.found.take(40)) { Line(it, Light, 15.sp, modifier = Modifier.padding(vertical = 7.dp)) }
         }
     }
 }

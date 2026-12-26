@@ -247,7 +247,13 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
         Core.updateGuide()
     }
 
-    fun openSearch() { searchOpen = true }
+    var scanForm = ScanForm()
+        private set
+
+    fun openSearch() {
+        scanForm = ScanForm().apply { offer(scan.systems) }
+        searchOpen = true
+    }
     fun closeSearch() { searchOpen = false }
 
     /** The search needs the tuner, so TV stops. */

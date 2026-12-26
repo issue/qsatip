@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -187,6 +188,8 @@ fun TextPrompt(
     onDone: (String) -> Unit,
     onDismiss: () -> Unit,
     message: String = "",
+    label: String = "Name",
+    number: Boolean = false,
 ) {
     // The cursor at the end, to add to the name or delete from it.
     var text by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
@@ -200,8 +203,9 @@ fun TextPrompt(
                     Text(message, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(12.dp))
                 }
-                OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("Name") },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                OutlinedTextField(text, { text = it }, singleLine = true, label = { Text(label) },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done,
+                        keyboardType = if (number) KeyboardType.Decimal else KeyboardType.Text),
                     keyboardActions = KeyboardActions(onDone = { done() }))
             }
         },

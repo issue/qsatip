@@ -20,13 +20,14 @@ import io.github.issue.qsatip.GuideEvent
 import io.github.issue.qsatip.PlayerMode
 import io.github.issue.qsatip.PlayerTarget
 import io.github.issue.qsatip.Recording
+import io.github.issue.qsatip.ScanForm
 import io.github.issue.qsatip.Storage
 import io.github.issue.qsatip.TvPlayer
 import io.github.issue.qsatip.TvState
 import io.github.issue.qsatip.playable
 import java.io.File
 
-enum class Screen { LIVE, CONTROLS, SEARCH, CHANNELS, GUIDE, RECORDINGS, SETTINGS, LICENSES }
+enum class Screen { LIVE, CONTROLS, SEARCH, CHANNELS, GUIDE, RECORDINGS, SETTINGS, LICENSES, SCAN }
 
 enum class Key { UP, DOWN, LEFT, RIGHT, OK, HOLD }
 
@@ -42,6 +43,9 @@ class Picker(
 )
 
 class Setting(val name: String, val value: String, val onOk: () -> Unit)
+
+/** Asks for a number, such as a frequency. */
+class NumberQuestion(val title: String, val label: String, val value: String, val onDone: (String) -> Unit)
 
 class RecordingGroup(val title: String, val recordings: List<Recording>)
 
@@ -63,10 +67,16 @@ class TvUi(
 
     private var wantedScreen by mutableStateOf(Screen.CHANNELS)
     /** Without anything playing, the channel list takes the picture's place. */
-    val screen get() = when (wantedScreen) {
-        Screen.LIVE, Screen.CONTROLS -> if (tv.playing == null) Screen.CHANNELS else wantedScreen
+    val screen get() = when {
+        // Also when it ran while the app was closed.
+        scanning -> Screen.SCAN
+        wantedScreen == Screen.LIVE || wantedScreen == Screen.CONTROLS ->
+            if (tv.playing == null) Screen.CHANNELS else wantedScreen
         else -> wantedScreen
     }
+
+    /** A channel search runs, or waits for its channels to be saved. */
+    val scanning get() = tv.scan.hasResult || (tv.scan.running && !tv.scan.detecting)
 
     var railOpen by mutableStateOf(false)
         private set
@@ -85,6 +95,7 @@ class TvUi(
         private set
     var addingServer by mutableStateOf(false)
     var renaming by mutableStateOf<Recording?>(null)
+    var asking by mutableStateOf<NumberQuestion?>(null)
 
     var control by mutableStateOf(Control.PLAY)
         private set
@@ -104,6 +115,8 @@ class TvUi(
     var keyboard by mutableIntStateOf(0)
         private set
     var settingAt by mutableIntStateOf(0)
+        private set
+    var scanAt by mutableIntStateOf(0)
         private set
     var groupAt by mutableIntStateOf(0)
         private set
@@ -188,6 +201,10 @@ class TvUi(
         // Its rows take the focus themselves.
         if (screen == Screen.LICENSES && picker == null)
             return false
+        // Channels and recordings need the tuner too.
+        if (scanning && code !in scanKeys)
+            return code != KeyEvent.KEYCODE_BACK && code !in KeyEvent.KEYCODE_VOLUME_UP..KeyEvent.KEYCODE_VOLUME_DOWN &&
+                code != KeyEvent.KEYCODE_VOLUME_MUTE
         when (code) {
             // The field keeps the focus, so numbers go into it.
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9, in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> when {
@@ -241,6 +258,7 @@ class TvUi(
                 Screen.RECORDINGS -> recordingsKey(key)
                 Screen.SETTINGS -> settingsKey(key)
                 Screen.LICENSES -> {}
+                Screen.SCAN -> scanKey(key)
             }
         }
     }
@@ -249,7 +267,8 @@ class TvUi(
         when {
             picker != null -> picker = null
             railOpen -> railOpen = false
-            screen == Screen.LICENSES -> wantedScreen = Screen.SETTINGS
+            scanning -> if (tv.scan.running) confirmStop() else confirmDiscard()
+            screen == Screen.LICENSES || screen == Screen.SCAN -> wantedScreen = Screen.SETTINGS
             screen == Screen.CONTROLS -> hideControls()
             screen == Screen.LIVE && tv.playing is PlayerTarget.File -> stop()
             screen == Screen.LIVE && banner && player.showing -> banner = false
@@ -292,6 +311,7 @@ class TvUi(
             }
             Screen.RECORDINGS -> { groupAt = 0; recordingAt = 0; tv.readStorages() }
             Screen.SETTINGS -> tv.readStorages()
+            Screen.SCAN -> { scanAt = 0; tv.openSearch() }
             else -> {}
         }
         wantedScreen = to
@@ -413,7 +433,7 @@ class TvUi(
     }
 
     private fun digit(digit: Int) {
-        if (picker != null || railOpen || screen == Screen.SETTINGS || screen == Screen.RECORDINGS)
+        if (picker != null || railOpen || screen == Screen.SETTINGS || screen == Screen.RECORDINGS || screen == Screen.SCAN)
             return
         digits = (digits + digit).takeLast(4)
         // No need to wait when no other number begins like this.
@@ -601,7 +621,14 @@ class TvUi(
                 Core.setChannelView(nextView)
                 channelAt = 0
             }
-            Key.OK -> chosenChannel()?.let { if (it.playable) tune(it) else say("${it.name} can't be played") }
+            Key.OK -> {
+                val chosen = chosenChannel()
+                when {
+                    chosen == null -> if (tv.channelView == 0 && tv.currentServer != null) open(Screen.SCAN)
+                    chosen.playable -> tune(chosen)
+                    else -> say("${chosen.name} can't be played")
+                }
+            }
             Key.HOLD -> chosenChannel()?.let { channelMenu(it) }
         }
     }
@@ -852,6 +879,8 @@ class TvUi(
                 ask(Picker("Update the guide?", listOf("Update", "Not now"),
                     text = "This takes a few minutes. TV stops meanwhile.") { if (it == 0) tv.updateGuide() })
             })
+        if (tv.currentServer != null)
+            add(Setting("Search for channels", "Finds what the antenna or cable receives") { open(Screen.SCAN) })
         add(Setting("Channels from the server", "Read its list again") {
             Core.importServerList()
             say("Reading the server's channels")
@@ -882,6 +911,130 @@ class TvUi(
         }
     }
 
+    // --- Channel search ---
+
+    /** Before the search: the settings, while it runs: what can be done with it. */
+    fun scanSettings(): List<Setting> {
+        val scan = tv.scan
+        val found = scan.tvCount + scan.radioCount
+        if (scan.hasResult && !scan.running)
+            return listOf(
+                Setting("Save $found channels", if (tv.channels.isEmpty()) "" else "Your order, names and favourites stay") {
+                    Core.saveScan()
+                    open(Screen.CHANNELS)
+                },
+                Setting("Discard", "The channel list stays as it is") { confirmDiscard() },
+            )
+        if (scan.running)
+            return listOf(
+                Setting(if (scan.detecting) "Detecting satellites, ${(scan.progress * 100).toInt()} %" else "Stop the search",
+                    if (scan.detecting) "OK to stop" else "You can use other apps meanwhile") { Core.cancelScan() })
+        val form = tv.scanForm
+        return buildList {
+            if (form.systems.isNotEmpty())
+                choice("Reception", form.systems.map { ScanForm.systemName(it) }, form.systems.indexOf(form.system)) {
+                    form.chooseSystem(form.systems[it])
+                }
+            when (form.system) {
+                "dvbt", "dvbc" -> tablesSettings(form)
+                "dvbs" -> satelliteSettings(form)
+            }
+            val options = form.options
+            if (form.systems.isNotEmpty())
+                add(Setting("Start", if (options != null) "TV stops meanwhile" else
+                    if (form.system == "dvbs" && !form.ownTransponder) "Choose the satellite first" else "Enter the numbers first") {
+                    if (options != null) {
+                        scanAt = 0
+                        tv.startSearch(options)
+                    }
+                })
+        }
+    }
+
+    private fun MutableList<Setting>.tablesSettings(form: ScanForm) {
+        val cable = form.system == "dvbc"
+        choice("Country", listOf(if (cable) "Other: enter a frequency" else "Any: search all channels") +
+            form.countries.map { it.name }, form.countries.indexOfFirst { it.value == form.country } + 1) {
+            form.chooseCountry(if (it == 0) "" else form.countries[it - 1].value)
+        }
+        if (form.country.isNotEmpty()) {
+            choice(if (cable) "Provider" else "Region", form.regions.map { it.name },
+                form.regions.indexOfFirst { it.value == form.region }) { form.region = form.regions[it].value }
+        } else if (cable) {
+            number("Frequency", "MHz, such as 346", form.frequency, "All") { form.frequency = it }
+            number("Symbol rate", "kSym/s", form.symbolRate) { form.symbolRate = it }
+            choice("Modulation", ScanForm.modulations.map { it.uppercase() }, form.modulation) { form.modulation = it }
+        } else {
+            add(Setting("VHF (band III)", if (form.vhf) "Included" else "Not included") { form.vhf = !form.vhf })
+        }
+    }
+
+    private fun MutableList<Setting>.satelliteSettings(form: ScanForm) {
+        val inputs = form.antenna.size
+        add(Setting("Input", "${form.input + 1} of $inputs") {
+            val names = form.antenna.indices.map { "${it + 1}: ${form.satellite(it) ?: "not set"}" }
+            val more = listOf("Add an input") + if (inputs > 1) listOf("Remove the last input") else emptyList()
+            ask(Picker("Input", names + more, form.input,
+                "Set up on the server. Usually 1 to 4 are DiSEqC A to D, and a single LNB is input 1.") {
+                when {
+                    it < inputs -> form.input = it
+                    it == inputs -> { form.setInputs(inputs + 1); form.input = inputs }
+                    else -> form.setInputs(inputs - 1)
+                }
+            })
+        })
+        val at = form.antenna.getOrNull(form.input)?.takeIf { it.used }?.orbital
+        choice("Satellite on input ${form.input + 1}", listOf("Not set") + form.positions.map { "${it.name}  ${it.satellites}" },
+            form.positions.indexOfFirst { it.orbital == at } + 1) {
+            form.setSatellite(form.input, form.positions.getOrNull(it - 1))
+        }
+        add(Setting("Detect satellites", "Tries every input. TV stops meanwhile") { scanAt = 0; tv.detectSatellites() })
+        choice("Start from", listOf("The satellite's known transponders", "A transponder I enter"), if (form.ownTransponder) 1 else 0) {
+            form.ownTransponder = it == 1
+        }
+        if (form.ownTransponder) {
+            number("Frequency", "MHz, such as 11494", form.frequency) { form.frequency = it }
+            choice("Polarisation", listOf("Horizontal", "Vertical"), if (form.vertical) 1 else 0) { form.vertical = it == 1 }
+            number("Symbol rate", "kSym/s", form.symbolRate) { form.symbolRate = it }
+        }
+    }
+
+    private fun MutableList<Setting>.number(
+        name: String, unit: String, value: String, empty: String = "Not set", onDone: (String) -> Unit,
+    ) = add(Setting(name, value.ifBlank { empty }) { asking = NumberQuestion(name, unit, value, onDone) })
+
+    /** Detecting satellites changes the inputs. */
+    fun scanChanged() {
+        tv.scanForm.offer(tv.scan.systems)
+        tv.scanForm.readAntenna()
+    }
+
+    private fun scanKey(key: Key) {
+        val list = scanSettings()
+        scanAt = scanAt.coerceIn(0, maxOf(0, list.lastIndex))
+        when (key) {
+            Key.UP -> scanAt = maxOf(0, scanAt - 1)
+            Key.DOWN -> scanAt = minOf(maxOf(0, list.lastIndex), scanAt + 1)
+            Key.LEFT -> if (!scanning) back()
+            Key.OK -> list.getOrNull(scanAt)?.onOk()
+            else -> {}
+        }
+    }
+
+    private fun confirmStop() =
+        ask(Picker("Stop the search?", listOf("Keep searching", "Stop"), text = "Press Home to use other apps while it runs.") {
+            if (it == 1) Core.cancelScan()
+        })
+
+    private fun confirmDiscard() =
+        ask(Picker("Discard the channels found?", listOf("Keep", "Discard"), text = "The channel list stays as it is.") {
+            if (it == 1) {
+                Core.discardScan()
+                scanAt = 0
+                wantedScreen = Screen.SCAN
+            }
+        })
+
     // --- Timers ---
 
     private fun later(timer: Any, ms: Long, run: () -> Unit) {
@@ -894,6 +1047,10 @@ class TvUi(
     fun release() = main.removeCallbacksAndMessages(null)
 
     private companion object {
+        /** The keys a running channel search leaves. */
+        val scanKeys = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
         val BANNER = Any()
         val NOTE = Any()
         val DIGITS = Any()

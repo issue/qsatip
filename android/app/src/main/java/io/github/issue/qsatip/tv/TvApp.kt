@@ -82,6 +82,7 @@ fun TvApp(tv: TvState, player: TvPlayer, ui: TvUi) {
     MaterialTheme(colorScheme = colours) {
         BackHandler { ui.back() }
         LaunchedEffect(tv.channels) { ui.channelsChanged() }
+        LaunchedEffect(tv.scan) { ui.scanChanged() }
         val screen = ui.screen
         Box(Modifier.fillMaxSize().background(if (tv.playing == null) Dark else Color.Black)) {
             if (tv.playing != null)
@@ -91,6 +92,7 @@ fun TvApp(tv: TvState, player: TvPlayer, ui: TvUi) {
             Fade(screen == Screen.GUIDE) { GuideGrid(tv, ui) }
             Fade(screen == Screen.RECORDINGS) { RecordingCards(tv, ui) }
             Fade(screen == Screen.SETTINGS) { SettingsPanel(ui) }
+            Fade(screen == Screen.SCAN) { if (ui.scanning) ScanFound(tv, ui) else ScanPanel(tv, ui) }
             if (screen in rail)
                 Rail(ui)
             if (screen == Screen.LICENSES)
@@ -106,6 +108,9 @@ fun TvApp(tv: TvState, player: TvPlayer, ui: TvUi) {
         }
         if (ui.addingServer)
             AddServer { ui.addingServer = false }
+        ui.asking?.let { q ->
+            TextPrompt(q.title, q.value, "OK", q.onDone, { ui.asking = null }, label = q.label, number = true)
+        }
         ui.renaming?.let { r ->
             TextPrompt("Rename recording", r.title, "Rename", { ui.rename(r, it) }, { ui.renaming = null })
         }

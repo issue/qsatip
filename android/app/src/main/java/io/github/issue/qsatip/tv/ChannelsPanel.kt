@@ -71,7 +71,8 @@ internal fun ChannelsPanel(tv: TvState, ui: TvUi) {
                 tv.servers.isEmpty() -> EmptyState("No servers found",
                     "Searching the network. You can also add a server by address: press left, then open Settings.")
                 tv.status.loadingChannels -> CircularProgressIndicator(color = Light)
-                else -> EmptyState("No channels", "This server has no channel list of its own.")
+                else -> EmptyState("No channels",
+                    "This server has no channel list of its own. Press OK to search for the channels it receives.")
             }
         }
         return
