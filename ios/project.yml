@@ -35,7 +35,7 @@ targets:
         NSLocalNetworkUsageDescription: QSatIP finds SAT>IP servers on your network and streams TV from them.
         UIBackgroundModes: [audio]
         # BackgroundWork.swift
-        BGTaskSchedulerPermittedIdentifiers: [io.github.issue.qsatip.guide.*]
+        BGTaskSchedulerPermittedIdentifiers: [io.github.issue.qsatip.guide.*, io.github.issue.qsatip.search.*]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

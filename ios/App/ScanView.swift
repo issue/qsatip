@@ -252,7 +252,8 @@ struct ScanView: View {
                 .padding(.vertical, 4)
             } footer: {
                 if core.scan.running {
-                    Text("Keep QSatIP open until the search is done.")
+                    Text(core.scanInBackground ? "You can use other apps meanwhile."
+                                               : "Keep QSatIP open until the search is done.")
                 }
             }
             Section {

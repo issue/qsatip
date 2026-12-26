@@ -174,6 +174,8 @@ final class TvCore: ObservableObject {
     /// The guide update goes on when the user leaves the app.
     @Published private(set) var guideInBackground = false
     @Published private(set) var scan = ScanStateItem()
+    /// The channel search goes on when the user leaves the app.
+    @Published private(set) var scanInBackground = false
     /// Per input from 1: the orbital position it receives, nil when unused.
     @Published private(set) var antenna: [Int?] = []
     /// Goes up whenever the guide has new data, for views to fetch again.
@@ -227,6 +229,15 @@ final class TvCore: ObservableObject {
         guideInBackground = guideWork.granted
     } stop: {
         qsatip.cancelGuideUpdate()
+    }
+    private lazy var scanWork: BackgroundWork = BackgroundWork(name: "search") {
+        let s = qsatip.scanState()
+        return (s.progress, String(s.status))
+    } changed: { [weak self] in
+        guard let self else { return }
+        scanInBackground = scanWork.granted
+    } stop: {
+        qsatip.cancelScan()
     }
 
     private var started = false
@@ -360,7 +371,9 @@ final class TvCore: ObservableObject {
     @discardableResult
     func startScan(_ options: qsatip.ScanOptions) -> Bool {
         player.stop()
-        return qsatip.startScan(options)
+        guard qsatip.startScan(options) else { return false }
+        scanWork.begin(title: "Searching for channels")
+        return true
     }
     func cancelScan() { qsatip.cancelScan() }
     func saveScan() { qsatip.saveScan() }
@@ -380,7 +393,7 @@ final class TvCore: ObservableObject {
     func setInputCount(_ count: Int) { qsatip.setInputCount(Int32(count)) }
     func detectSatellites() {
         player.stop()
-        _ = qsatip.detectSatellites()
+        if qsatip.detectSatellites() { scanWork.begin(title: "Detecting satellites") }
     }
 
     static let firstFavouriteView = Int(qsatip.FirstFavouriteView)
@@ -593,6 +606,7 @@ final class TvCore: ObservableObject {
                 transponderCount: Int(s.transponderCount), found: s.found.map { String($0) },
                 locked: s.locked)
             antenna = qsatip.antenna().map { $0.used ? Int($0.orbital) : nil }
+            if !s.running { scanWork.end() }
             updateIdleTimer()
         }
         if changes & Int(qsatip.LogosChanged.rawValue) != 0 {
