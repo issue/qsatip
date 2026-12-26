@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SortByAlpha
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -146,9 +147,8 @@ fun ChannelsScreen(tv: TvState) {
                 } else {
                     EmptyState(
                         "No channels",
-                        "This server has no channel list of its own. A channel search will come to this app soon; " +
-                            "until then, search on the desktop app.",
-                    )
+                        "This server has no channel list of its own. Search for the channels it receives.",
+                    ) { Button({ tv.openSearch() }) { Text("Search for channels") } }
                 }
             tv.channels.isEmpty() && search.isEmpty() && shownList != null -> EmptyState(
                 "No channels in this list",

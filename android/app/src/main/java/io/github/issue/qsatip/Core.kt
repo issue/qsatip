@@ -375,7 +375,7 @@ object Core {
     fun onChanged(what: Int) {
         main.post {
             changeListener?.invoke(what)
-            if (what and (RECORDINGS_CHANGED or GUIDE_CHANGED) != 0)
+            if (what and (RECORDINGS_CHANGED or GUIDE_CHANGED or SCAN_CHANGED) != 0)
                 app?.let { RecordingService.update(it) }
         }
     }

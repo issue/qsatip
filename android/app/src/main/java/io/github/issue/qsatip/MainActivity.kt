@@ -106,7 +106,7 @@ class MainActivity : ComponentActivity() {
 
         if (remote == null && Build.VERSION.SDK_INT >= 33) {
             lifecycleScope.launch {
-                snapshotFlow { tv.guideUpdate.running || tv.recordings.any { it.state == "recording" } }
+                snapshotFlow { tv.guideUpdate.running || tv.scan.running || tv.recordings.any { it.state == "recording" } }
                     .collect { if (it) askForNotifications() }
             }
         }
@@ -214,6 +214,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            if (tv.searching)
+                ScanScreen(tv)
             if (target != null) {
                 BackHandler { tv.closePlayer() }
                 PlayerScreen(tv, player, target, pictureInPicture)

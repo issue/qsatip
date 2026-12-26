@@ -91,6 +91,11 @@ private fun SettingsHome(tv: TvState, open: (String) -> Unit) {
                 ) { Text(server.name) }
             }
             Footnote("Servers on the network are found by themselves. Others can be added with +.")
+            if (tv.currentServer != null)
+                ListItem(
+                    onClick = { tv.openSearch() },
+                    supportingContent = { Text("Finds what the server's antenna or cable receives.") },
+                ) { Text("Search for channels") }
             if (tv.manualServers.isNotEmpty()) {
                 SectionHeader("Added by hand")
                 tv.manualServers.forEach { address ->

@@ -61,6 +61,10 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
         player.subtitleLanguage = settings.getString("subtitleLanguage", "") ?: ""
     }
 
+    private var searchOpen by mutableStateOf(false)
+    /** The channel search shows; also when it ran while the app was closed. */
+    val searching get() = searchOpen || scan.running || scan.hasResult
+
     /** What the full-screen player shows; null while it is closed. */
     var playing by mutableStateOf<PlayerTarget?>(null)
 
@@ -241,6 +245,20 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
     fun updateGuide() {
         closePlayer()
         Core.updateGuide()
+    }
+
+    fun openSearch() { searchOpen = true }
+    fun closeSearch() { searchOpen = false }
+
+    /** The search needs the tuner, so TV stops. */
+    fun startSearch(options: ScanOptions) {
+        closePlayer()
+        Core.startScan(options)
+    }
+
+    fun detectSatellites() {
+        closePlayer()
+        Core.detectSatellites()
     }
 
     /** Adds it to the first favourites list, made when there is none. */
