@@ -24,6 +24,7 @@ Packages are on the [releases page](https://github.com/issue/qsatip/releases).
 - **Android and Android TV** (9 or later): install the APK; Android asks to allow installs from the browser
   or file manager first. Phones take `arm64`. Many TVs run 32-bit Android and need `arm32`; if one doesn't
   install, take the other.
+- **iPhone and iPad** (iOS 18 or later): join the beta on [TestFlight](https://testflight.apple.com/join/TDcg8ya9).
 
 ## Build
 
