@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -29,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /** The channel search on the current server. */
@@ -160,14 +163,16 @@ private fun ScanProgress(tv: TvState) {
             )
             Spacer(Modifier.height(12.dp))
             Progress(scan.progress)
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(scan.status, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (scan.running && scan.locked)
-                    Text("Signal", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(scan.status, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (scan.running) {
+                val reported = scan.signalLevel > 0 || scan.signalQuality > 0
+                Spacer(Modifier.height(12.dp))
+                SignalBar("Signal", scan.signalLevel, scan.locked, reported)
+                SignalBar("Quality", scan.signalQuality, scan.locked, reported)
             }
             if (scan.running)
-                Text("You can use other apps meanwhile.", Modifier.padding(top = 4.dp),
+                Text("You can use other apps meanwhile.", Modifier.padding(top = 8.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         HorizontalDivider()
@@ -180,6 +185,20 @@ private fun ScanProgress(tv: TvState) {
             "Discard the channels found?", "The channel list stays as it is.", "Discard",
             { Core.discardScan(); tv.closeSearch() }, { discarding = false },
         )
+}
+
+/** Green once the tuner has locked. */
+@Composable
+private fun SignalBar(name: String, percent: Int, locked: Boolean, reported: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.width(64.dp), style = MaterialTheme.typography.bodyMedium)
+        LinearProgressIndicator(
+            progress = { percent / 100f }, Modifier.weight(1f),
+            color = if (locked) SignalGood else SignalWeak, drawStopIndicator = {},
+        )
+        Text(if (reported) "$percent %" else "–", Modifier.width(56.dp), textAlign = TextAlign.End,
+            style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 /**

@@ -644,7 +644,7 @@ final class TvCore: ObservableObject {
                 hasResult: s.hasResult, progress: s.progress, status: String(s.status),
                 tvCount: Int(s.tvCount), radioCount: Int(s.radioCount),
                 transponderCount: Int(s.transponderCount), found: s.found.map { String($0) },
-                locked: s.locked)
+                locked: s.locked, signalLevel: Int(s.signalLevel), signalQuality: Int(s.signalQuality))
             antenna = qsatip.antenna().map { $0.used ? Int($0.orbital) : nil }
             if !s.running { scanWork.end() }
             updateIdleTimer()

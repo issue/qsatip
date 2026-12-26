@@ -234,17 +234,14 @@ struct ScanView: View {
                     } else {
                         ProgressView(value: core.scan.progress)
                     }
-                    HStack {
-                        Text(core.scan.status)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        Spacer()
-                        if core.scan.running && core.scan.locked {
-                            Label("Signal", systemImage: "dot.radiowaves.left.and.right")
-                                .font(.caption)
-                                .foregroundStyle(.green)
-                        }
+                    Text(core.scan.status)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    if core.scan.running {
+                        let reported = core.scan.signalLevel > 0 || core.scan.signalQuality > 0
+                        SignalBar(name: "Signal", percent: core.scan.signalLevel, locked: core.scan.locked, reported: reported)
+                        SignalBar(name: "Quality", percent: core.scan.signalQuality, locked: core.scan.locked, reported: reported)
                     }
                     Text("\(core.scan.tvCount) TV, \(core.scan.radioCount) radio on \(core.scan.transponderCount) transponders")
                         .font(.headline)
@@ -304,6 +301,26 @@ struct ScanView: View {
     }
 }
 
+/// Green once the tuner has locked.
+private struct SignalBar: View {
+    let name: LocalizedStringKey
+    let percent: Int
+    let locked: Bool
+    let reported: Bool
+
+    var body: some View {
+        HStack {
+            Text(name).frame(width: 64, alignment: .leading)
+            ProgressView(value: Double(min(percent, 100)), total: 100)
+                .tint(locked ? Color.signalGood : Color.signalWeak)
+            Text(reported ? "\(percent) %" : "–")
+                .monospacedDigit()
+                .frame(width: 56, alignment: .trailing)
+        }
+        .font(.subheadline)
+    }
+}
+
 /// Which satellite each input (src) of the server receives. What an input
 /// means (DiSEqC, Unicable, a rotor position) is set up on the server.
 struct AntennaView: View {
@@ -360,11 +377,6 @@ struct AntennaView: View {
             } footer: {
                 Text("Tries each input and sets the satellite it receives.")
             }
-        }
-        .navigationTitle("Antenna")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
 
             Section {
                 NavigationLink("Signal Finder") { FinderView() }
@@ -372,3 +384,8 @@ struct AntennaView: View {
             } footer: {
                 Text("Helps to point the dish.")
             }
+        }
+        .navigationTitle("Antenna")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}

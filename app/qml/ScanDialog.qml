@@ -25,6 +25,28 @@ ToolWindow {
     }
 
     readonly property ScanController scan: Tv.scan
+
+    // Green once the tuner has locked.
+    component SignalBar: Rectangle {
+        property int percent
+        Layout.fillWidth: true
+        implicitHeight: 6
+        radius: 3
+        color: Qt.alpha(dialog.palette.windowText, 0.15)
+        Rectangle {
+            width: parent.width * Math.min(parent.percent, 100) / 100
+            height: parent.height
+            radius: 3
+            color: dialog.scan.locked ? "#4caf50" : "#e0a030"
+        }
+    }
+    component SignalValue: Label {
+        property int percent
+        Layout.preferredWidth: 44
+        horizontalAlignment: Text.AlignRight
+        // Some servers report nothing before the tuner locks.
+        text: dialog.scan.level > 0 || dialog.scan.quality > 0 ? percent + " %" : "–"
+    }
     readonly property string system: systemBox.currentValue ?? ""
     readonly property bool idle: !scan.running && !scan.hasResult
 
@@ -186,14 +208,19 @@ ToolWindow {
                 value: dialog.scan.progress
                 indeterminate: dialog.scan.running && dialog.scan.progress === 0
             }
-            RowLayout {
+            Label { text: dialog.scan.status; Layout.fillWidth: true; elide: Text.ElideRight }
+            GridLayout {
+                visible: dialog.scan.running
                 Layout.fillWidth: true
-                Label { text: dialog.scan.status; Layout.fillWidth: true; elide: Text.ElideRight }
-                Label {
-                    visible: dialog.scan.running
-                    text: dialog.scan.locked ? qsTr("signal") : ""
-                    color: "#4caf50"
-                }
+                columns: 3
+                columnSpacing: 10
+                rowSpacing: 4
+                Label { text: qsTr("Signal") }
+                SignalBar { percent: dialog.scan.level }
+                SignalValue { percent: dialog.scan.level }
+                Label { text: qsTr("Quality") }
+                SignalBar { percent: dialog.scan.quality }
+                SignalValue { percent: dialog.scan.quality }
             }
             Label {
                 text: qsTr("%1 TV, %2 radio on %3 transponders").arg(dialog.scan.tvCount).arg(dialog.scan.radioCount)

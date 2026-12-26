@@ -1235,8 +1235,12 @@
         <translation>Der Server gibt nicht an, welche Tuner er hat.</translation>
     </message>
     <message>
-        <source>signal</source>
+        <source>Signal</source>
         <translation>Signal</translation>
+    </message>
+    <message>
+        <source>Quality</source>
+        <translation>Qualität</translation>
     </message>
     <message>
         <source>%1 TV, %2 radio on %3 transponders</source>
