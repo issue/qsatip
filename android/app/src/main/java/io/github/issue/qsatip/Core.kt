@@ -132,6 +132,9 @@ data class ScanState(
     val transponderCount: Int = 0,
     val found: List<String> = emptyList(),
     val locked: Boolean = false,
+    /** In percent. Both 0 without a report from the server. */
+    val signalLevel: Int = 0,
+    val signalQuality: Int = 0,
 )
 
 data class ScanChoice(val value: String, val name: String)
@@ -268,7 +271,7 @@ object Core {
             strings(it.getJSONArray("systems")), it.getBoolean("running"), it.getBoolean("detecting"),
             it.getBoolean("hasResult"), it.getDouble("progress"), it.getString("status"), it.getInt("tvCount"),
             it.getInt("radioCount"), it.getInt("transponderCount"), strings(it.getJSONArray("found")),
-            it.getBoolean("locked"),
+            it.getBoolean("locked"), it.getInt("signalLevel"), it.getInt("signalQuality"),
         )
     }
     fun scanCountries(system: String) = list(call("scanCountries", system)) { scanChoice(it) }

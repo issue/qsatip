@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -200,8 +201,14 @@ internal fun ScanFound(tv: TvState, ui: TvUi) {
             Spacer(Modifier.height(16.dp))
             Bar(scan.progress, Modifier.fillMaxWidth().padding(horizontal = 14.dp), height = 4.dp)
             Spacer(Modifier.height(10.dp))
-            Line(scan.status + if (scan.running && scan.locked) " · Signal" else "", Soft, 14.sp,
-                modifier = Modifier.padding(horizontal = 14.dp))
+            Line(scan.status, Soft, 14.sp, modifier = Modifier.padding(horizontal = 14.dp))
+            if (scan.running) {
+                Spacer(Modifier.height(16.dp))
+                val reported = scan.signalLevel > 0 || scan.signalQuality > 0
+                SignalBar("Signal", scan.signalLevel, scan.locked, reported)
+                Spacer(Modifier.height(8.dp))
+                SignalBar("Quality", scan.signalQuality, scan.locked, reported)
+            }
             Spacer(Modifier.height(24.dp))
             SettingRows(ui.scanSettings(), ui.scanAt, true)
         }
@@ -210,5 +217,16 @@ internal fun ScanFound(tv: TvState, ui: TvUi) {
             // The newest first; more than fit are only counted.
             items(scan.found.take(40)) { Line(it, Light, 15.sp, modifier = Modifier.padding(vertical = 7.dp)) }
         }
+    }
+}
+
+/** Green once the tuner has locked. */
+@Composable
+private fun SignalBar(name: String, percent: Int, locked: Boolean, reported: Boolean) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Line(name, Soft, 14.sp, modifier = Modifier.width(70.dp))
+        Bar(percent / 100.0, Modifier.weight(1f), if (locked) Color(0xFF5CB85C) else Color(0xFFE0A030), 5.dp)
+        Text(if (reported) "$percent %" else "–", Modifier.width(56.dp), color = Light, fontSize = 14.sp,
+            textAlign = TextAlign.End, maxLines = 1)
     }
 }

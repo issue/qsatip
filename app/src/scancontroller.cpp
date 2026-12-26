@@ -270,7 +270,7 @@ void ScanController::clearFound()
     m_tv = m_radio = m_transponders = 0;
     m_found.clear();
     m_progress = 0;
-    m_level = 0;
+    m_level = m_quality = 0;
     m_locked = false;
     emit foundChanged();
     emit progressChanged();
@@ -398,6 +398,7 @@ void ScanController::connectScanner()
 {
     connect(m_scanner, &Scanner::tuning, this, [this](const TuneRequest &r) {
         m_status = tr("Searching %1 MHz").arg(r.freq.value_or(0));
+        m_level = m_quality = 0;
         m_locked = false;
         emit progressChanged();
     });
@@ -407,6 +408,7 @@ void ScanController::connectScanner()
     });
     connect(m_scanner, &Scanner::signalStatusChanged, this, [this](const SignalStatus &s) {
         m_level = qRound(s.levelPercent());
+        m_quality = qRound(s.qualityPercent());
         m_locked = s.lock;
         emit progressChanged();
     });

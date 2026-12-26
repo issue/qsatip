@@ -26,6 +26,7 @@ class ScanController : public QObject
     Q_PROPERTY(int transponderCount READ transponderCount NOTIFY foundChanged)
     Q_PROPERTY(QStringList found READ found NOTIFY foundChanged)
     Q_PROPERTY(int level READ level NOTIFY progressChanged)
+    Q_PROPERTY(int quality READ quality NOTIFY progressChanged)
     Q_PROPERTY(bool locked READ locked NOTIFY progressChanged)
     // Satellite position per input (src) from 1, in tenths of a degree east;
     // null where unused. Four inputs by default; more for servers that map
@@ -55,6 +56,7 @@ public:
     int transponderCount() const { return m_transponders; }
     QStringList found() const { return m_found; }
     int level() const { return m_level; }
+    int quality() const { return m_quality; }
     bool locked() const { return m_locked; }
 
     QVariantList antenna() const;
@@ -126,6 +128,7 @@ private:
     int m_transponders = 0;
     QStringList m_found;
     int m_level = 0;
+    int m_quality = 0;
     bool m_locked = false;
     bool m_detecting = false;
     bool m_updatingTables = false;

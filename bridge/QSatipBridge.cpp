@@ -653,6 +653,8 @@ ScanState scanState()
     for (const QString &name : scan->found())
         s.found.push_back(str(name));
     s.locked = scan->locked();
+    s.signalLevel = scan->level();
+    s.signalQuality = scan->quality();
     return s;
 }
 

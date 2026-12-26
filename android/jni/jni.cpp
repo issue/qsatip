@@ -229,7 +229,9 @@ QJsonObject json(const ScanState &v)
             {"radioCount", v.radioCount},
             {"transponderCount", v.transponderCount},
             {"found", strings(v.found)},
-            {"locked", v.locked}};
+            {"locked", v.locked},
+            {"signalLevel", v.signalLevel},
+            {"signalQuality", v.signalQuality}};
 }
 
 QJsonObject json(const ScanChoice &v)

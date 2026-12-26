@@ -185,6 +185,9 @@ struct ScanState
     // Names of the channels found so far.
     std::vector<std::string> found;
     bool locked = false;
+    // In percent. Both 0 without a report from the server.
+    int signalLevel = 0;
+    int signalQuality = 0;
 };
 
 // A country ("de", "Germany") or a region (its table file and name).
