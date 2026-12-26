@@ -163,6 +163,7 @@ private fun UpdateProgress(tv: TvState) {
         Progress(tv.guideUpdate.progress)
         if (tv.guideUpdate.status.isNotEmpty())
             Footnote(tv.guideUpdate.status, Modifier.padding(top = 4.dp))
+        Footnote("You can use other apps meanwhile.", Modifier.padding(top = 4.dp))
     }
 }
 

@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.issue.qsatip
 
+import android.Manifest
 import android.app.PictureInPictureParams
 import android.app.UiModeManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -16,6 +18,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -101,6 +104,13 @@ class MainActivity : ComponentActivity() {
                 .collect { (picture, aspect, paused) -> updatePictureInPicture(picture, aspect, paused) }
         }
 
+        if (remote == null && Build.VERSION.SDK_INT >= 33) {
+            lifecycleScope.launch {
+                snapshotFlow { tv.guideUpdate.running || tv.recordings.any { it.state == "recording" } }
+                    .collect { if (it) askForNotifications() }
+            }
+        }
+
         remote?.let { ui ->
             setContent {
                 TvApp(tv, player, ui)
@@ -120,6 +130,14 @@ class MainActivity : ComponentActivity() {
                 App(tv, player)
             }
         }
+    }
+
+    /** When there is something to show in them. After two refusals Android doesn't ask any more. */
+    @RequiresApi(33)
+    private fun askForNotifications() {
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(permission), 0)
     }
 
     override fun onStart() {

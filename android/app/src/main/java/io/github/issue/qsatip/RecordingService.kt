@@ -16,6 +16,7 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -25,8 +26,8 @@ import android.util.Log
 import java.util.concurrent.Executors
 
 /**
- * Runs while something is recorded or copied, so that it goes on with the app closed. An alarm starts it
- * before each planned recording, and it starts the core when the app isn't running.
+ * Runs while something is recorded or copied and while the guide updates, so that it goes on with the app
+ * closed. An alarm starts it before each planned recording, and it starts the core when the app isn't running.
  */
 class RecordingService : Service() {
     companion object {
@@ -34,6 +35,7 @@ class RecordingService : Service() {
         private const val CHANNEL = "recording"
         private const val NOTIFICATION = 2
         private const val ACTION_STOP = "io.github.issue.qsatip.STOP_RECORDING"
+        private const val ACTION_STOP_GUIDE = "io.github.issue.qsatip.STOP_GUIDE"
         private const val DUE = "recordingDue"
         /** Time to find the server before a recording begins. */
         private const val EARLY = 90_000L
@@ -42,18 +44,27 @@ class RecordingService : Service() {
         private val reader = Executors.newSingleThreadExecutor()
         private var instance: RecordingService? = null
         private var reading = false
+        private var changed = false
+        private var guide = GuideUpdate()
         private var alarm = 0L
 
-        /** Called when the recordings change, on the main thread. */
+        /** Called when the recordings or the guide change, on the main thread. */
         fun update(context: Context) {
-            if (reading)
+            if (reading) {
+                changed = true
                 return
+            }
             reading = true
+            changed = false
             reader.execute {
                 val plan = Core.recordingPlan()
+                val update = Core.guideUpdate()
                 main.post {
                     reading = false
+                    guide = update
                     follow(context, plan)
+                    if (changed)
+                        update(context)
                 }
             }
         }
@@ -70,7 +81,7 @@ class RecordingService : Service() {
                 setAlarm(context, next)
             val running = instance
             val copying = Export.job
-            val needed = soon || plan.running.isNotEmpty() || copying != null
+            val needed = soon || plan.running.isNotEmpty() || copying != null || guide.running
             when {
                 running == null -> if (needed) start(context)
                 needed -> running.show(plan.running, copying)
@@ -124,13 +135,21 @@ class RecordingService : Service() {
     private var multicast: WifiManager.MulticastLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var wakeLock: PowerManager.WakeLock? = null
-    private var shown = Pair(emptyList<String>(), "")
+    private var shown = Shown()
+
+    private data class Shown(
+        val titles: List<String> = emptyList(),
+        val copying: String = "",
+        /** The guide update's status, null when none runs. */
+        val status: String? = null,
+        val percent: Int = 0,
+    )
 
     override fun onCreate() {
         super.onCreate()
         instance = this
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Recording", NotificationManager.IMPORTANCE_LOW))
+            NotificationChannel(CHANNEL, "Recording and guide update", NotificationManager.IMPORTANCE_LOW))
         val wifi = applicationContext.getSystemService(WifiManager::class.java)
         multicast = wifi.createMulticastLock("qsatip:recording").apply {
             setReferenceCounted(false)
@@ -151,6 +170,7 @@ class RecordingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Android wants the notification soon after the start, whatever else happens.
+        shown = shown.withGuide()
         val visible = runCatching {
             val notification = notification()
             if (Build.VERSION.SDK_INT >= 29)
@@ -169,7 +189,9 @@ class RecordingService : Service() {
                 Core.recordings().filter { it.state == "recording" }.forEach { Core.stopRecording(it.id) }
             }
         }
-        // Ends it again when there is nothing to record.
+        if (intent?.action == ACTION_STOP_GUIDE)
+            reader.execute { Core.cancelGuideUpdate() }
+        // Ends it again when there is nothing to do.
         update(applicationContext)
         return START_STICKY
     }
@@ -186,30 +208,45 @@ class RecordingService : Service() {
     }
 
     private fun show(titles: List<String>, copying: Export.Job?) {
-        val now = Pair(titles, copying?.title.orEmpty())
+        val now = Shown(titles, copying?.title.orEmpty()).withGuide()
         if (now == shown)
             return
         shown = now
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
     }
 
+    private fun Shown.withGuide() =
+        if (guide.running) copy(status = guide.status, percent = (guide.progress * 100).toInt()) else copy(status = null)
+
     private fun notification(): Notification {
-        val (titles, copying) = shown
+        val (titles, copying, status, percent) = shown
+        val updating = status != null && titles.isEmpty() && copying.isEmpty()
         val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(when {
                 titles.isNotEmpty() -> "Recording"
                 copying.isNotEmpty() -> "Copying"
+                updating -> "Updating the guide"
                 else -> "A recording is about to start"
             })
-            .setContentText(titles.joinToString().ifEmpty { copying })
+            .setContentText(if (updating) status else titles.joinToString().ifEmpty { copying })
             .setContentIntent(PendingIntent.getActivity(this, 0,
                 Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE))
             .setOngoing(true)
-        if (titles.isNotEmpty()) {
+        if (updating) {
+            builder.setProgress(100, percent, false).setOnlyAlertOnce(true)
+            if (Build.VERSION.SDK_INT >= 36) {
+                // Android may show it in the status bar too.
+                builder.setStyle(Notification.ProgressStyle().setProgress(percent))
+                    .setShortCriticalText("$percent %")
+                    .addExtras(Bundle().apply { putBoolean("android.requestPromotedOngoing", true) })
+            }
+        }
+        if (titles.isNotEmpty() || updating) {
+            val action = if (updating) ACTION_STOP_GUIDE else ACTION_STOP
             val stop = PendingIntent.getService(this, 0,
-                Intent(this, RecordingService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
+                Intent(this, RecordingService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
             builder.addAction(Notification.Action.Builder(
                 Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel), "Stop", stop).build())
         }
