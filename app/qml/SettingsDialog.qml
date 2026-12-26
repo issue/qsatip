@@ -275,47 +275,49 @@ ToolWindow {
             }
 
             // Playback.
-            GridLayout {
-                columns: 2
-                columnSpacing: 12
-                rowSpacing: 10
-                Label { text: qsTr("Audio language") }
-                ComboBox {
-                    Layout.fillWidth: true
-                    model: [qsTr("System language")].concat(dialog.languages.map(l => l.name))
-                    currentIndex: dialog.player.audioLanguage === "" ? 0
-                                  : dialog.indexOfCode(dialog.languages, dialog.player.audioLanguage) + 1
-                    onActivated: (index) => dialog.player.audioLanguage = index === 0 ? "" : dialog.languages[index - 1].code
+            Page {
+                GridLayout {
+                    columns: 2
+                    columnSpacing: 12
+                    rowSpacing: 10
+                    Label { text: qsTr("Audio language") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        model: [qsTr("System language")].concat(dialog.languages.map(l => l.name))
+                        currentIndex: dialog.player.audioLanguage === "" ? 0
+                                      : dialog.indexOfCode(dialog.languages, dialog.player.audioLanguage) + 1
+                        onActivated: (index) => dialog.player.audioLanguage = index === 0 ? "" : dialog.languages[index - 1].code
+                    }
+                    Label { text: qsTr("Subtitles") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        model: [qsTr("Only when the broadcast asks")].concat(dialog.languages.map(l => l.name))
+                        currentIndex: dialog.player.subtitleLanguage === "" ? 0
+                                      : dialog.indexOfCode(dialog.languages, dialog.player.subtitleLanguage) + 1
+                        onActivated: (index) => dialog.player.subtitleLanguage = index === 0 ? "" : dialog.languages[index - 1].code
+                    }
+                    Label { text: qsTr("Audio output") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        model: dialog.audioDevices.map(d => d.name === "auto" ? qsTr("System default") : d.description || d.name)
+                        currentIndex: Math.max(0, dialog.audioDevices.findIndex(d => d.name === dialog.player.audioDevice))
+                        onActivated: (index) => dialog.player.audioDevice = dialog.audioDevices[index].name
+                    }
+                    Label { text: qsTr("Deinterlacing") }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        readonly property var values: ["auto", "yes", "no"]
+                        model: [qsTr("Automatic"), qsTr("On"), qsTr("Off")]
+                        currentIndex: values.indexOf(dialog.player.deinterlace)
+                        onActivated: (index) => dialog.player.deinterlace = values[index]
+                    }
+                    Label { text: qsTr("Hardware decoding") }
+                    Switch {
+                        checked: dialog.player.hardwareDecoding
+                        onToggled: dialog.player.hardwareDecoding = checked
+                    }
                 }
-                Label { text: qsTr("Subtitles") }
-                ComboBox {
-                    Layout.fillWidth: true
-                    model: [qsTr("Only when the broadcast asks")].concat(dialog.languages.map(l => l.name))
-                    currentIndex: dialog.player.subtitleLanguage === "" ? 0
-                                  : dialog.indexOfCode(dialog.languages, dialog.player.subtitleLanguage) + 1
-                    onActivated: (index) => dialog.player.subtitleLanguage = index === 0 ? "" : dialog.languages[index - 1].code
-                }
-                Label { text: qsTr("Audio output") }
-                ComboBox {
-                    Layout.fillWidth: true
-                    model: dialog.audioDevices.map(d => d.name === "auto" ? qsTr("System default") : d.description || d.name)
-                    currentIndex: Math.max(0, dialog.audioDevices.findIndex(d => d.name === dialog.player.audioDevice))
-                    onActivated: (index) => dialog.player.audioDevice = dialog.audioDevices[index].name
-                }
-                Label { text: qsTr("Deinterlacing") }
-                ComboBox {
-                    Layout.fillWidth: true
-                    readonly property var values: ["auto", "yes", "no"]
-                    model: [qsTr("Automatic"), qsTr("On"), qsTr("Off")]
-                    currentIndex: values.indexOf(dialog.player.deinterlace)
-                    onActivated: (index) => dialog.player.deinterlace = values[index]
-                }
-                Label { text: qsTr("Hardware decoding") }
-                Switch {
-                    checked: dialog.player.hardwareDecoding
-                    onToggled: dialog.player.hardwareDecoding = checked
-                }
-                Item { Layout.fillHeight: true; Layout.columnSpan: 2 }
+                Item { Layout.fillHeight: true }
             }
 
             // Servers.
@@ -416,7 +418,7 @@ ToolWindow {
             }
 
             // Antenna.
-            ColumnLayout {
+            Page {
                 Label {
                     visible: !Tv.scan.systems.includes("dvbs")
                     Layout.fillWidth: true
