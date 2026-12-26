@@ -69,29 +69,6 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Picker("Receive via", selection: $core.transport) {
-                        Text("RTP over UDP").tag(0)
-                        Text("RTP over TCP").tag(1)
-                        Text("HTTP").tag(2)
-                    }
-                } header: {
-                    Text("Streaming")
-                } footer: {
-                    Text("TCP and HTTP get through networks that drop UDP, but react later to a weak signal. Applies from the next channel.")
-                }
-
-                Section {
-                    Picker("Timeshift", selection: $core.timeshiftMinutes) {
-                        Text("Off").tag(0)
-                        Text("15 min").tag(15)
-                        Text("30 min").tag(30)
-                        Text("60 min").tag(60)
-                    }
-                } footer: {
-                    Text("Keeps the last minutes of live TV on the device, so you can pause and go back. Takes up to about 120 MB a minute, never more than a quarter of the free space. Applies from the next channel.")
-                }
-
-                Section {
                     Stepper("Start \(core.padBefore) min early", value: $core.padBefore, in: 0...30)
                     Stepper("End \(core.padAfter) min late", value: $core.padAfter, in: 0...60)
                 } header: {
@@ -122,6 +99,29 @@ struct SettingsView: View {
                     }
                 } footer: {
                     Text("Logos come from the [tv-logos](https://github.com/tv-logo/tv-logos) collection, free for personal use, and are saved on this device. They are trademarks of their channels. Touch and hold a channel to choose another logo.")
+                }
+
+                Section {
+                    Picker("Receive via", selection: $core.transport) {
+                        Text("RTP over UDP").tag(0)
+                        Text("RTP over TCP").tag(1)
+                        Text("HTTP").tag(2)
+                    }
+                } header: {
+                    Text("Advanced")
+                } footer: {
+                    Text("TCP and HTTP get through networks that drop UDP, but react later to a weak signal. Applies from the next channel.")
+                }
+
+                Section {
+                    Picker("Timeshift", selection: $core.timeshiftMinutes) {
+                        Text("Off").tag(0)
+                        Text("15 min").tag(15)
+                        Text("30 min").tag(30)
+                        Text("60 min").tag(60)
+                    }
+                } footer: {
+                    Text("Keeps the last minutes of live TV on the device, so you can pause and go back. Takes up to about 120 MB a minute, never more than a quarter of the free space. Applies from the next channel.")
                 }
 
                 Section {

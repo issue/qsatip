@@ -107,23 +107,6 @@ private fun SettingsHome(tv: TvState, open: (String) -> Unit) {
                 }
             }
 
-            SectionHeader("Streaming")
-            Choice(
-                "Receive via",
-                listOf("RTP over UDP", "RTP over TCP", "HTTP"),
-                tv.transport,
-            ) { tv.changeTransport(it) }
-            Footnote("TCP and HTTP get through networks that drop UDP, but react later to a weak signal. " +
-                "Applies from the next channel.")
-            val minutes = listOf(0, 15, 30, 60)
-            Choice(
-                "Timeshift",
-                minutes.map { if (it == 0) "Off" else "$it min" },
-                minutes.indexOf(tv.timeshiftMinutes).coerceAtLeast(0),
-            ) { tv.changeTimeshift(minutes[it]) }
-            Footnote("Keeps the last minutes of live TV on the phone, so you can pause and go back. Takes up to " +
-                "about 120 MB a minute, never more than a quarter of the free space. Applies from the next channel.")
-
             SectionHeader("Recording")
             Stepper("Start ${tv.padBefore} min early", tv.padBefore, 0..30) { tv.setPadding(it, tv.padAfter) }
             Stepper("End ${tv.padAfter} min late", tv.padAfter, 0..60) { tv.setPadding(tv.padBefore, it) }
@@ -155,6 +138,23 @@ private fun SettingsHome(tv: TvState, open: (String) -> Unit) {
             }
             Footnote("Logos come from the tv-logos collection on GitHub, free for personal use, and are saved " +
                 "on this device. They are trademarks of their channels.")
+
+            SectionHeader("Advanced")
+            Choice(
+                "Receive via",
+                listOf("RTP over UDP", "RTP over TCP", "HTTP"),
+                tv.transport,
+            ) { tv.changeTransport(it) }
+            Footnote("TCP and HTTP get through networks that drop UDP, but react later to a weak signal. " +
+                "Applies from the next channel.")
+            val minutes = listOf(0, 15, 30, 60)
+            Choice(
+                "Timeshift",
+                minutes.map { if (it == 0) "Off" else "$it min" },
+                minutes.indexOf(tv.timeshiftMinutes).coerceAtLeast(0),
+            ) { tv.changeTimeshift(minutes[it]) }
+            Footnote("Keeps the last minutes of live TV on the phone, so you can pause and go back. Takes up to " +
+                "about 120 MB a minute, never more than a quarter of the free space. Applies from the next channel.")
 
             SectionHeader("Help")
             ListItem(
