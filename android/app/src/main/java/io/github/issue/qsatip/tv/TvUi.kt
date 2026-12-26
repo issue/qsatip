@@ -84,6 +84,7 @@ class TvUi(
     var pickerAt by mutableIntStateOf(0)
         private set
     var addingServer by mutableStateOf(false)
+    var renaming by mutableStateOf<Recording?>(null)
 
     var control by mutableStateOf(Control.PLAY)
         private set
@@ -763,6 +764,7 @@ class TvUi(
                         add("Copy as MP4…" to { copyAsMp4(r) })
                         add("Move to…" to { copy(r, true) })
                     }
+                    add("Rename…" to { renaming = r })
                     add("Delete" to { confirmDelete(r) })
                 }
             }
@@ -791,6 +793,11 @@ class TvUi(
                 tv.copyAsMp4(r, drives[it]) { result -> say(result) }
             })
         }
+    }
+
+    fun rename(r: Recording, name: String) {
+        if (name.isNotBlank() && name.trim() != r.title && !Core.renameRecording(r.id, name))
+            say("There is already a recording with this name")
     }
 
     private fun confirmDelete(r: Recording) =

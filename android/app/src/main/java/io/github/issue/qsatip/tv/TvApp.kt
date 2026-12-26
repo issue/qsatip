@@ -53,6 +53,7 @@ import io.github.issue.qsatip.AddServer
 import io.github.issue.qsatip.Core
 import io.github.issue.qsatip.Export
 import io.github.issue.qsatip.LicensesPage
+import io.github.issue.qsatip.TextPrompt
 import io.github.issue.qsatip.TvPlayer
 import io.github.issue.qsatip.TvState
 import kotlinx.coroutines.Dispatchers
@@ -105,6 +106,9 @@ fun TvApp(tv: TvState, player: TvPlayer, ui: TvUi) {
         }
         if (ui.addingServer)
             AddServer { ui.addingServer = false }
+        ui.renaming?.let { r ->
+            TextPrompt("Rename recording", r.title, "Rename", { ui.rename(r, it) }, { ui.renaming = null })
+        }
     }
 }
 

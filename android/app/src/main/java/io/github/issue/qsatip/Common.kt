@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Star
@@ -43,7 +45,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -183,7 +188,9 @@ fun TextPrompt(
     onDismiss: () -> Unit,
     message: String = "",
 ) {
-    var text by remember { mutableStateOf(initial) }
+    // The cursor at the end, to add to the name or delete from it.
+    var text by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+    val done = { onDone(text.text); onDismiss() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -193,10 +200,12 @@ fun TextPrompt(
                     Text(message, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(12.dp))
                 }
-                OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("Name") })
+                OutlinedTextField(text, { text = it }, singleLine = true, label = { Text("Name") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { done() }))
             }
         },
-        confirmButton = { TextButton({ onDone(text); onDismiss() }) { Text(confirm) } },
+        confirmButton = { TextButton(done) { Text(confirm) } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
     )
 }
