@@ -29,6 +29,7 @@ TvController::TvController(QObject *parent)
       m_servers(new ServerModel(m_discovery, this)),
       m_channels(new ChannelModel(&m_store, this)),
       m_scan(new ScanController(this)),
+      m_finder(new SignalFinder([this] { return m_scan->tables(); }, this)),
       m_epg(new EpgStore(this)),
       m_updater(new EpgUpdater(m_epg, this)),
       m_logos(new LogoProvider(this)),
@@ -87,6 +88,12 @@ TvController::TvController(QObject *parent)
         emit currentChannelChanged(); // the number may have moved
     });
     connect(m_scan, &ScanController::aboutToStart, this, &TvController::stop);
+    connect(m_scan, &ScanController::aboutToStart, m_finder, &SignalFinder::stop);
+    connect(m_finder, &SignalFinder::aboutToStart, this, [this] {
+        stop();
+        m_updater->cancel();
+        m_scan->cancel();
+    });
     connect(m_scan, &ScanController::errorOccurred, this, &TvController::setMessage);
     connect(m_scan, &ScanController::saveRequested, this, [this](const ChannelList &list) {
         m_store.mergeScan(list);
@@ -354,6 +361,7 @@ void TvController::reloadChannels()
     emit currentChannelChanged();
     if (!server) {
         m_scan->setServer({}, 554, {});
+        m_finder->setServer({}, 554);
         return;
     }
     QStringList systems;
@@ -365,6 +373,7 @@ void TvController::reloadChannels()
             systems << name;
     }
     m_scan->setServer(server->host(), 554, systems);
+    m_finder->setServer(server->host(), 554);
 
     // The saved list, or the server's own to begin with.
     QString error;
@@ -590,6 +599,7 @@ void TvController::play(int channelIndex)
         setNote(tr("A channel search is running"));
         return;
     }
+    m_finder->stop();
     m_updater->cancel();
     m_reconnectTimer.stop();
     m_busySince.invalidate();
@@ -1137,7 +1147,7 @@ QVariantList TvController::guideRange(int channelIndex, double fromMs, double to
 
 void TvController::updateGuide()
 {
-    if (m_updater->running() || m_scan->running())
+    if (m_updater->running() || m_scan->running() || m_finder->running())
         return;
     if (m_recorder->activeCount() > 0) {
         setNote(tr("The guide is updated when no recording runs"));

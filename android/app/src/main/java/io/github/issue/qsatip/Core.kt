@@ -137,6 +137,26 @@ data class ScanState(
     val signalQuality: Int = 0,
 )
 
+/** Pointing a dish: how well one transponder comes in. */
+data class FinderState(
+    val running: Boolean = false,
+    val checking: Boolean = false,
+    val checkProgress: Double = 0.0,
+    /** "waiting", "nothing", "signal", "found", "past", "checking", "checked" or "other" */
+    val phase: String = "",
+    val title: String = "",
+    val text: String = "",
+    val satellite: String = "",
+    val transponder: String = "",
+    val input: Int = 1,
+    /** In percent. Level and quality are both 0 without a report from the server. */
+    val level: Int = 0,
+    val quality: Int = 0,
+    val best: Int = 0,
+) {
+    val reported get() = level > 0 || quality > 0
+}
+
 data class ScanChoice(val value: String, val name: String)
 
 data class SatellitePosition(val orbital: Int, val name: String, val satellites: String)
@@ -164,7 +184,8 @@ object Core {
     const val SCAN_CHANGED = 16
     const val RECORDINGS_CHANGED = 32
     const val LOGOS_CHANGED = 64
-    const val ALL_CHANGED = 127
+    const val FINDER_CHANGED = 128
+    const val ALL_CHANGED = 255
 
     /** The first channel view that is a favourites list. */
     const val FIRST_FAVOURITE_VIEW = 3
@@ -298,6 +319,27 @@ object Core {
         call("setAntenna", src, JSONObject().put("used", input.used).put("orbital", input.orbital))
     fun setInputCount(count: Int) = call("setInputCount", count)
     fun detectSatellites() = call("detectSatellites") as Boolean
+
+    // Signal finder
+
+    fun finderState() = (call("finderState") as JSONObject).let {
+        FinderState(
+            it.getBoolean("running"), it.getBoolean("checking"), it.getDouble("checkProgress"), it.getString("phase"),
+            it.getString("title"), it.getString("text"), it.getString("satellite"), it.getString("transponder"),
+            it.getInt("input"), it.getInt("level"), it.getInt("quality"), it.getInt("best"),
+        )
+    }
+    /** The transponders of a satellite, the ones likely to be on air first. */
+    fun finderTransponders(orbital: Int) = strings(call("finderTransponders", orbital))
+    /** [transponder] is a place in that list. Stops playback. False when it can't start. */
+    fun startFinder(input: Int, orbital: Int, transponder: Int) =
+        call("startFinder", input, orbital, transponder) as Boolean
+    fun stopFinder() = call("stopFinder")
+    /** Lets go of the tuner while the app is in the background. */
+    fun pauseFinder(paused: Boolean) = call("pauseFinder", paused)
+    fun resetFinderBest() = call("resetFinderBest")
+    /** Tries the known satellites, which takes up to a minute. */
+    fun checkSatellite() = call("checkSatellite")
 
     // Recordings
 

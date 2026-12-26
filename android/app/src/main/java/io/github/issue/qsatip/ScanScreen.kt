@@ -226,6 +226,8 @@ private fun AntennaPage(tv: TvState, form: ScanForm, back: () -> Unit) {
                 if (tv.scan.status.isNotEmpty())
                     Text(tv.scan.status, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium)
                 Footnote("Tries each input and sets the satellite it receives.")
+                TextButton({ tv.openFinder() }, Modifier.padding(horizontal = 4.dp), enabled = !busy) { Text("Signal finder") }
+                Footnote("Helps to point the dish.")
             }
         }
     }
@@ -245,7 +247,7 @@ private fun NumberField(label: String, unit: String, value: String, onChange: (S
 
 /** A setting chosen from a list, which can be long. */
 @Composable
-private fun Pick(
+fun Pick(
     label: String,
     values: List<String>,
     selected: Int,

@@ -144,6 +144,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         player.showVideo(true)
         remote?.shown()
+        Core.pauseFinder(false)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent) =
@@ -153,6 +154,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         remote?.hidden()
         player.showVideo(false)
+        Core.pauseFinder(true)
         super.onStop()
     }
 
@@ -176,6 +178,7 @@ class MainActivity : ComponentActivity() {
         // Ends the server's session too, so the tuner is free at once. The player
         // goes with the activity, even when Android only creates it again.
         tv.closePlayer()
+        tv.closeFinder()
         remote?.release()
         tv.release()
         PlaybackService.update(this, null)
@@ -216,6 +219,8 @@ class MainActivity : ComponentActivity() {
             }
             if (tv.searching)
                 ScanScreen(tv)
+            if (tv.finderOpen)
+                FinderScreen(tv)
             if (target != null) {
                 BackHandler { tv.closePlayer() }
                 PlayerScreen(tv, player, target, pictureInPicture)

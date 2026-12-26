@@ -191,6 +191,28 @@ struct ScanState
 };
 
 // A country ("de", "Germany") or a region (its table file and name).
+// Pointing a dish: how well one transponder comes in.
+struct FinderState
+{
+    bool running = false;
+    // Trying which satellite it is.
+    bool checking = false;
+    double checkProgress = 0;
+    // "waiting", "nothing", "signal", "found", "past", "checking", "checked" or "other"
+    std::string phase;
+    // What it means and what to do.
+    std::string title;
+    std::string text;
+    // "Astra 19.2°E", "11494 MHz, horizontal"
+    std::string satellite;
+    std::string transponder;
+    int input = 1;
+    // In percent. Level and quality are both 0 without a report from the server.
+    int level = 0;
+    int quality = 0;
+    int best = 0;
+};
+
 struct ScanChoice
 {
     std::string value;
@@ -231,7 +253,7 @@ struct ScanOptions
 };
 
 enum Change : int { ServersChanged = 1, ChannelsChanged = 2, StatusChanged = 4, GuideChanged = 8, ScanChanged = 16,
-                    RecordingsChanged = 32, LogosChanged = 64 };
+                    RecordingsChanged = 32, LogosChanged = 64, FinderChanged = 128 };
 
 // Called on Qt's thread with the Change flags that are new since the
 // last call.
@@ -314,6 +336,19 @@ void setAntenna(int src, AntennaInput input);
 void setInputCount(int count);
 // Tries each input; what is found goes into the antenna setup.
 bool detectSatellites();
+
+FinderState finderState();
+// The transponders of a satellite, the ones likely to be on air first.
+std::vector<std::string> finderTransponders(int orbital);
+// transponder is a place in that list. Stops playback, because it needs a
+// tuner. False when it can't start.
+bool startFinder(int input, int orbital, int transponder);
+void stopFinder();
+// Lets go of the tuner while the app is in the background.
+void pauseFinder(bool paused);
+void resetFinderBest();
+// Tries the known satellites, which takes up to a minute.
+void checkSatellite();
 
 // Running first, then planned by time, then the finished ones newest first.
 std::vector<RecordingItem> recordings();

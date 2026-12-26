@@ -46,6 +46,7 @@ qt_add_library(qsatip_core STATIC
     src/teletextmodel.cpp src/teletextmodel.h
     src/logos.cpp src/logos.h
     src/scancontroller.cpp src/scancontroller.h
+    src/signalfinder.cpp src/signalfinder.h
     src/player.h
     src/servermodel.cpp src/servermodel.h
     src/tvcontroller.cpp src/tvcontroller.h

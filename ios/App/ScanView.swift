@@ -365,3 +365,10 @@ struct AntennaView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 }
+
+            Section {
+                NavigationLink("Signal Finder") { FinderView() }
+                    .disabled(core.scan.running)
+            } footer: {
+                Text("Helps to point the dish.")
+            }

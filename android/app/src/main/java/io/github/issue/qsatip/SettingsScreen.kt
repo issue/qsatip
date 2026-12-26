@@ -96,6 +96,11 @@ private fun SettingsHome(tv: TvState, open: (String) -> Unit) {
                     onClick = { tv.openSearch() },
                     supportingContent = { Text("Finds what the server's antenna or cable receives.") },
                 ) { Text("Search for channels") }
+            if (tv.currentServer != null && "dvbs" in tv.scan.systems)
+                ListItem(
+                    onClick = { tv.openFinder() },
+                    supportingContent = { Text("Helps to point a satellite dish.") },
+                ) { Text("Signal finder") }
             if (tv.manualServers.isNotEmpty()) {
                 SectionHeader("Added by hand")
                 tv.manualServers.forEach { address ->

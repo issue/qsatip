@@ -234,6 +234,22 @@ QJsonObject json(const ScanState &v)
             {"signalQuality", v.signalQuality}};
 }
 
+QJsonObject json(const FinderState &v)
+{
+    return {{"running", v.running},
+            {"checking", v.checking},
+            {"checkProgress", v.checkProgress},
+            {"phase", q(v.phase)},
+            {"title", q(v.title)},
+            {"text", q(v.text)},
+            {"satellite", q(v.satellite)},
+            {"transponder", q(v.transponder)},
+            {"input", v.input},
+            {"level", v.level},
+            {"quality", v.quality},
+            {"best", v.best}};
+}
+
 QJsonObject json(const ScanChoice &v)
 {
     return {{"value", q(v.value)}, {"name", q(v.name)}};
@@ -347,6 +363,14 @@ const QHash<QString, Call> &calls()
          })},
         {"setInputCount", none([](const Args &a) { setInputCount(i(a, 0)); })},
         {"detectSatellites", [](const Args &) { return QJsonValue(detectSatellites()); }},
+        // Signal finder
+        {"finderState", [](const Args &) { return QJsonValue(json(finderState())); }},
+        {"finderTransponders", [](const Args &a) { return QJsonValue(strings(finderTransponders(i(a, 0)))); }},
+        {"startFinder", [](const Args &a) { return QJsonValue(startFinder(i(a, 0), i(a, 1), i(a, 2))); }},
+        {"stopFinder", none([](const Args &) { stopFinder(); })},
+        {"pauseFinder", none([](const Args &a) { pauseFinder(a.at(0).toBool()); })},
+        {"resetFinderBest", none([](const Args &) { resetFinderBest(); })},
+        {"checkSatellite", none([](const Args &) { checkSatellite(); })},
         // Recordings
         {"recordings", [](const Args &) { return array(recordings()); }},
         {"toggleRecording", none([](const Args &) { toggleRecording(); })},

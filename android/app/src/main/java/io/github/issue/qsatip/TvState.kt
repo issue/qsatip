@@ -34,6 +34,8 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
         private set
     var scan by mutableStateOf(ScanState())
         private set
+    var finder by mutableStateOf(FinderState())
+        private set
     var recordings by mutableStateOf(listOf<Recording>())
         private set
     var logos by mutableStateOf(LogoState())
@@ -131,6 +133,10 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
         if (what and Core.SCAN_CHANGED != 0) {
             val state = Core.scanState()
             steps += { scan = state }
+        }
+        if (what and Core.FINDER_CHANGED != 0) {
+            val state = Core.finderState()
+            steps += { finder = state }
         }
         if (what and Core.RECORDINGS_CHANGED != 0) {
             val list = Core.recordings()
@@ -265,6 +271,31 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
     fun detectSatellites() {
         closePlayer()
         Core.detectSatellites()
+    }
+
+    /** The signal finder shows, or what to look for is being chosen. */
+    var finderOpen by mutableStateOf(false)
+        private set
+    /** It beeps, to turn the dish without looking at the phone. */
+    var finderSound by mutableStateOf(settings.getBoolean("finderSound", true))
+        private set
+
+    fun openFinder() { finderOpen = true }
+
+    fun closeFinder() {
+        Core.stopFinder()
+        finderOpen = false
+    }
+
+    /** It needs a tuner, so TV stops. */
+    fun startFinder(input: Int, orbital: Int, transponder: Int) {
+        closePlayer()
+        Core.startFinder(input, orbital, transponder)
+    }
+
+    fun changeFinderSound(on: Boolean) {
+        finderSound = on
+        settings.edit().putBoolean("finderSound", on).apply()
     }
 
     /** Adds it to the first favourites list, made when there is none. */

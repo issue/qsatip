@@ -7,6 +7,7 @@
 #include "logos.h"
 #include "recorder.h"
 #include "scancontroller.h"
+#include "signalfinder.h"
 #include "player.h" // for TvController's QPointer
 #include "servermodel.h"
 #include "tvcontroller.h"
@@ -14,6 +15,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QLoggingCategory>
+#include <QMetaEnum>
 #include <QPointer>
 #include <QSettings>
 #include <QTimer>
@@ -22,6 +24,7 @@
 #include <satip/teletext.h>
 #include <satip/tsbuffer.h>
 
+#include <cctype>
 #include <deque>
 #include <mutex>
 #include <utility>
@@ -309,7 +312,9 @@ void start(ChangeHandler handler, void *context)
         for (auto it = found.begin(); it != found.end(); ++it)
             scan->setAntenna(it.key().toInt(), it.value());
     });
-    c.changed(ServersChanged | ChannelsChanged | StatusChanged | GuideChanged | ScanChanged | RecordingsChanged | LogosChanged);
+    QObject::connect(tv->finder(), &SignalFinder::changed, [] { core().changed(FinderChanged); });
+    c.changed(ServersChanged | ChannelsChanged | StatusChanged | GuideChanged | ScanChanged | RecordingsChanged | LogosChanged
+              | FinderChanged);
 }
 
 std::vector<Server> servers()
@@ -781,6 +786,67 @@ bool detectSatellites()
     for (int src = 1; src <= int(scan->antenna().size()); ++src)
         inputs << src;
     return scan->detectSatellites(inputs);
+}
+
+FinderState finderState()
+{
+    FinderState s;
+    const SignalFinder *finder = core().tv ? core().tv->finder() : nullptr;
+    if (!finder || !finder->running())
+        return s;
+    s.running = true;
+    s.checking = finder->checking();
+    s.checkProgress = finder->checkProgress();
+    s.phase = QMetaEnum::fromType<SignalFinder::Phase>().valueToKey(int(finder->phase()));
+    s.phase[0] = char(std::tolower(uchar(s.phase[0])));
+    s.title = str(finder->title());
+    s.text = str(finder->text());
+    s.satellite = str(finder->satellite());
+    s.transponder = str(finder->transponder());
+    s.input = finder->input();
+    s.level = finder->level();
+    s.quality = finder->quality();
+    s.best = finder->best();
+    return s;
+}
+
+std::vector<std::string> finderTransponders(int orbital)
+{
+    std::vector<std::string> out;
+    if (!core().tv)
+        return out;
+    for (const satip::TuneRequest &t : core().tv->finder()->transponders(orbital))
+        out.push_back(str(SignalFinder::transponderName(t, orbital)));
+    return out;
+}
+
+bool startFinder(int input, int orbital, int transponder)
+{
+    return core().tv && core().tv->finder()->start(input, orbital, transponder);
+}
+
+void stopFinder()
+{
+    if (core().tv)
+        core().tv->finder()->stop();
+}
+
+void pauseFinder(bool paused)
+{
+    if (core().tv)
+        core().tv->finder()->setPaused(paused);
+}
+
+void resetFinderBest()
+{
+    if (core().tv)
+        core().tv->finder()->resetBest();
+}
+
+void checkSatellite()
+{
+    if (core().tv)
+        core().tv->finder()->check();
 }
 
 std::vector<RecordingItem> recordings()

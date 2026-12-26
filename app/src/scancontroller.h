@@ -95,6 +95,7 @@ public:
     Q_INVOKABLE void discard();
 
     satip::ChannelList result() const { return m_result; }
+    const satip::ScanTables &tables() const { return m_tables; }
 
 signals:
     void stateChanged();

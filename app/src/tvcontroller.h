@@ -9,6 +9,7 @@
 #include "logos.h"
 #include "recorder.h"
 #include "scancontroller.h"
+#include "signalfinder.h"
 #include "servermodel.h"
 #include "streambroker.h"
 #include "teletextmodel.h"
@@ -93,6 +94,7 @@ public:
     ServerModel *servers() const { return m_servers; }
     ChannelModel *channels() const { return m_channels; }
     ScanController *scan() const { return m_scan; }
+    SignalFinder *finder() const { return m_finder; }
     EpgUpdater *guideUpdate() const { return m_updater; }
     LogoProvider *logos() const { return m_logos; }
     QString channelLogo() const;
@@ -243,6 +245,7 @@ private:
     ChannelStore m_store;
     ChannelModel *m_channels;
     ScanController *m_scan;
+    SignalFinder *m_finder;
     QTimer m_saveTimer;
     EpgStore *m_epg;
     EpgUpdater *m_updater;

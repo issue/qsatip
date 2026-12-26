@@ -72,6 +72,29 @@ struct ScanStateItem {
     var transponderCount = 0
     var found: [String] = []
     var locked = false
+    /// In percent. Both 0 without a report from the server.
+    var signalLevel = 0
+    var signalQuality = 0
+}
+
+/// Pointing a dish: how well one transponder comes in.
+struct FinderItem {
+    var running = false
+    var checking = false
+    var checkProgress = 0.0
+    /// "waiting", "nothing", "signal", "found", "past", "checking", "checked" or "other"
+    var phase = ""
+    var title = ""
+    var text = ""
+    var satellite = ""
+    var transponder = ""
+    var input = 1
+    /// In percent. Level and quality are both 0 without a report from the server.
+    var level = 0
+    var quality = 0
+    var best = 0
+
+    var reported: Bool { level > 0 || quality > 0 }
 }
 
 struct ScanChoiceItem: Identifiable, Hashable {
@@ -176,6 +199,7 @@ final class TvCore: ObservableObject {
     @Published private(set) var scan = ScanStateItem()
     /// The channel search goes on when the user leaves the app.
     @Published private(set) var scanInBackground = false
+    @Published private(set) var finder = FinderItem()
     /// Per input from 1: the orbital position it receives, nil when unused.
     @Published private(set) var antenna: [Int?] = []
     /// Goes up whenever the guide has new data, for views to fetch again.
@@ -346,7 +370,7 @@ final class TvCore: ObservableObject {
 
     /// iOS pauses the app when the screen locks, and these take minutes.
     private func updateIdleTimer() {
-        let busy = guideUpdate.running || scan.running || scan.detecting
+        let busy = guideUpdate.running || scan.running || scan.detecting || finder.running
         if UIApplication.shared.isIdleTimerDisabled != busy { UIApplication.shared.isIdleTimerDisabled = busy }
     }
 
@@ -395,6 +419,22 @@ final class TvCore: ObservableObject {
         player.stop()
         if qsatip.detectSatellites() { scanWork.begin(title: "Detecting satellites") }
     }
+
+    /// The transponders of a satellite, the ones likely to be on air first.
+    func finderTransponders(_ orbital: Int) -> [String] {
+        qsatip.finderTransponders(Int32(orbital)).map { String($0) }
+    }
+    /// Stops playback first: it needs a tuner.
+    func startFinder(input: Int, orbital: Int, transponder: Int) {
+        stop()
+        try? AVAudioSession.sharedInstance().setActive(true)
+        _ = qsatip.startFinder(Int32(input), Int32(orbital), Int32(transponder))
+    }
+    func stopFinder() { qsatip.stopFinder() }
+    func pauseFinder(_ paused: Bool) { qsatip.pauseFinder(paused) }
+    func resetFinderBest() { qsatip.resetFinderBest() }
+    /// Tries the known satellites, which takes up to a minute.
+    func checkSatellite() { qsatip.checkSatellite() }
 
     static let firstFavouriteView = Int(qsatip.FirstFavouriteView)
     var favouriteLists: [String] { Array(channelViews.dropFirst(Self.firstFavouriteView)) }
@@ -607,6 +647,15 @@ final class TvCore: ObservableObject {
                 locked: s.locked)
             antenna = qsatip.antenna().map { $0.used ? Int($0.orbital) : nil }
             if !s.running { scanWork.end() }
+            updateIdleTimer()
+        }
+        if changes & Int(qsatip.FinderChanged.rawValue) != 0 {
+            let f = qsatip.finderState()
+            finder = FinderItem(
+                running: f.running, checking: f.checking, checkProgress: f.checkProgress, phase: String(f.phase),
+                title: String(f.title), text: String(f.text), satellite: String(f.satellite),
+                transponder: String(f.transponder), input: Int(f.input), level: Int(f.level),
+                quality: Int(f.quality), best: Int(f.best))
             updateIdleTimer()
         }
         if changes & Int(qsatip.LogosChanged.rawValue) != 0 {

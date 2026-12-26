@@ -61,6 +61,9 @@ struct SettingsView: View {
                 if let server = core.currentServer {
                     Section {
                         Button("Search for Channels") { scanning = true }
+                        if core.scan.systems.contains("dvbs") {
+                            NavigationLink("Signal Finder") { FinderView() }
+                        }
                     } header: {
                         Text("Channels")
                     } footer: {
