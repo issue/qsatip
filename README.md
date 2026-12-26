@@ -25,6 +25,8 @@ Packages are on the [releases page](https://github.com/issue/qsatip/releases).
   or file manager first. Phones take `arm64`. Many TVs run 32-bit Android and need `arm32`; if one doesn't
   install, take the other.
 - **iPhone and iPad** (iOS 18 or later): join the beta on [TestFlight](https://testflight.apple.com/join/TDcg8ya9).
+  The app may not find your server by itself yet, as Apple still has to allow the search. Add it by its
+  IP address in Settings.
 
 ## Build
 
