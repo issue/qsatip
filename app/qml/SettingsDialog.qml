@@ -17,6 +17,7 @@ ToolWindow {
 
     required property TvPlayer player
     signal serverDetailsRequested(int row)
+    signal scanRequested()
 
     property var languages: player.languageChoices()
     property var audioDevices: []
@@ -86,9 +87,9 @@ ToolWindow {
         color: Theme.muted
     }
 
-    readonly property var sections: [qsTr("General"), qsTr("Playback"), qsTr("Servers"), qsTr("Antenna"),
+    readonly property var sections: [qsTr("General"), qsTr("Playback"), qsTr("Servers"), qsTr("Search for channels"),
                                       qsTr("Recording"), qsTr("Logos"), qsTr("Logging"), qsTr("About")]
-    readonly property var sectionIcons: ["settings", "play", "server", "dish", "record", "image", "list", "info"]
+    readonly property var sectionIcons: ["settings", "play", "server", "search", "record", "image", "list", "info"]
 
     // Parts of the app from elsewhere; files name texts in the licenses folder.
     readonly property var qtVersion: Tv.versions().qt
@@ -417,14 +418,16 @@ ToolWindow {
                 Item { Layout.fillHeight: true }
             }
 
-            // Antenna.
+            // Channel search and what it uses.
             Page {
-                Label {
-                    visible: !Tv.scan.systems.includes("dvbs")
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    text: qsTr("The current server has no satellite tuners.")
+                Note { text: qsTr("Finds what the server's antenna or cable receives. TV stops during the search.") }
+                Button {
+                    text: qsTr("Search for channels…")
+                    highlighted: true
+                    enabled: Tv.currentServer >= 0
+                    onClicked: dialog.scanRequested()
                 }
+                Section { text: qsTr("Antenna"); visible: Tv.scan.systems.includes("dvbs") }
                 AntennaSetup {
                     visible: Tv.scan.systems.includes("dvbs")
                     Layout.fillWidth: true

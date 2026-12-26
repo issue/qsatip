@@ -707,6 +707,7 @@ ApplicationWindow {
         id: settingsDialog
         player: player
         onServerDetailsRequested: (row) => serverDialog.openFor(row)
+        onScanRequested: scanDialog.open()
     }
 
     ServerDialog {

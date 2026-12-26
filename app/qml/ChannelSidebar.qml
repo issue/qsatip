@@ -125,7 +125,6 @@ Rectangle {
                     Menu {
                         id: mainMenu
                         y: menuButton.height
-                        MenuItem { text: qsTr("Search for channels…"); onTriggered: sidebar.scanRequested() }
                         MenuItem {
                             text: qsTr("Load the server's channel list")
                             onTriggered: Tv.importServerList()

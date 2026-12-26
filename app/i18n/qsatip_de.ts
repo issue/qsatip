@@ -54,16 +54,16 @@
 <context>
     <name>ChannelSidebar</name>
     <message>
+        <source>Search for channels…</source>
+        <translation>Sendersuche…</translation>
+    </message>
+    <message>
         <source>Looking for servers…</source>
         <translation>Suche nach Servern…</translation>
     </message>
     <message>
         <source>Channel list</source>
         <translation>Senderliste</translation>
-    </message>
-    <message>
-        <source>Search for channels…</source>
-        <translation>Sendersuche…</translation>
     </message>
     <message>
         <source>Server details…</source>
@@ -1344,6 +1344,18 @@
 <context>
     <name>SettingsDialog</name>
     <message>
+        <source>Search for channels…</source>
+        <translation>Sendersuche…</translation>
+    </message>
+    <message>
+        <source>Search for channels</source>
+        <translation>Sendersuche</translation>
+    </message>
+    <message>
+        <source>Finds what the server's antenna or cable receives. TV stops during the search.</source>
+        <translation>Findet, was Antenne oder Kabel des Servers empfangen. Während der Suche läuft kein Fernsehen.</translation>
+    </message>
+    <message>
         <source>Settings</source>
         <translation>Einstellungen</translation>
     </message>
@@ -1534,10 +1546,6 @@
     <message>
         <source>Remove</source>
         <translation>Entfernen</translation>
-    </message>
-    <message>
-        <source>The current server has no satellite tuners.</source>
-        <translation>Der aktuelle Server hat keine Satellitentuner.</translation>
     </message>
     <message>
         <source>Tuning data</source>
