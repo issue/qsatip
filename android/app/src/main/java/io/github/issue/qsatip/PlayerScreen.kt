@@ -53,6 +53,7 @@ import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -89,13 +90,17 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
     var controls by remember { mutableStateOf(true) }
     // Bumped by every touch, so the controls stay while in use.
     var touched by remember { mutableIntStateOf(0) }
-    LaunchedEffect(controls, touched) {
-        if (controls) {
+    // Counts the open menus and the dragged slider.
+    var inUse by remember { mutableIntStateOf(0) }
+    val keep = inUse > 0 || (player.paused && !player.ended)
+    LaunchedEffect(controls, touched, keep) {
+        if (controls && !keep) {
             delay(4000)
             controls = false
         }
     }
     val touch: () -> Unit = { touched++ }
+    val use: (Boolean) -> Unit = { inUse += if (it) 1 else -1 }
     val live = target is PlayerTarget.Live
     var screen by remember { mutableStateOf(IntSize.Zero) }
 
@@ -157,7 +162,7 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
                 val timeline = (player.mode == PlayerMode.TIMESHIFT || player.mode == PlayerMode.FILE) &&
                     player.duration > 0
                 if (timeline) {
-                    Timeline(player, touch)
+                    Timeline(player, touch, use)
                     Spacer(Modifier.height(8.dp))
                 }
                 Row(
@@ -189,9 +194,9 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
                             player.skip(30.0); touch()
                         }
                     if (player.audioTracks.size > 1)
-                        AudioMenu(player, touch)
+                        AudioMenu(player, use)
                     if (player.subtitleTracks.isNotEmpty())
-                        SubtitleMenu(tv, player, touch)
+                        SubtitleMenu(tv, player, use)
                 }
             }
         }
@@ -263,9 +268,10 @@ private fun RoundButton(
 
 /** For timeshift the right end is live; for a recording its end. */
 @Composable
-private fun Timeline(player: TvPlayer, touch: () -> Unit) {
+private fun Timeline(player: TvPlayer, touch: () -> Unit, use: (Boolean) -> Unit) {
     // While the slider is dragged: where it is.
     var scrubbing by remember { mutableStateOf<Float?>(null) }
+    if (scrubbing != null) InUse(use)
     val at = scrubbing?.toDouble() ?: player.position
     Column(Modifier.fillMaxWidth().background(Glass, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) {
         val range = 0f..maxOf(player.duration.toFloat(), 1f)
@@ -273,7 +279,7 @@ private fun Timeline(player: TvPlayer, touch: () -> Unit) {
         slider.value = at.toFloat()
         Slider(
             state = slider,
-            onValueChange = { scrubbing = it; touch() },
+            onValueChange = { scrubbing = it },
             onValueChangeFinished = {
                 scrubbing?.let { player.seek(it.toDouble()) }
                 scrubbing = null
@@ -315,11 +321,19 @@ fun playingSubtitle(tv: TvState, target: PlayerTarget) = when (target) {
     is PlayerTarget.Live -> tv.status.nowTitle
 }
 
+/** Keeps the controls from hiding for as long as it is shown. */
 @Composable
-private fun SubtitleMenu(tv: TvState, player: TvPlayer, touch: () -> Unit) {
+private fun InUse(use: (Boolean) -> Unit) = DisposableEffect(Unit) {
+    use(true)
+    onDispose { use(false) }
+}
+
+@Composable
+private fun SubtitleMenu(tv: TvState, player: TvPlayer, use: (Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    if (open) InUse(use)
     Box {
-        RoundButton(Icons.Filled.Subtitles, "Subtitles", size = 56) { open = true; touch() }
+        RoundButton(Icons.Filled.Subtitles, "Subtitles", size = 56) { open = true }
         DropdownMenu(open, { open = false }) {
             DropdownMenuItem(
                 text = { Text("Off") },
@@ -375,10 +389,11 @@ private fun Subtitles(player: TvPlayer) {
 }
 
 @Composable
-private fun AudioMenu(player: TvPlayer, touch: () -> Unit) {
+private fun AudioMenu(player: TvPlayer, use: (Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
+    if (open) InUse(use)
     Box {
-        RoundButton(Icons.Filled.GraphicEq, "Sound", size = 56) { open = true; touch() }
+        RoundButton(Icons.Filled.GraphicEq, "Sound", size = 56) { open = true }
         DropdownMenu(open, { open = false }) {
             player.audioTracks.forEach { track ->
                 DropdownMenuItem(

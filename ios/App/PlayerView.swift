@@ -11,6 +11,7 @@ struct PlayerView: View {
     @State private var hideTask: Task<Void, Never>?
     // While the slider is dragged: where it is.
     @State private var scrubbing: Double?
+    @State private var menuOpen = false
 
     init(channel: ChannelItem) {
         self.channel = channel
@@ -24,6 +25,11 @@ struct PlayerView: View {
 
     private var hasTimeline: Bool {
         (core.playerMode == .timeshift || core.playerMode == .file) && core.duration > 0
+    }
+
+    /// The controls stay while in use and while paused; a tap still hides them.
+    private var keepControls: Bool {
+        menuOpen || scrubbing != nil || (core.status.paused && !core.ended)
     }
 
     var body: some View {
@@ -62,6 +68,7 @@ struct PlayerView: View {
             }
         })
         .onAppear { scheduleHide() }
+        .onChange(of: keepControls) { scheduleHide() }
         // Glass on a black picture: light mode would make the controls grey.
         .environment(\.colorScheme, .dark)
         .statusBarHidden(!controlsShown)
@@ -190,44 +197,22 @@ struct PlayerView: View {
         }
 
         if core.audioTracks.count > 1 {
-            Menu {
-                Picker("Sound", selection: Binding(
-                    get: { core.selectedAudio },
-                    set: { index in
-                        if let track = core.audioTracks.first(where: { $0.streamIndex == index }) {
-                            core.selectAudio(track)
-                        }
-                    })) {
-                    ForEach(core.audioTracks, id: \.streamIndex) { track in
-                        Text(track.title).tag(track.streamIndex)
-                    }
+            TrackMenu(label: "Sound", icon: "waveform",
+                      tracks: core.audioTracks.map { .init(id: $0.streamIndex, title: $0.title) },
+                      selected: core.selectedAudio, isOpen: $menuOpen) { index in
+                if let track = core.audioTracks.first(where: { $0.streamIndex == index }) {
+                    core.selectAudio(track)
                 }
-            } label: {
-                Image(systemName: "waveform")
-                    .font(.title2)
-                    .frame(width: 56, height: 56)
             }
-            .glassButton()
         }
 
         if !core.subtitleTracks.isEmpty {
-            Menu {
-                Picker("Subtitles", selection: Binding(
-                    get: { core.selectedSubtitles },
-                    set: { id in
-                        core.selectSubtitles(core.subtitleTracks.first { $0.trackId == id })
-                    })) {
-                    Text("Off").tag(-1)
-                    ForEach(core.subtitleTracks, id: \.trackId) { track in
-                        Text(track.title).tag(track.trackId)
-                    }
-                }
-            } label: {
-                Image(systemName: core.selectedSubtitles >= 0 ? "captions.bubble.fill" : "captions.bubble")
-                    .font(.title2)
-                    .frame(width: 56, height: 56)
+            TrackMenu(label: "Subtitles", icon: core.selectedSubtitles >= 0 ? "captions.bubble.fill" : "captions.bubble",
+                      tracks: [.init(id: -1, title: String(localized: "Off"))]
+                          + core.subtitleTracks.map { .init(id: $0.trackId, title: $0.title) },
+                      selected: core.selectedSubtitles, isOpen: $menuOpen) { id in
+                core.selectSubtitles(core.subtitleTracks.first { $0.trackId == id })
             }
-            .glassButton()
         }
 
         if core.status.hasSignal && recording == nil {
@@ -307,7 +292,7 @@ struct PlayerView: View {
 
     private func scheduleHide() {
         hideTask?.cancel()
-        if Demo.on { return }
+        if Demo.on || keepControls { return }
         hideTask = Task {
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
