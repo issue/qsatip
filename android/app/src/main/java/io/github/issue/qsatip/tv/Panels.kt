@@ -162,6 +162,8 @@ private fun SettingRows(settings: List<Setting>, at: Int, active: Boolean) {
     Follow(list, at)
     LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 27.dp)) {
         itemsIndexed(settings) { i, setting ->
+            if (setting.heading.isNotEmpty())
+                Line(setting.heading, Hint, 13.sp, FontWeight.Medium, Modifier.padding(start = 14.dp, top = 14.dp, bottom = 6.dp))
             FocusRow(active && i == at.coerceAtMost(settings.lastIndex), false, 52.dp) { colour ->
                 Column {
                     Line(setting.name, colour, 15.sp, FontWeight.Medium)

@@ -42,7 +42,8 @@ class Picker(
     val onPick: (Int) -> Unit,
 )
 
-class Setting(val name: String, val value: String, val onOk: () -> Unit)
+/** [heading] is shown above the first one of a group. */
+class Setting(val name: String, val value: String, val heading: String = "", val onOk: () -> Unit)
 
 /** Asks for a number, such as a frequency. */
 class NumberQuestion(val title: String, val label: String, val value: String, val onDone: (String) -> Unit)
@@ -846,30 +847,12 @@ class TvUi(
                 val addresses = tv.manualServers
                 ask(Picker("Remove a server", addresses) { Core.removeManualServer(addresses[it]) })
             })
-        choice("Start with", startChoices, startWith) { startWith = it; settingsVersion++ }
-        choice("Receive via", listOf("RTP over UDP", "RTP over TCP", "HTTP"), tv.transport,
-            "Try another one when the picture often breaks up. Applies from the next channel.") { tv.changeTransport(it) }
-        val minutes = listOf(0, 15, 30, 60)
-        choice("Pause and go back in live TV", minutes.map { if (it == 0) "Off" else "Up to $it min" },
-            minutes.indexOf(tv.timeshiftMinutes).coerceAtLeast(0),
-            "Uses part of the TV's free space. Applies from the next channel.") { tv.changeTimeshift(minutes[it]) }
-        val pads = (listOf(0, 1, 2, 3, 5, 10, 15, 20, 30) + tv.padBefore + tv.padAfter).distinct().sorted()
-        choice("Start recordings early", pads.map { "$it min" }, pads.indexOf(tv.padBefore)) {
-            tv.setPadding(pads[it], tv.padAfter)
-        }
-        choice("End recordings late", pads.map { "$it min" }, pads.indexOf(tv.padAfter)) {
-            tv.setPadding(tv.padBefore, pads[it])
-        }
-        val at = tv.storages.indexOfFirst { it.folder == tv.recordingFolder }
-        add(Setting("Save recordings on", if (at < 0 && tv.recordingFolder.isNotEmpty())
-            "Drive not connected, using the TV's storage" else tv.storages.getOrNull(at)?.let(::describe).orEmpty()) {
-            ask(Picker("Save recordings on", tv.storages.map(::describe), at,
-                if (tv.storages.size > 1) "Recordings made so far stay where they are."
-                else "Connect a USB drive to the TV to choose it here.") { tv.changeStorage(tv.storages[it]) })
+        if (tv.currentServer != null)
+            add(Setting("Search for channels", "Finds what the antenna or cable receives") { open(Screen.SCAN) })
+        add(Setting("Channels from the server", "Read its list again") {
+            Core.importServerList()
+            say("Reading the server's channels")
         })
-        if (!tv.recordsWhileClosed)
-            add(Setting("Record with QSatIP closed", "Not allowed yet") { askRecordWhileClosed() })
-        add(Setting("Channel logos", if (tv.logos.enabled) "On" else "Off") { Core.setLogosEnabled(!tv.logos.enabled) })
         if (tv.guideUpdate.running)
             add(Setting("Updating the guide, ${(tv.guideUpdate.progress * 100).toInt()} %", "OK to stop") {
                 Core.cancelGuideUpdate()
@@ -879,13 +862,32 @@ class TvUi(
                 ask(Picker("Update the guide?", listOf("Update", "Not now"),
                     text = "This takes a few minutes. TV stops meanwhile.") { if (it == 0) tv.updateGuide() })
             })
-        if (tv.currentServer != null)
-            add(Setting("Search for channels", "Finds what the antenna or cable receives") { open(Screen.SCAN) })
-        add(Setting("Channels from the server", "Read its list again") {
-            Core.importServerList()
-            say("Reading the server's channels")
+        choice("Start with", startChoices, startWith) { startWith = it; settingsVersion++ }
+        add(Setting("Channel logos", if (tv.logos.enabled) "On" else "Off") { Core.setLogosEnabled(!tv.logos.enabled) })
+        val at = tv.storages.indexOfFirst { it.folder == tv.recordingFolder }
+        add(Setting("Save recordings on", if (at < 0 && tv.recordingFolder.isNotEmpty())
+            "Drive not connected, using the TV's storage" else tv.storages.getOrNull(at)?.let(::describe).orEmpty(),
+            heading = "Recordings") {
+            ask(Picker("Save recordings on", tv.storages.map(::describe), at,
+                if (tv.storages.size > 1) "Recordings made so far stay where they are."
+                else "Connect a USB drive to the TV to choose it here.") { tv.changeStorage(tv.storages[it]) })
         })
-        add(Setting("Licenses", "GPL-3.0-or-later, and the parts from elsewhere") { wantedScreen = Screen.LICENSES })
+        val pads = (listOf(0, 1, 2, 3, 5, 10, 15, 20, 30) + tv.padBefore + tv.padAfter).distinct().sorted()
+        choice("Start recordings early", pads.map { "$it min" }, pads.indexOf(tv.padBefore)) {
+            tv.setPadding(pads[it], tv.padAfter)
+        }
+        choice("End recordings late", pads.map { "$it min" }, pads.indexOf(tv.padAfter)) {
+            tv.setPadding(tv.padBefore, pads[it])
+        }
+        if (!tv.recordsWhileClosed)
+            add(Setting("Record with QSatIP closed", "Not allowed yet") { askRecordWhileClosed() })
+        val minutes = listOf(0, 15, 30, 60)
+        choice("Pause and go back in live TV", minutes.map { if (it == 0) "Off" else "Up to $it min" },
+            minutes.indexOf(tv.timeshiftMinutes).coerceAtLeast(0),
+            "Uses part of the TV's free space. Applies from the next channel.", heading = "Advanced") { tv.changeTimeshift(minutes[it]) }
+        choice("Receive via", listOf("RTP over UDP", "RTP over TCP", "HTTP"), tv.transport,
+            "Try another one when the picture often breaks up. Applies from the next channel.") { tv.changeTransport(it) }
+        add(Setting("Licenses", "GPL-3.0-or-later, and the parts from elsewhere", heading = "About") { wantedScreen = Screen.LICENSES })
     }
 
     private fun describe(storage: Storage) =
@@ -896,8 +898,9 @@ class TvUi(
         private set
 
     private fun MutableList<Setting>.choice(
-        name: String, values: List<String>, selected: Int, text: String = "", onPick: (Int) -> Unit,
-    ) = add(Setting(name, values.getOrElse(selected) { "" }) { ask(Picker(name, values, selected, text, onPick)) })
+        name: String, values: List<String>, selected: Int, text: String = "", heading: String = "",
+        onPick: (Int) -> Unit,
+    ) = add(Setting(name, values.getOrElse(selected) { "" }, heading) { ask(Picker(name, values, selected, text, onPick)) })
 
     private fun settingsKey(key: Key) {
         val list = settings()
