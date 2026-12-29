@@ -2,35 +2,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
 
-/// A button of the player with a menu to choose a track from. SwiftUI's Menu
-/// doesn't tell when it is open, and the controls must not hide then.
-struct TrackMenu: View {
+/// A menu button that reports when it is open; SwiftUI's Menu doesn't.
+struct PlayerMenu: View {
     struct Track {
-        let id: Int
         let title: String
+        let on: Bool
+        let select: () -> Void
     }
 
     let label: LocalizedStringResource
     let icon: String
-    let tracks: [Track]
-    let selected: Int
     @Binding var isOpen: Bool
-    let select: (Int) -> Void
+    let tracks: [Track]
+    /// Shown as a disabled item.
+    var note = ""
 
     var body: some View {
-        Button {} label: {
-            Image(systemName: icon)
-                .font(.title2)
-                .frame(width: 56, height: 56)
-        }
-        .glassButton()
-        .accessibilityHidden(true)
-        .overlay { MenuButton(menu: self) }
+        Image(systemName: icon)
+            .font(.body.weight(.semibold))
+            .frame(width: 44, height: 44)
+            .accessibilityHidden(true)
+            .overlay { MenuButton(menu: self) }
     }
 }
 
 private struct MenuButton: UIViewRepresentable {
-    let menu: TrackMenu
+    let menu: PlayerMenu
 
     final class Button: UIButton {
         var onOpen: ((Bool) -> Void)?
@@ -60,11 +57,18 @@ private struct MenuButton: UIViewRepresentable {
     func updateUIView(_ button: Button, context: Context) {
         let isOpen = menu.$isOpen
         button.onOpen = { isOpen.wrappedValue = $0 }
-        let select = menu.select
-        button.menu = UIMenu(title: String(localized: menu.label), options: .singleSelection,
-                             children: menu.tracks.map { track in
-            UIAction(title: track.title, state: track.id == menu.selected ? .on : .off) { _ in select(track.id) }
-        })
+        // Don't rebuild an open menu on every signal update.
+        if isOpen.wrappedValue { return }
+        var items: [UIMenuElement] = menu.tracks.map { track in
+            UIAction(title: track.title, state: track.on ? .on : .off) { _ in track.select() }
+        }
+        if !menu.note.isEmpty {
+            items.append(UIMenu(options: .displayInline, children: [
+                UIAction(title: menu.note, image: UIImage(systemName: "antenna.radiowaves.left.and.right"),
+                         attributes: .disabled) { _ in },
+            ]))
+        }
+        button.menu = UIMenu(title: String(localized: menu.label), children: items)
     }
 
     // The track list can go away with its menu open, as on a channel change.

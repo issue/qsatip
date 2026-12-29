@@ -229,7 +229,7 @@ final class TvCore: ObservableObject {
         }
     }
     /// The picture fills the screen in landscape, cut at the edges.
-    var fillScreen = UserDefaults.standard.bool(forKey: "fillScreen") {
+    @Published var fillScreen = UserDefaults.standard.bool(forKey: "fillScreen") {
         didSet {
             UserDefaults.standard.set(fillScreen, forKey: "fillScreen")
             videoView.fill = fillScreen

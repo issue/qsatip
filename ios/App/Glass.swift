@@ -5,20 +5,11 @@ import SwiftUI
 // Liquid Glass from iOS 26 on, the frosted material before.
 extension View {
     @ViewBuilder
-    func glassBackground<S: Shape>(in shape: S) -> some View {
+    func glassBackground<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
         if #available(iOS 26, *) {
-            glassEffect(.regular, in: shape)
+            glassEffect(.regular.interactive(interactive), in: shape)
         } else {
             background(.ultraThinMaterial, in: shape)
-        }
-    }
-
-    @ViewBuilder
-    func glassButton() -> some View {
-        if #available(iOS 26, *) {
-            buttonStyle(.glass).buttonBorderShape(.circle)
-        } else {
-            buttonStyle(.bordered).buttonBorderShape(.circle)
         }
     }
 }
