@@ -204,7 +204,6 @@ jobs:
           version: ${{ env.QT_VERSION }}
           target: android
           arch: android_arm64_v8a
-          autodesktop: true
           cache: true
       # For TVs with 32-bit Android; it goes next to the 64-bit Qt.
       - uses: jurplel/install-qt-action@v4
