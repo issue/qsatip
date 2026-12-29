@@ -1664,8 +1664,8 @@
         <translation>Protokoll in eine Datei schreiben</translation>
     </message>
     <message>
-        <source>Turn on the detailed log only when asked for it. The file starts with the next start of the app and is written anew each time:</source>
-        <translation>Das ausführliche Protokoll nur einschalten, wenn danach gefragt wird. Die Datei beginnt beim nächsten Start der App und wird jedes Mal neu geschrieben:</translation>
+        <source>Turn on the detailed log only when asked for it. The file is written anew at each start:</source>
+        <translation>Das ausführliche Protokoll nur einschalten, wenn danach gefragt wird. Die Datei wird bei jedem Start neu geschrieben:</translation>
     </message>
     <message>
         <source>Open folder</source>

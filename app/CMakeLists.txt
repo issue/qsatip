@@ -39,6 +39,7 @@ endif()
 qt_add_library(qsatip_core STATIC
     src/channelmodel.cpp src/channelmodel.h
     src/channelstore.cpp src/channelstore.h
+    src/logfile.cpp src/logfile.h
     src/epgstore.cpp src/epgstore.h
     src/epgupdater.cpp src/epgupdater.h
     src/streambroker.cpp src/streambroker.h

@@ -566,9 +566,9 @@ ToolWindow {
                 Switch {
                     text: qsTr("Write the log to a file")
                     checked: logSettings.file
-                    onToggled: logSettings.file = checked
+                    onToggled: { logSettings.file = checked; Tv.setLogFile(checked) }
                 }
-                Note { text: qsTr("Turn on the detailed log only when asked for it. The file starts with the next start of the app and is written anew each time:") }
+                Note { text: qsTr("Turn on the detailed log only when asked for it. The file is written anew at each start:") }
                 RowLayout {
                     Label {
                         text: Tv.logFilePath()

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "tvcontroller.h"
 
+#include "logfile.h"
 #include "player.h"
 
 #include <QCoreApplication>
@@ -314,7 +315,12 @@ void TvController::setDetailedLog(bool on)
 
 QString TvController::logFilePath()
 {
-    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/qsatip.log");
+    return ::logFilePath();
+}
+
+void TvController::setLogFile(bool on)
+{
+    writeLogFile(on);
 }
 
 QString TvController::licenseText(const QString &name)

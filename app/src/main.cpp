@@ -1,15 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Baris Altuncay
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "logfile.h"
+
 #include <satip/version.h>
 
 #include <QCommandLineParser>
-#include <QDateTime>
-#include <QDir>
-#include <QFile>
 #include <QLoggingCategory>
-#include <QMutex>
 #include <QSettings>
-#include <QStandardPaths>
 #include <QGuiApplication>
 #include <QIcon>
 #ifdef QSATIP_WIDGETS
@@ -34,42 +31,14 @@ namespace {
 
 std::atomic<bool> quitRequested{false};
 
-QFile *logFile = nullptr;
-QtMessageHandler defaultHandler = nullptr;
-
-void writeLog(QtMsgType type, const QMessageLogContext &context, const QString &message)
-{
-    static QMutex mutex;
-    {
-        QMutexLocker lock(&mutex);
-        static const char *const names[] = {"debug", "warning", "critical", "fatal", "info"};
-        const QString line = QStringLiteral("%1 %2 %3: %4\n")
-                                 .arg(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz")),
-                                      QLatin1String(names[qBound(0, int(type), 4)]),
-                                      QLatin1String(context.category ? context.category : "default"), message);
-        logFile->write(line.toUtf8());
-        logFile->flush();
-    }
-    defaultHandler(type, context, message);
-}
-
 // For bug reports: debug output of the satip and app categories, and a file.
 void setUpLogging()
 {
     QSettings settings;
     if (settings.value(QStringLiteral("log/debug")).toBool())
         QLoggingCategory::setFilterRules(QStringLiteral("satip.*.debug=true\nqsatip.*.debug=true"));
-    if (!settings.value(QStringLiteral("log/file")).toBool())
-        return;
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    QDir().mkpath(dir);
-    logFile = new QFile(dir + QStringLiteral("/qsatip.log"));
-    if (!logFile->open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
-        delete logFile;
-        logFile = nullptr;
-        return;
-    }
-    defaultHandler = qInstallMessageHandler(writeLog);
+    if (settings.value(QStringLiteral("log/file")).toBool())
+        writeLogFile(true);
 }
 
 void onQuitSignal(int)

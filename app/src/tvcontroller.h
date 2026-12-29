@@ -169,6 +169,7 @@ public:
     // Where the log file goes when it is switched on.
     Q_INVOKABLE static QString logFilePath();
     Q_INVOKABLE static void setDetailedLog(bool on);
+    Q_INVOKABLE static void setLogFile(bool on);
     // A licence text from the licenses folder, by its file name without .txt.
     Q_INVOKABLE static QString licenseText(const QString &name);
     // Versions of qsatip and of the Qt it runs with.
