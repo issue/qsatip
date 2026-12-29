@@ -311,6 +311,8 @@ Item {
                     onMoved: { controls.player.muted = false; controls.player.volume = value }
                     Layout.preferredWidth: 96
                     Layout.rightMargin: 6
+                    palette.windowText: "white"
+                    palette.highlight: Theme.accentText
                     Accessible.name: qsTr("Volume")
                 }
                 BarButton {
