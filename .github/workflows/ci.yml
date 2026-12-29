@@ -167,3 +167,44 @@ jobs:
           path: qsatip-debug-*.apk
           retention-days: 7
           if-no-files-found: error
+
+  # The iOS app for the simulator, unsigned.
+  ios:
+    name: iOS
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      # aqtinstall 3.3 doesn't install Qt 6.12 for iOS either.
+      AQT_SOURCE: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.12.*"
+          target: ios
+          arch: ios_device
+          autodesktop: true
+          aqtsource: ${{ env.AQT_SOURCE }}
+          cache: true
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.12.*"
+          target: ios
+          arch: ios_simulator_arm64
+          aqtsource: ${{ env.AQT_SOURCE }}
+          cache: true
+      # FFmpeg from its source; kept until the script changes.
+      - uses: actions/cache@v5
+        with:
+          path: build-ios-core/ffmpeg
+          key: ios-ffmpeg-${{ hashFiles('ios/build-core.sh') }}
+      - name: Build the core
+        run: ios/build-core.sh "$(dirname "$QT_ROOT_DIR")"
+      - name: Build the app
+        run: |
+          (cd ios && xcodegen generate)
+          xcodebuild -project ios/qsatip.xcodeproj -scheme qsatip -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build-ios-sim \
+            CODE_SIGNING_ALLOWED=NO -quiet build
