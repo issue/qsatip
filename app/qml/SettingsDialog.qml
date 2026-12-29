@@ -599,6 +599,27 @@ ToolWindow {
                     onLinkActivated: link => Qt.openUrlExternally(link)
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
+                Section { text: qsTr("New versions") }
+                Switch {
+                    text: qsTr("Tell me about new versions")
+                    checked: UpdateCheck.choice === UpdateCheck.Yes
+                    onToggled: UpdateCheck.choice = checked ? UpdateCheck.Yes : UpdateCheck.No
+                }
+                Note { text: qsTr("Asks GitHub once a day.") }
+                RowLayout {
+                    spacing: 12
+                    Button {
+                        text: qsTr("Check now")
+                        enabled: !UpdateCheck.checking
+                        onClicked: UpdateCheck.check()
+                    }
+                    Button {
+                        visible: UpdateCheck.newVersion !== ""
+                        text: qsTr("Open download page")
+                        onClicked: Qt.openUrlExternally(UpdateCheck.page)
+                    }
+                    Label { text: UpdateCheck.status; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                }
                 Section { text: qsTr("Licences") }
                 Note { text: qsTr("QSatIP is built with these parts from others. Click one for its licence.") }
                 Repeater {

@@ -1719,6 +1719,26 @@
         <source>Add</source>
         <translation>Hinzufügen</translation>
     </message>
+    <message>
+        <source>New versions</source>
+        <translation>Neue Versionen</translation>
+    </message>
+    <message>
+        <source>Tell me about new versions</source>
+        <translation>Neue Versionen melden</translation>
+    </message>
+    <message>
+        <source>Asks GitHub once a day.</source>
+        <translation>Fragt einmal am Tag bei GitHub nach.</translation>
+    </message>
+    <message>
+        <source>Check now</source>
+        <translation>Jetzt prüfen</translation>
+    </message>
+    <message>
+        <source>Open download page</source>
+        <translation>Download-Seite öffnen</translation>
+    </message>
 </context>
 <context>
     <name>Speaker</name>
@@ -2229,6 +2249,60 @@
     <message>
         <source>Next</source>
         <translation>Weiter</translation>
+    </message>
+</context>
+<context>
+    <name>UpdateBar</name>
+    <message>
+        <source>Should QSatIP tell you about new versions?</source>
+        <translation>Soll QSatIP neue Versionen melden?</translation>
+    </message>
+    <message>
+        <source>QSatIP %1 is out</source>
+        <translation>QSatIP %1 ist da</translation>
+    </message>
+    <message>
+        <source>It asks GitHub once a day. You can change this later in the settings.</source>
+        <translation>Es fragt dafür einmal am Tag bei GitHub nach. Das lässt sich später in den Einstellungen ändern.</translation>
+    </message>
+    <message>
+        <source>You have %1.</source>
+        <translation>Installiert ist %1.</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Nein</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Ja</translation>
+    </message>
+    <message>
+        <source>Open download page</source>
+        <translation>Download-Seite öffnen</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+</context>
+<context>
+    <name>UpdateCheck</name>
+    <message>
+        <source>Checking…</source>
+        <translation>Wird geprüft…</translation>
+    </message>
+    <message>
+        <source>Could not check for a new version.</source>
+        <translation>Die Prüfung auf eine neue Version hat nicht geklappt.</translation>
+    </message>
+    <message>
+        <source>You have the newest version.</source>
+        <translation>Die neueste Version ist installiert.</translation>
+    </message>
+    <message>
+        <source>QSatIP %1 is out.</source>
+        <translation>QSatIP %1 ist da.</translation>
     </message>
 </context>
 </TS>

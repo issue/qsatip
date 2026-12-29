@@ -80,6 +80,7 @@ qt_add_executable(qsatip
     src/theme.cpp src/theme.h
     src/speaker.cpp src/speaker.h
     src/tvplayer.cpp src/tvplayer.h
+    src/updatecheck.cpp src/updatecheck.h
     src/videoview.cpp src/videoview.h
 )
 target_include_directories(qsatip PRIVATE ${PROJECT_SOURCE_DIR}/third_party/miniaudio)
@@ -99,7 +100,7 @@ qt_add_qml_module(qsatip
     VERSION 1.0
     QML_FILES qml/Main.qml qml/NavRail.qml
         qml/ActionButton.qml qml/UpNext.qml qml/PlayerControls.qml qml/ChannelSidebar.qml qml/ScanDialog.qml qml/TextDialog.qml qml/GuidePanel.qml qml/GuideGrid.qml qml/StreamInfo.qml qml/ChannelLogo.qml qml/LogoDialog.qml qml/SettingsDialog.qml qml/ServerDialog.qml
-        qml/RecordingsPage.qml qml/TeletextPanel.qml qml/ChannelOverlay.qml qml/TvMenu.qml qml/WelcomeDialog.qml qml/AntennaSetup.qml qml/TrayIcon.qml qml/Icon.qml qml/IconButton.qml qml/CloseButton.qml qml/ToolWindow.qml qml/LicenseWindow.qml
+        qml/RecordingsPage.qml qml/TeletextPanel.qml qml/ChannelOverlay.qml qml/TvMenu.qml qml/WelcomeDialog.qml qml/AntennaSetup.qml qml/TrayIcon.qml qml/Icon.qml qml/IconButton.qml qml/CloseButton.qml qml/ToolWindow.qml qml/LicenseWindow.qml qml/UpdateBar.qml
 )
 
 # Qt's German texts (buttons, file dialogs), when Qt has them.

@@ -308,6 +308,14 @@ ApplicationWindow {
             SplitView.fillWidth: true
             spacing: 18
 
+        UpdateBar {
+            visible: wanted && !window.bare && !window.tvMode && !welcome.visible
+            Layout.fillWidth: true
+            Layout.margins: 20
+            Layout.bottomMargin: -18
+            onClosed: videoArea.forceActiveFocus()
+        }
+
         Rectangle {
             id: videoArea
             color: "black"
