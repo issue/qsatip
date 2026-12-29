@@ -771,6 +771,8 @@ bool Session::open()
     av_dict_set(&options, "analyzeduration", "1500000", 0);
     // The pictures come with their times, so the frame rate isn't needed.
     av_dict_set(&options, "fpsprobesize", "0", 0);
+    // Don't wait long for streams FFmpeg can't identify.
+    av_dict_set(&options, "max_probe_packets", "10", 0);
     // The timeshift ring has no end to find a length at.
     if (dynamic_cast<RingSource *>(m_input.get()))
         av_dict_set(&options, "skip_estimate_duration_from_pts", "1", 0);
