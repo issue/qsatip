@@ -133,6 +133,31 @@ private slots:
         QCOMPARE(store.channels[0].kind, Channel::Kind::Tv);
     }
 
+    void m3uOrder()
+    {
+        const auto entry = [](const char *name, int pid) {
+            return QByteArray("#EXTINF:0,") + name + "\nrtsp://@#1/?freq=386&msys=dvbc&pids=0," + QByteArray::number(pid) + "\n";
+        };
+        ChannelStore store;
+        store.mergeM3u(parseM3u("#EXTM3U\n" + entry("A", 100) + entry("B", 200) + entry("C", 300)));
+        store.move(2, 0);
+        store.channels[0].name = QStringLiteral("Mine");
+        store.channels[1].hidden = true;
+        store.favourites << FavouriteList{QStringLiteral("Fav"), {store.channels[0].key, store.channels[1].key}};
+        const QStringList favourites = store.favourites.first().keys;
+
+        const auto list = parseM3u("#EXTM3U\n" + entry("D", 400) + entry("B", 200) + entry("A", 100) + entry("C", 300));
+        ChannelStore kept = store;
+        kept.mergeM3u(list);
+        QCOMPARE(names(kept), (QStringList{"Mine", "A", "B", "D"}));
+
+        store.mergeM3u(list, ChannelStore::Order::List);
+        QCOMPARE(names(store), (QStringList{"D", "B", "A", "Mine"}));
+        QVERIFY(store.channels[2].hidden);
+        QVERIFY(store.channels[3].renamed());
+        QCOMPARE(store.favourites.first().keys, favourites);
+    }
+
     void saveAndLoad()
     {
         QTemporaryDir dir;

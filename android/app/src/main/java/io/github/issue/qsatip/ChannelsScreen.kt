@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SortByAlpha
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -29,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -185,19 +187,24 @@ private fun ChannelList(tv: TvState) {
     var newListFor by remember { mutableStateOf<Channel?>(null) }
     var deleting by remember { mutableStateOf<Channel?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    var askingOrder by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    // Merges the server's own list into the saved one.
+    fun load(serverOrder: Boolean) {
+        Core.importServerList(serverOrder)
+        scope.launch {
+            delay(300)
+            repeat(100) { if (tv.status.loadingChannels) delay(100) }
+            refreshing = false
+        }
+    }
 
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = {
-            // Merges the server's own list into the saved one.
             refreshing = true
-            Core.importServerList()
-            scope.launch {
-                delay(300)
-                repeat(100) { if (tv.status.loadingChannels) delay(100) }
-                refreshing = false
-            }
+            if (Core.canKeepOrder()) askingOrder = true else load(false)
         },
     ) {
         LazyColumn(Modifier.fillMaxSize()) {
@@ -221,6 +228,15 @@ private fun ChannelList(tv: TvState) {
         }
     }
 
+    if (askingOrder) {
+        AlertDialog(
+            onDismissRequest = { askingOrder = false; refreshing = false },
+            title = { Text("Load the server's channel list") },
+            text = { Text("Keep your channel order, or use the order of the server's list?") },
+            confirmButton = { TextButton({ askingOrder = false; load(false) }) { Text("Keep my order") } },
+            dismissButton = { TextButton({ askingOrder = false; load(true) }) { Text("Use the server's order") } },
+        )
+    }
     renaming?.let { channel ->
         TextPrompt(
             "Rename channel", channel.name, "Rename",

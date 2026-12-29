@@ -49,6 +49,7 @@ class ChannelStore
 {
 public:
     enum class Source { None, Scan, M3u };
+    enum class Order { Keep, List };
 
     QList<Channel> channels;
     QList<FavouriteList> favourites;
@@ -60,9 +61,10 @@ public:
 
     // Takes the channels of a scan or a list. Channels already known keep
     // their place, name and visibility; new ones go to the end; channels that
-    // are gone are dropped (also from the favourites).
+    // are gone are dropped (also from the favourites). Order::List
+    // sorts them like the list.
     void mergeScan(const satip::ChannelList &list);
-    void mergeM3u(const QList<satip::M3uEntry> &entries);
+    void mergeM3u(const QList<satip::M3uEntry> &entries, Order order = Order::Keep);
 
     // The playable entry, with host and port of the server for scanned channels.
     satip::M3uEntry entry(int index, const QString &host, int rtspPort = 554) const;
@@ -86,5 +88,5 @@ public:
     static QString pathFor(const QString &serverUuid);
 
 private:
-    void merge(QList<Channel> incoming);
+    void merge(QList<Channel> incoming, Order order = Order::Keep);
 };

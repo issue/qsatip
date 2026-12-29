@@ -102,6 +102,22 @@
         <translation>Senderliste des Servers laden</translation>
     </message>
     <message>
+        <source>Keep your channel order, or use the order of the server&apos;s list?</source>
+        <translation>Eigene Reihenfolge behalten oder die Reihenfolge der Serverliste übernehmen?</translation>
+    </message>
+    <message>
+        <source>Keep my order</source>
+        <translation>Meine Reihenfolge behalten</translation>
+    </message>
+    <message>
+        <source>Use the server&apos;s order</source>
+        <translation>Reihenfolge des Servers</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
         <source>Channels</source>
         <translation>Sender</translation>
     </message>

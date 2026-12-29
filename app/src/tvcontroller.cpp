@@ -386,12 +386,17 @@ void TvController::reloadChannels()
     fetchServerList(false);
 }
 
-void TvController::importServerList()
+void TvController::importServerList(bool serverOrder)
 {
-    fetchServerList(true);
+    fetchServerList(true, serverOrder);
 }
 
-void TvController::fetchServerList(bool merge, int attempt)
+bool TvController::canKeepOrder() const
+{
+    return m_store.source == ChannelStore::Source::M3u && !m_store.isEmpty();
+}
+
+void TvController::fetchServerList(bool merge, bool serverOrder, int attempt)
 {
     const ServerInfo *server = m_servers->server(m_currentServer);
     if (!server)
@@ -409,7 +414,7 @@ void TvController::fetchServerList(bool merge, int attempt)
     QNetworkReply *reply = m_nam->get(request);
     const QString uuid = server->uuid;
     const QUrl serverUrl = server->location;
-    connect(reply, &QNetworkReply::finished, this, [this, reply, uuid, serverUrl, merge, attempt] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, uuid, serverUrl, merge, serverOrder, attempt] {
         reply->deleteLater();
         if (uuid != m_serverUuid)
             return;
@@ -417,9 +422,9 @@ void TvController::fetchServerList(bool merge, int attempt)
         // local network access.
         const auto error = reply->error();
         if (error != QNetworkReply::NoError && error < QNetworkReply::ContentAccessDenied && attempt < 2) {
-            QTimer::singleShot(2000, this, [this, uuid, merge, attempt] {
+            QTimer::singleShot(2000, this, [this, uuid, merge, serverOrder, attempt] {
                 if (uuid == m_serverUuid)
-                    fetchServerList(merge, attempt + 1);
+                    fetchServerList(merge, serverOrder, attempt + 1);
             });
             return;
         }
@@ -436,7 +441,7 @@ void TvController::fetchServerList(bool merge, int attempt)
         }
         if (!merge)
             m_store = ChannelStore{};
-        m_store.mergeM3u(entries);
+        m_store.mergeM3u(entries, serverOrder ? ChannelStore::Order::List : ChannelStore::Order::Keep);
         saveStore();
         m_channels->reset();
         emit currentChannelChanged();

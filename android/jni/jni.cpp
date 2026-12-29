@@ -317,7 +317,8 @@ const QHash<QString, Call> &calls()
         {"addServer", none([](const Args &a) { addServer(str(a, 0)); })},
         {"manualServers", [](const Args &) { return QJsonValue(strings(manualServers())); }},
         {"removeManualServer", none([](const Args &a) { removeManualServer(str(a, 0)); })},
-        {"importServerList", none([](const Args &) { importServerList(); })},
+        {"importServerList", none([](const Args &a) { importServerList(b(a, 0)); })},
+        {"canKeepOrder", [](const Args &) { return QJsonValue(canKeepOrder()); }},
         {"transport", [](const Args &) { return QJsonValue(transport()); }},
         {"setTransport", none([](const Args &a) { setTransport(i(a, 0)); })},
         // Channels

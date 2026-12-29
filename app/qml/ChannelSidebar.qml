@@ -127,7 +127,7 @@ Rectangle {
                         y: menuButton.height
                         MenuItem {
                             text: qsTr("Load the server's channel list")
-                            onTriggered: Tv.importServerList()
+                            onTriggered: Tv.canKeepOrder() ? orderDialog.open() : Tv.importServerList()
                         }
                         MenuSeparator {}
                         MenuItem {
@@ -793,6 +793,37 @@ Rectangle {
     LogoDialog {
         id: logoDialog
         parent: Overlay.overlay
+    }
+
+    Dialog {
+        id: orderDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Load the server's channel list")
+        width: Math.min(parent.width - 40, Math.max(460, footer.implicitWidth))
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            // Empty while closed, else wrapping gives a binding loop.
+            text: orderDialog.visible ? qsTr("Keep your channel order, or use the order of the server's list?") : ""
+        }
+        footer: DialogButtonBox {
+            Button {
+                text: qsTr("Keep my order")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+            Button {
+                text: qsTr("Use the server's order")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: { orderDialog.close(); Tv.importServerList(true) }
+            }
+            Button {
+                text: qsTr("Cancel")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+        }
+        onAccepted: Tv.importServerList(false)
     }
 
     FileDialog {

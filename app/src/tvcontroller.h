@@ -173,7 +173,9 @@ public:
     Q_INVOKABLE void addServer(const QString &address);
     Q_INVOKABLE void reloadChannels();
     // Merges the server's M3U list into the channel list.
-    Q_INVOKABLE void importServerList();
+    Q_INVOKABLE void importServerList(bool serverOrder = false);
+    // False after a scan: its keys don't match those of an M3U list.
+    Q_INVOKABLE bool canKeepOrder() const;
     // By file extension: .m3u/.m3u8 (the current view, for other players) or
     // .json (the whole list with favourites). Import replaces the list.
     Q_INVOKABLE bool exportChannels(const QUrl &file);
@@ -212,7 +214,7 @@ private:
     QList<satip::Stream::Options> fallbacksFor(const satip::Stream::Options &options, const satip::TuneRequest &tune) const;
     void applyPins();
     satip::M3uEntry entryFor(int channelIndex) const;
-    void fetchServerList(bool merge, int attempt = 0);
+    void fetchServerList(bool merge, bool serverOrder = false, int attempt = 0);
     void saveStore();
     void startEpgCollection(const satip::TuneRequest &tune);
     void drainEpg();

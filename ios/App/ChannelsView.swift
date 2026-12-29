@@ -18,6 +18,7 @@ struct ChannelsView: View {
     @State private var deleting: ChannelItem?
     @State private var deletingList = false
     @State private var choosingLogo: ChannelItem?
+    @State private var askingOrder = false
 
     private var editing: Bool { editMode.isEditing }
     /// The favourites list shown, if one is.
@@ -91,6 +92,13 @@ struct ChannelsView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             }
+            .alert("Load the Server's Channel List", isPresented: $askingOrder) {
+                Button("Keep My Order") { Task { await core.importServerList(serverOrder: false) } }
+                Button("Use the Server's Order") { Task { await core.importServerList(serverOrder: true) } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Keep your channel order, or use the order of the server's list?")
+            }
             .confirmationDialog("Delete “\(deleting?.name ?? "")” from the channel list?",
                                 isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible) {
@@ -129,7 +137,13 @@ struct ChannelsView: View {
             .onMove(perform: editing && core.canReorder ? { core.moveChannels(from: $0, to: $1) } : nil)
         }
         .listStyle(.plain)
-        .refreshable { await core.importServerList() }
+        .refreshable {
+            if core.canKeepOrder {
+                askingOrder = true
+            } else {
+                await core.importServerList(serverOrder: false)
+            }
+        }
     }
 
     @ViewBuilder private func row(_ channel: ChannelItem) -> some View {

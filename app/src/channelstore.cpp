@@ -101,7 +101,7 @@ void ChannelStore::mergeScan(const ChannelList &list)
     merge(incoming);
 }
 
-void ChannelStore::mergeM3u(const QList<M3uEntry> &entries)
+void ChannelStore::mergeM3u(const QList<M3uEntry> &entries, Order order)
 {
     QList<Channel> incoming;
     QStringList seen;
@@ -113,10 +113,10 @@ void ChannelStore::mergeM3u(const QList<M3uEntry> &entries)
         incoming << c;
     }
     source = Source::M3u;
-    merge(incoming);
+    merge(incoming, order);
 }
 
-void ChannelStore::merge(QList<Channel> incoming)
+void ChannelStore::merge(QList<Channel> incoming, Order order)
 {
     QList<Channel> result;
     QHash<QString, int> incomingIndex;
@@ -144,6 +144,11 @@ void ChannelStore::merge(QList<Channel> incoming)
     for (const Channel &c : std::as_const(incoming)) {
         if (!c.key.isEmpty())
             result << c;
+    }
+    if (order == Order::List) {
+        std::stable_sort(result.begin(), result.end(), [&incomingIndex](const Channel &a, const Channel &b) {
+            return incomingIndex.value(a.key) < incomingIndex.value(b.key);
+        });
     }
     channels = result;
 
