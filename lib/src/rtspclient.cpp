@@ -122,6 +122,7 @@ void RtspClient::onReadyRead()
             const auto cseq = response.cseq();
             if (cseq && *cseq != m_current->cseq) {
                 qCDebug(lcRtsp) << "skipping reply for CSeq" << *cseq << "while waiting for" << m_current->cseq;
+                m_currentGotData = false;
                 break;
             }
             qCDebug(lcRtsp) << m_current->request.method << "->" << response.status << response.reason;
