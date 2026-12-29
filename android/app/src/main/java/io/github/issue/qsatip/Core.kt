@@ -245,8 +245,11 @@ object Core {
     /** The server goes from the list, unless discovery still finds it. */
     fun removeManualServer(address: String) = call("removeManualServer", address)
     /** Merges the server's own channel list into the saved one. */
-    fun importServerList(serverOrder: Boolean) = call("importServerList", serverOrder)
-    fun canKeepOrder() = call("canKeepOrder") as Boolean
+    fun importServerList() = call("importServerList")
+    fun askForOrder() = call("askForOrder") as Boolean
+    /** 0 not chosen yet, 1 the user's, 2 the server's. */
+    fun channelOrder() = call("channelOrder") as Int
+    fun setChannelOrder(order: Int) = call("setChannelOrder", order)
     /** 0 RTP over UDP, 1 RTP over TCP, 2 HTTP. */
     fun transport() = call("transport") as Int
     fun setTransport(transport: Int) = call("setTransport", transport)

@@ -41,6 +41,7 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
     var logos by mutableStateOf(LogoState())
         private set
     var transport by mutableIntStateOf(0)
+    var channelOrder by mutableIntStateOf(0)
         private set
     var padBefore by mutableIntStateOf(0)
         private set
@@ -164,6 +165,7 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
 
     private fun settingsChanged() {
         transport = Core.transport()
+        channelOrder = Core.channelOrder()
         padBefore = Core.recordingPadBefore()
         padAfter = Core.recordingPadAfter()
     }
@@ -197,6 +199,11 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
     fun selectSubtitles(track: SubtitleTrack?) {
         player.selectSubtitles(track)
         settings.edit().putString("subtitleLanguage", track?.language ?: "").apply()
+    }
+
+    fun changeChannelOrder(value: Int) {
+        Core.setChannelOrder(value)
+        settingsChanged()
     }
 
     fun changeTransport(value: Int) {

@@ -96,6 +96,10 @@ private fun SettingsHome(tv: TvState, open: (String) -> Unit) {
                     onClick = { tv.openSearch() },
                     supportingContent = { Text("Finds what the server's antenna or cable receives.") },
                 ) { Text("Search for channels") }
+            if (tv.channelOrder != 0)
+                Choice("Channel order when reloading", listOf("My order", "Server's order"), tv.channelOrder - 1) {
+                    tv.changeChannelOrder(it + 1)
+                }
             if (tv.currentServer != null && "dvbs" in tv.scan.systems)
                 ListItem(
                     onClick = { tv.openFinder() },

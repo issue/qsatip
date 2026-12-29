@@ -369,6 +369,8 @@ void ChannelModel::moveRow(int from, int to)
     updateNumbers();
     emit dataChanged(index(0), index(int(m_rows.size()) - 1), {NumberRole, ChannelIndexRole});
     emit changed();
+    if (m_view == AllView)
+        emit sorted();
 }
 
 void ChannelModel::emitRowChanged(int channelIndex)
@@ -410,6 +412,7 @@ void ChannelModel::sortByName()
     m_store->sortByName();
     rebuild();
     emit changed();
+    emit sorted();
 }
 
 void ChannelModel::sortByNumber()
@@ -417,6 +420,7 @@ void ChannelModel::sortByNumber()
     m_store->sortByLcn();
     rebuild();
     emit changed();
+    emit sorted();
 }
 
 bool ChannelModel::isFavourite(int channelIndex, int list) const

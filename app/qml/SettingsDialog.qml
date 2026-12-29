@@ -427,6 +427,14 @@ ToolWindow {
                     enabled: Tv.currentServer >= 0
                     onClicked: dialog.scanRequested()
                 }
+                Section { text: qsTr("Order after loading the server's list"); visible: Tv.channelOrder !== 0 }
+                ComboBox {
+                    visible: Tv.channelOrder !== 0
+                    implicitContentWidthPolicy: ComboBox.WidestText
+                    model: [qsTr("My order"), qsTr("The server's order")]
+                    currentIndex: Math.max(0, Tv.channelOrder - 1)
+                    onActivated: (index) => Tv.channelOrder = index + 1
+                }
                 Section { text: qsTr("Antenna"); visible: Tv.scan.systems.includes("dvbs") }
                 AntennaSetup {
                     visible: Tv.scan.systems.includes("dvbs")

@@ -122,6 +122,8 @@ signals:
     void viewNamesChanged();
     void editingChanged();
     void countChanged();
+    // The user changed the order of all channels.
+    void sorted();
     // The store changed and should be saved.
     void changed();
 

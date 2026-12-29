@@ -191,8 +191,8 @@ private fun ChannelList(tv: TvState) {
     val scope = rememberCoroutineScope()
 
     // Merges the server's own list into the saved one.
-    fun load(serverOrder: Boolean) {
-        Core.importServerList(serverOrder)
+    fun load() {
+        Core.importServerList()
         scope.launch {
             delay(300)
             repeat(100) { if (tv.status.loadingChannels) delay(100) }
@@ -204,7 +204,7 @@ private fun ChannelList(tv: TvState) {
         isRefreshing = refreshing,
         onRefresh = {
             refreshing = true
-            if (Core.canKeepOrder()) askingOrder = true else load(false)
+            if (Core.askForOrder()) askingOrder = true else load()
         },
     ) {
         LazyColumn(Modifier.fillMaxSize()) {
@@ -232,9 +232,9 @@ private fun ChannelList(tv: TvState) {
         AlertDialog(
             onDismissRequest = { askingOrder = false; refreshing = false },
             title = { Text("Load the server's channel list") },
-            text = { Text("Keep your channel order, or use the order of the server's list?") },
-            confirmButton = { TextButton({ askingOrder = false; load(false) }) { Text("Keep my order") } },
-            dismissButton = { TextButton({ askingOrder = false; load(true) }) { Text("Use the server's order") } },
+            text = { Text("Keep your channel order, or use the order of the server's list? You can change this in the settings.") },
+            confirmButton = { TextButton({ askingOrder = false; tv.changeChannelOrder(1); load() }) { Text("Keep my order") } },
+            dismissButton = { TextButton({ askingOrder = false; tv.changeChannelOrder(2); load() }) { Text("Use the server's order") } },
         )
     }
     renaming?.let { channel ->

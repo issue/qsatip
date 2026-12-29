@@ -191,6 +191,36 @@ private slots:
         QCOMPARE(seen, QStringList());
     }
 
+    // Asked once, then remembered. Sorting by hand goes back to the user's order.
+    void channelOrder()
+    {
+        const auto first = [this] {
+            return m_tv->channels()->index(0).data(ChannelModel::NameRole).toString();
+        };
+        QVERIFY(m_tv->askForOrder());
+        m_tv->channels()->setEditing(true);
+        m_tv->channels()->moveRow(0, 2);
+        m_tv->channels()->setEditing(false);
+        QCOMPARE(first(), u"Channel 101"_s);
+        QVERIFY(m_tv->askForOrder());
+
+        m_tv->setChannelOrder(TvController::MyOrder);
+        QVERIFY(!m_tv->askForOrder());
+        QSignalSpy loading(m_tv.get(), &TvController::loadingChannelsChanged);
+        m_tv->importServerList();
+        QTRY_COMPARE(loading.size(), 2);
+        QCOMPARE(first(), u"Channel 101"_s);
+
+        m_tv->setChannelOrder(TvController::ServerOrder);
+        m_tv->importServerList();
+        QTRY_COMPARE(loading.size(), 4);
+        QCOMPARE(first(), u"Channel 100"_s);
+
+        m_tv->channels()->sortByName();
+        QCOMPARE(m_tv->channelOrder(), int(TvController::MyOrder));
+        QCOMPARE(QSettings().value(u"channels/order"_s).toInt(), int(TvController::MyOrder));
+    }
+
     void encryptedAfterChange()
     {
         QVERIFY(start(0));

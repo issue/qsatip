@@ -87,6 +87,10 @@ TvController::TvController(QObject *parent)
         m_saveTimer.start();
         emit currentChannelChanged(); // the number may have moved
     });
+    connect(m_channels, &ChannelModel::sorted, this, [this] {
+        if (m_channelOrder == ServerOrder)
+            setChannelOrder(MyOrder);
+    });
     connect(m_scan, &ScanController::aboutToStart, this, &TvController::stop);
     connect(m_scan, &ScanController::aboutToStart, m_finder, &SignalFinder::stop);
     connect(m_finder, &SignalFinder::aboutToStart, this, [this] {
@@ -105,6 +109,7 @@ TvController::TvController(QObject *parent)
     });
     QSettings settings;
     m_transport = qBound(0, settings.value(QStringLiteral("stream/transport"), int(RtpUdp)).toInt(), 2);
+    m_channelOrder = qBound(0, settings.value(QStringLiteral("channels/order"), int(AskForOrder)).toInt(), 2);
     m_serverUuid = settings.value(QStringLiteral("last/server")).toString();
     m_hadServer = !m_serverUuid.isEmpty();
     // Started hidden for recordings: nothing to watch.
@@ -386,14 +391,25 @@ void TvController::reloadChannels()
     fetchServerList(false);
 }
 
-void TvController::importServerList(bool serverOrder)
+void TvController::setChannelOrder(int order)
 {
-    fetchServerList(true, serverOrder);
+    order = qBound(0, order, 2);
+    if (order == m_channelOrder)
+        return;
+    m_channelOrder = order;
+    QSettings().setValue(QStringLiteral("channels/order"), order);
+    emit channelOrderChanged();
 }
 
-bool TvController::canKeepOrder() const
+void TvController::importServerList()
 {
-    return m_store.source == ChannelStore::Source::M3u && !m_store.isEmpty();
+    fetchServerList(true, m_channelOrder == ServerOrder);
+}
+
+bool TvController::askForOrder() const
+{
+    // After a scan the keys don't match those of an M3U list.
+    return m_channelOrder == AskForOrder && m_store.source == ChannelStore::Source::M3u && !m_store.isEmpty();
 }
 
 void TvController::fetchServerList(bool merge, bool serverOrder, int attempt)

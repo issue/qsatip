@@ -271,9 +271,13 @@ std::vector<std::string> manualServers();
 // The server goes from the list, unless discovery still finds it.
 void removeManualServer(const std::string &address);
 // Merges the server's own channel list into the saved one.
-void importServerList(bool serverOrder);
-// False after a scan or without channels.
-bool canKeepOrder();
+void importServerList();
+// Whether to ask for the channel order before importServerList().
+bool askForOrder();
+// The order after loading the server's list again: 0 not chosen yet,
+// 1 the user's, 2 the server's.
+int channelOrder();
+void setChannelOrder(int order);
 // How RTSP channels are received: 0 RTP over UDP, 1 RTP over TCP, 2 HTTP.
 // Applies from the next channel.
 int transport();

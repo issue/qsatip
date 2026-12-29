@@ -364,15 +364,26 @@ void removeManualServer(const std::string &address)
         core().tv->removeManualServer(QString::fromStdString(address));
 }
 
-void importServerList(bool serverOrder)
+void importServerList()
 {
     if (core().tv)
-        core().tv->importServerList(serverOrder);
+        core().tv->importServerList();
 }
 
-bool canKeepOrder()
+bool askForOrder()
 {
-    return core().tv && core().tv->canKeepOrder();
+    return core().tv && core().tv->askForOrder();
+}
+
+int channelOrder()
+{
+    return core().tv ? core().tv->channelOrder() : 0;
+}
+
+void setChannelOrder(int order)
+{
+    if (core().tv)
+        core().tv->setChannelOrder(order);
 }
 
 int transport()

@@ -43,6 +43,7 @@ class TvController : public QObject
     Q_PROPERTY(LogoProvider *logos READ logos CONSTANT)
     Q_PROPERTY(QString channelLogo READ channelLogo NOTIFY channelLogoChanged)
     // How RTSP channels are received; see Transport.
+    Q_PROPERTY(int channelOrder READ channelOrder WRITE setChannelOrder NOTIFY channelOrderChanged)
     Q_PROPERTY(int transport READ transport WRITE setTransport NOTIFY transportChanged)
     // Manual server addresses, as entered.
     Q_PROPERTY(QStringList manualServers READ manualServers NOTIFY manualServersChanged)
@@ -147,6 +148,10 @@ public:
     Q_INVOKABLE QVariantMap streamInfo();
 
     bool hadServer() const { return m_hadServer; }
+    // The order after loading the server's list again.
+    enum ChannelOrder { AskForOrder, MyOrder, ServerOrder };
+    int channelOrder() const { return m_channelOrder; }
+    void setChannelOrder(int order);
     int transport() const { return m_transport; }
     void setTransport(int transport);
     QStringList manualServers() const;
@@ -173,9 +178,9 @@ public:
     Q_INVOKABLE void addServer(const QString &address);
     Q_INVOKABLE void reloadChannels();
     // Merges the server's M3U list into the channel list.
-    Q_INVOKABLE void importServerList(bool serverOrder = false);
-    // False after a scan: its keys don't match those of an M3U list.
-    Q_INVOKABLE bool canKeepOrder() const;
+    Q_INVOKABLE void importServerList();
+    // Whether to ask for the channel order before importServerList().
+    Q_INVOKABLE bool askForOrder() const;
     // By file extension: .m3u/.m3u8 (the current view, for other players) or
     // .json (the whole list with favourites). Import replaces the list.
     Q_INVOKABLE bool exportChannels(const QUrl &file);
@@ -202,6 +207,7 @@ signals:
     void statsChanged();
     void nowNextChanged();
     void channelLogoChanged();
+    void channelOrderChanged();
     void transportChanged();
     void manualServersChanged();
     void serverPinsChanged();
@@ -252,6 +258,7 @@ private:
     EpgStore *m_epg;
     EpgUpdater *m_updater;
     LogoProvider *m_logos;
+    int m_channelOrder = AskForOrder;
     int m_transport = RtpUdp;
     bool m_hadServer = false;
     QTimer m_guideChangedTimer;

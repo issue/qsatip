@@ -102,8 +102,8 @@
         <translation>Senderliste des Servers laden</translation>
     </message>
     <message>
-        <source>Keep your channel order, or use the order of the server&apos;s list?</source>
-        <translation>Eigene Reihenfolge behalten oder die Reihenfolge der Serverliste übernehmen?</translation>
+        <source>Keep your channel order, or use the order of the server&apos;s list? You can change this in the settings.</source>
+        <translation>Eigene Reihenfolge behalten oder die Reihenfolge der Serverliste übernehmen? Das lässt sich in den Einstellungen ändern.</translation>
     </message>
     <message>
         <source>Keep my order</source>
@@ -1642,6 +1642,18 @@
     <message>
         <source>Automatic (%1)</source>
         <translation>Automatisch (%1)</translation>
+    </message>
+    <message>
+        <source>Order after loading the server&apos;s list</source>
+        <translation>Reihenfolge nach dem Laden der Serverliste</translation>
+    </message>
+    <message>
+        <source>My order</source>
+        <translation>Meine Reihenfolge</translation>
+    </message>
+    <message>
+        <source>The server&apos;s order</source>
+        <translation>Reihenfolge des Servers</translation>
     </message>
     <message>
         <source>Detailed log of the protocol and the app</source>

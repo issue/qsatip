@@ -93,11 +93,11 @@ struct ChannelsView: View {
                 Button("Cancel", role: .cancel) {}
             }
             .alert("Load the Server's Channel List", isPresented: $askingOrder) {
-                Button("Keep My Order") { Task { await core.importServerList(serverOrder: false) } }
-                Button("Use the Server's Order") { Task { await core.importServerList(serverOrder: true) } }
+                Button("Keep My Order") { load(order: 1) }
+                Button("Use the Server's Order") { load(order: 2) }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Keep your channel order, or use the order of the server's list?")
+                Text("Keep your channel order, or use the order of the server's list? You can change this in the settings.")
             }
             .confirmationDialog("Delete “\(deleting?.name ?? "")” from the channel list?",
                                 isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -122,6 +122,11 @@ struct ChannelsView: View {
         }
     }
 
+    private func load(order: Int) {
+        core.channelOrder = order
+        Task { await core.importServerList() }
+    }
+
     private var title: String {
         if core.channelView > 0 && core.channelView < core.channelViews.count {
             return core.channelViews[core.channelView]
@@ -138,10 +143,10 @@ struct ChannelsView: View {
         }
         .listStyle(.plain)
         .refreshable {
-            if core.canKeepOrder {
+            if core.askForOrder {
                 askingOrder = true
             } else {
-                await core.importServerList(serverOrder: false)
+                await core.importServerList()
             }
         }
     }

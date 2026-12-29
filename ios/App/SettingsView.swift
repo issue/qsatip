@@ -71,6 +71,17 @@ struct SettingsView: View {
                     }
                 }
 
+                if core.channelOrder != 0 {
+                    Section {
+                        Picker("Channel Order", selection: $core.channelOrder) {
+                            Text("My Order").tag(1)
+                            Text("Server's Order").tag(2)
+                        }
+                    } footer: {
+                        Text("Used when you reload the channel list.")
+                    }
+                }
+
                 Section {
                     Stepper("Start \(core.padBefore) min early", value: $core.padBefore, in: 0...30)
                     Stepper("End \(core.padAfter) min late", value: $core.padAfter, in: 0...60)

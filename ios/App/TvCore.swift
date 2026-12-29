@@ -334,11 +334,19 @@ final class TvCore: ObservableObject {
     func addServer(_ address: String) { qsatip.addServer(std.string(address)) }
     /// The server goes from the list, unless discovery still finds it.
     func removeManualServer(_ address: String) { qsatip.removeManualServer(std.string(address)) }
-    /// False after a scan or without channels.
-    var canKeepOrder: Bool { qsatip.canKeepOrder() }
+    /// Whether to ask for the channel order before importServerList().
+    var askForOrder: Bool { qsatip.askForOrder() }
+    /// 0 not chosen yet, 1 the user's, 2 the server's.
+    var channelOrder: Int {
+        get { Int(qsatip.channelOrder()) }
+        set {
+            objectWillChange.send()
+            qsatip.setChannelOrder(Int32(newValue))
+        }
+    }
     /// Merges the server's own channel list into the saved one.
-    func importServerList(serverOrder: Bool) async {
-        qsatip.importServerList(serverOrder)
+    func importServerList() async {
+        qsatip.importServerList()
         try? await Task.sleep(for: .milliseconds(300))
         for _ in 0..<100 where status.loadingChannels {
             try? await Task.sleep(for: .milliseconds(100))

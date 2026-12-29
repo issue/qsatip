@@ -850,15 +850,21 @@ class TvUi(
         if (tv.currentServer != null)
             add(Setting("Search for channels", "Finds what the antenna or cable receives") { open(Screen.SCAN) })
         add(Setting("Channels from the server", "Read its list again") {
-            val load = { serverOrder: Boolean ->
-                Core.importServerList(serverOrder)
+            val load = {
+                Core.importServerList()
                 say("Reading the server's channels")
             }
-            if (Core.canKeepOrder())
-                ask(Picker("Channels from the server", listOf("Keep my order", "Use the server's order")) { load(it == 1) })
+            if (Core.askForOrder())
+                ask(Picker("Channels from the server", listOf("Keep my order", "Use the server's order")) {
+                    tv.changeChannelOrder(it + 1)
+                    load()
+                })
             else
-                load(false)
+                load()
         })
+        if (tv.channelOrder != 0)
+            choice("Channel order", listOf("My order", "Server's order"), tv.channelOrder - 1,
+                "Used when the server's list is read again.") { tv.changeChannelOrder(it + 1) }
         if (tv.guideUpdate.running)
             add(Setting("Updating the guide, ${(tv.guideUpdate.progress * 100).toInt()} %", "OK to stop") {
                 Core.cancelGuideUpdate()
