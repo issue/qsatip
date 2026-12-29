@@ -1989,7 +1989,7 @@
     </message>
     <message>
         <source>Tuning…</source>
-        <translation>Wird eingestellt…</translation>
+        <translation>Sender wird geladen…</translation>
     </message>
     <message>
         <source>Live TV</source>
