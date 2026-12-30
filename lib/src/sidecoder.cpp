@@ -28,6 +28,7 @@ struct Decoder::Private
     QHash<quint64, TableState> tables;
     QHash<quint64, int> eitVersions;
     QSet<quint16> pmtPids;
+    QHash<quint16, QSet<quint16>> aitPids; // by program
 
     Private(Callbacks c, const Options &o)
         : callbacks(std::move(c)), options(o), demux([this](const Section &s) { onSection(s); })
@@ -70,7 +71,7 @@ struct Decoder::Private
         case Pid::Tdt:
             return t == TableId::Tdt || t == TableId::Tot;
         default:
-            return t == TableId::Pmt && pmtPids.contains(s.pid);
+            return (t == TableId::Pmt && pmtPids.contains(s.pid)) || (t == TableId::Ait && isAitPid(s.pid));
         }
     }
 
@@ -139,9 +140,27 @@ struct Decoder::Private
         }
         case TableId::Pmt:
             // A PMT is one section.
-            if (auto pmt = parsePmt(sections.first()); pmt && callbacks.pmt)
-                callbacks.pmt(*pmt);
+            if (auto pmt = parsePmt(sections.first())) {
+                updateAitPids(*pmt);
+                if (callbacks.pmt)
+                    callbacks.pmt(*pmt);
+            }
             break;
+        case TableId::Ait: {
+            std::optional<Ait> ait;
+            for (const Section &s : sections) {
+                auto part = parseAit(s);
+                if (!part)
+                    return;
+                if (!ait)
+                    ait = part;
+                else
+                    ait->applications += part->applications;
+            }
+            if (callbacks.ait)
+                callbacks.ait(*ait);
+            break;
+        }
         case TableId::NitActual:
         case TableId::NitOther: {
             std::optional<Nit> nit;
@@ -206,10 +225,18 @@ struct Decoder::Private
         if (!options.pmt)
             return;
         QSet<quint16> next;
-        for (const Pat::Program &program : pat.programs)
+        QSet<quint16> programs;
+        for (const Pat::Program &program : pat.programs) {
             next.insert(program.pmtPid);
+            programs.insert(program.programNumber);
+        }
+        const QList<quint16> known = aitPids.keys();
+        for (quint16 program : known) {
+            if (!programs.contains(program))
+                setAitPids(program, {});
+        }
         for (quint16 pid : std::as_const(pmtPids)) {
-            if (!next.contains(pid) && !isBasePid(pid))
+            if (!next.contains(pid) && !isBasePid(pid) && !isAitPid(pid))
                 demux.removePid(pid);
         }
         for (quint16 pid : std::as_const(next))
@@ -222,6 +249,42 @@ struct Decoder::Private
                 ++it;
         }
         pmtPids = next;
+    }
+
+    void updateAitPids(const Pmt &pmt)
+    {
+        if (!options.ait)
+            return;
+        QSet<quint16> pids;
+        for (const ElementaryStream &es : pmt.streams) {
+            if (es.isAit())
+                pids.insert(es.pid);
+        }
+        setAitPids(pmt.programNumber, pids);
+    }
+
+    // Programs can share one.
+    void setAitPids(quint16 program, const QSet<quint16> &pids)
+    {
+        const QSet<quint16> old = aitPids.take(program);
+        if (!pids.isEmpty())
+            aitPids.insert(program, pids);
+        for (quint16 pid : pids)
+            demux.addPid(pid);
+        for (quint16 pid : old) {
+            if (isAitPid(pid))
+                continue;
+            if (!isBasePid(pid) && !pmtPids.contains(pid))
+                demux.removePid(pid);
+            tables.removeIf([pid](const auto &it) {
+                return quint8(it.key() >> 48) == TableId::Ait && quint16(it.key()) == pid;
+            });
+        }
+    }
+
+    bool isAitPid(quint16 pid) const
+    {
+        return std::any_of(aitPids.begin(), aitPids.end(), [pid](const QSet<quint16> &pids) { return pids.contains(pid); });
     }
 
     static bool isBasePid(quint16 pid)
@@ -250,6 +313,9 @@ void Decoder::reset()
         if (!Private::isBasePid(pid))
             d->demux.removePid(pid);
     }
+    const QList<quint16> programs = d->aitPids.keys();
+    for (quint16 program : programs)
+        d->setAitPids(program, {});
     d->pmtPids.clear();
     d->tables.clear();
     d->eitVersions.clear();
@@ -271,9 +337,11 @@ QList<quint16> Decoder::pids() const
         list << Pid::Eit;
     if (d->options.time)
         list << Pid::Tdt;
-    QList<quint16> pmts(d->pmtPids.begin(), d->pmtPids.end());
-    std::sort(pmts.begin(), pmts.end());
-    for (quint16 pid : pmts) {
+    QList<quint16> more(d->pmtPids.begin(), d->pmtPids.end());
+    for (const QSet<quint16> &pids : std::as_const(d->aitPids))
+        more += pids.values();
+    std::sort(more.begin(), more.end());
+    for (quint16 pid : more) {
         if (!list.contains(pid))
             list << pid;
     }

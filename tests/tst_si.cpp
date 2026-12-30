@@ -357,6 +357,68 @@ private slots:
         QCOMPARE(pmt->streams[4].kind, ElementaryStream::Kind::Teletext);
     }
 
+    void applications()
+    {
+        const auto app = [](int control, int id, const QByteArray &descriptors) {
+            return bytesOf({0, 0, 0, 0x11, 0, id, control}) + loop(descriptors);
+        };
+        const auto http = [](const QByteArray &base) {
+            return descriptor(0x02, bytesOf({0, 3, 1}) + char(base.size()) + base + char(0));
+        };
+        const QByteArray start = descriptor(0x00, bytesOf({5, 0, 0, 1, 1, 1, 0xFF, 7, 1}))
+            + descriptor(0x01, QByteArray("deu") + char(5) + "Start") + http("http://tv.example.org/")
+            + descriptor(0x15, "red/index.html?ch=1");
+        // Only in the broadcast (DSM-CC), and with a broken length inside.
+        const QByteArray carousel = descriptor(0x02, bytesOf({0, 1, 1, 0, 0}));
+        const QByteArray broken = descriptor(0x02, bytesOf({0, 3, 1, 200, 'h'})) + descriptor(0x01, bytesOf({'d', 'e', 'u', 99}));
+        const QByteArray payload = loop({}) + loop(app(1, 10, start) + app(2, 11, carousel) + app(2, 12, broken));
+        const QByteArray table = longSection(0x74, 0x10, 3, 0, 0, payload);
+
+        const auto ait = parseAit(Section{0x200, table});
+        QVERIFY(ait);
+        QCOMPARE(ait->applicationType, Ait::HbbTv);
+        QVERIFY(!ait->test);
+        QCOMPARE(ait->applications.size(), 3);
+        QCOMPARE(ait->applications[0].organisationId, 0x11u);
+        QCOMPARE(ait->applications[0].applicationId, quint16(10));
+        QCOMPARE(ait->applications[0].control, quint8(Application::AutoStart));
+        QCOMPARE(ait->applications[0].priority, quint8(7));
+        QCOMPARE(ait->applications[0].name, QStringLiteral("Start"));
+        QCOMPARE(ait->applications[0].url, QStringLiteral("http://tv.example.org/red/index.html?ch=1"));
+        QVERIFY(ait->applications[1].url.isEmpty());
+        QVERIFY(ait->applications[2].url.isEmpty() && ait->applications[2].name.isEmpty());
+
+        // Cut off anywhere, it must not read past the end.
+        for (int n = 0; n < payload.size(); ++n)
+            parseAit(Section{0x200, longSection(0x74, 0x10, 3, 0, 0, payload.left(n))});
+
+        // The decoder finds it through the PMT, also when two programs share it.
+        QList<Ait> aits;
+        Decoder::Callbacks cb;
+        cb.ait = [&](const Ait &a) { aits << a; };
+        Decoder::Options options;
+        options.ait = true;
+        Decoder decoder(cb, options);
+        int cc0 = 0, cc1 = 0, cc2 = 0, ccAit = 0;
+        const QByteArray stream = bytesOf({0xE1, 0x00, 0xF0, 0x00, 0x05, 0xE2, 0x00}) + loop(descriptor(0x6F, bytesOf({0, 0x10, 0xE3})));
+        const auto pat = [](int version, const QByteArray &programs) { return longSection(0, 1, quint8(version), 0, 0, programs); };
+        const QByteArray one = bytesOf({0, 1, 0xE1, 0x01});
+        const QByteArray two = bytesOf({0, 2, 0xE1, 0x02});
+        decoder.feed(packetize(0x200, {table}, ccAit));
+        QCOMPARE(aits.size(), 0);
+        decoder.feed(packetize(0, {pat(0, one + two)}, cc0));
+        decoder.feed(packetize(0x101, {longSection(2, 1, 0, 0, 0, stream)}, cc1));
+        decoder.feed(packetize(0x102, {longSection(2, 2, 0, 0, 0, stream)}, cc2));
+        QVERIFY(decoder.pids().contains(0x200));
+        decoder.feed(packetize(0x200, {table, table}, ccAit));
+        QCOMPARE(aits.size(), 1);
+        QCOMPARE(aits[0].pid, quint16(0x200));
+        decoder.feed(packetize(0, {pat(1, two)}, cc0));
+        QVERIFY(decoder.pids().contains(0x200));
+        decoder.feed(packetize(0, {pat(2, {})}, cc0));
+        QVERIFY(!decoder.pids().contains(0x200));
+    }
+
     void eventDescriptors()
     {
         QByteArray d = descriptor(0x4D, QByteArray("deu") + char(9) + QByteArray("Tagesscha") + char(5) + "\x05\xDE" "ifa");

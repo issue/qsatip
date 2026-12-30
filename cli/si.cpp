@@ -54,6 +54,18 @@ QString kindName(si::ElementaryStream::Kind kind)
     return QStringLiteral("other");
 }
 
+QString controlName(quint8 control)
+{
+    switch (control) {
+    case si::Application::AutoStart: return QStringLiteral("autostart");
+    case si::Application::Present: return QStringLiteral("present");
+    case si::Application::Destroy: return QStringLiteral("destroy");
+    case si::Application::Kill: return QStringLiteral("kill");
+    case si::Application::Disabled: return QStringLiteral("disabled");
+    }
+    return QStringLiteral("control %1").arg(control);
+}
+
 }
 
 int runSi(QCoreApplication &app, const QStringList &arguments)
@@ -86,10 +98,13 @@ int runSi(QCoreApplication &app, const QStringList &arguments)
     const QString eitMode = parser.value(eitOption);
     si::Decoder::Options options;
     options.eit = !eitMode.isEmpty();
+    options.ait = true;
     options.eitSchedule = eitMode == u"all";
     options.eitOther = options.nitOther = options.sdtOther = parser.isSet(otherOption);
 
     QMap<quint16, si::Pmt> pmts;
+    QMultiMap<quint16, si::Ait> aits; // by PID
+    QHash<quint16, QString> names;
     QMap<QString, si::Event> events; // sorted by service, then start
     si::Decoder::Callbacks callbacks;
     callbacks.pat = [&](const si::Pat &pat) {
@@ -97,10 +112,21 @@ int runSi(QCoreApplication &app, const QStringList &arguments)
             << pat.programs.size() << "\n";
     };
     callbacks.pmt = [&](const si::Pmt &pmt) { pmts.insert(pmt.programNumber, pmt); };
+    callbacks.ait = [&](const si::Ait &ait) {
+        for (auto it = aits.find(ait.pid); it != aits.end() && it.key() == ait.pid; ++it) {
+            if (it->applicationType == ait.applicationType && it->test == ait.test) {
+                *it = ait;
+                return;
+            }
+        }
+        aits.insert(ait.pid, ait);
+    };
     callbacks.sdt = [&](const si::Sdt &sdt) {
         out << "SDT " << (sdt.actual ? "actual" : "other") << "  tsid " << sdt.transportStreamId << "  onid "
             << sdt.originalNetworkId << "  version " << sdt.version << "\n";
         for (const si::Service &s : sdt.services) {
+            if (sdt.actual)
+                names.insert(s.serviceId, s.name);
             out << "  " << qSetFieldWidth(6) << s.serviceId << qSetFieldWidth(0) << "  type " << hex(s.serviceType, 2)
                 << (s.freeCaMode ? "  scrambled" : "") << "  \"" << s.name << "\"  (" << s.providerName << ")\n";
         }
@@ -151,6 +177,23 @@ int runSi(QCoreApplication &app, const QStringList &arguments)
             out << "  pid " << qSetFieldWidth(5) << es.pid << qSetFieldWidth(0) << "  " << hex(es.streamType, 2) << "  "
                 << kindName(es.kind) << " " << es.codec << (es.language.isEmpty() ? "" : " ") << es.language
                 << (es.audioType == 3 ? " (audio description)" : "") << "\n";
+        }
+    }
+    for (const si::Pmt &pmt : std::as_const(pmts)) {
+        for (const si::ElementaryStream &es : pmt.streams) {
+            if (!es.isAit())
+                continue;
+            const QList<si::Ait> tables = aits.values(es.pid);
+            for (const si::Ait &ait : tables) {
+                out << "AIT  program " << pmt.programNumber << " \"" << names.value(pmt.programNumber) << "\""
+                    << (ait.applicationType == si::Ait::HbbTv ? QString() : QStringLiteral("  type ") + hex(ait.applicationType))
+                    << (ait.test ? "  test" : "") << "\n";
+                for (const si::Application &app : ait.applications) {
+                    out << "  " << controlName(app.control) << "  " << hex(app.organisationId) << "/"
+                        << hex(app.applicationId) << "  \"" << app.name << "\"  "
+                        << (app.url.isEmpty() ? QStringLiteral("no address") : app.url) << "\n";
+                }
+            }
         }
     }
     if (!events.isEmpty()) {

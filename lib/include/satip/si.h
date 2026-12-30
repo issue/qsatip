@@ -16,7 +16,7 @@
 #include <optional>
 #include <variant>
 
-// MPEG-2 PSI (ISO/IEC 13818-1) and DVB SI (ETSI EN 300 468).
+// MPEG-2 PSI (ISO/IEC 13818-1), DVB SI (ETSI EN 300 468) and the AIT (ETSI TS 102 809).
 namespace satip::si {
 
 namespace Pid {
@@ -41,6 +41,7 @@ constexpr quint8 EitScheduleFirst = 0x50; // 0x50-0x5F actual, 0x60-0x6F other
 constexpr quint8 EitScheduleLast = 0x6F;
 constexpr quint8 Tdt = 0x70;
 constexpr quint8 Tot = 0x73;
+constexpr quint8 Ait = 0x74;
 }
 
 // CRC-32 of MPEG-2 (polynomial 0x04C11DB7, no reflection). Over a whole
@@ -211,6 +212,8 @@ struct SATIP_EXPORT ElementaryStream
     QString codec;     // "MPEG-2", "H.264", "HEVC", "MPEG audio", "AC-3", "E-AC-3", "AAC", "DVB subtitles", ...
     QString language;  // ISO 639-2 code of the first language, lower case
     quint8 audioType = 0; // from the ISO 639 descriptor: 3 is audio description
+
+    bool isAit() const;
 };
 
 struct SATIP_EXPORT Pmt
@@ -324,6 +327,31 @@ struct SATIP_EXPORT TimeInfo
     QList<TimeOffset> offsets;
 };
 
+// An HbbTV application. The one with autostart opens with the channel, and is
+// what the red button shows.
+struct SATIP_EXPORT Application
+{
+    enum Control : quint8 { AutoStart = 1, Present = 2, Destroy = 3, Kill = 4, Disabled = 7 };
+
+    quint32 organisationId = 0;
+    quint16 applicationId = 0;
+    quint8 control = 0;
+    quint8 priority = 0;
+    QString name;
+    QString url; // empty when it only comes with the broadcast
+};
+
+struct SATIP_EXPORT Ait
+{
+    static constexpr quint16 HbbTv = 0x0010;
+
+    quint16 pid = 0;
+    quint16 applicationType = 0;
+    bool test = false;
+    quint8 version = 0;
+    QList<Application> applications;
+};
+
 // Parsers for one section each; nullopt when it is broken.
 SATIP_EXPORT std::optional<Pat> parsePat(const Section &s);
 SATIP_EXPORT std::optional<Pmt> parsePmt(const Section &s);
@@ -331,9 +359,10 @@ SATIP_EXPORT std::optional<Sdt> parseSdt(const Section &s);
 SATIP_EXPORT std::optional<Nit> parseNit(const Section &s);
 SATIP_EXPORT std::optional<Eit> parseEit(const Section &s);
 SATIP_EXPORT std::optional<TimeInfo> parseTime(const Section &s);
+SATIP_EXPORT std::optional<Ait> parseAit(const Section &s);
 
-// Reads TS and reports tables: PAT, the PMTs it names, NIT, SDT and TDT/TOT
-// once complete and whenever their version changes, and every new EIT
+// Reads TS and reports tables: PAT, the PMTs it names, their AITs, NIT, SDT and
+// TDT/TOT once complete and whenever their version changes, and every new EIT
 // section. Tables split over several sections are merged into one.
 class SATIP_EXPORT Decoder
 {
@@ -346,6 +375,7 @@ public:
         std::function<void(const Sdt &)> sdt;
         std::function<void(const Eit &)> eit;
         std::function<void(const TimeInfo &)> time;
+        std::function<void(const Ait &)> ait;
     };
 
     struct Options
@@ -358,6 +388,7 @@ public:
         bool eitOther = false;
         bool eitSchedule = false;
         bool time = true;
+        bool ait = false;
     };
 
     explicit Decoder(Callbacks callbacks);
@@ -371,7 +402,7 @@ public:
     void reset();
 
     const SectionDemux &demux() const;
-    // The PIDs worth asking a server for: 0, 16, 17, 18, 20 and the PMTs.
+    // The PIDs worth asking a server for: 0, 16, 17, 18, 20, the PMTs and AITs.
     QList<quint16> pids() const;
 
 private:

@@ -23,12 +23,23 @@ constexpr quint8 LocalTimeOffset = 0x58;
 constexpr quint8 Subtitling = 0x59;
 constexpr quint8 TerrestrialDelivery = 0x5A;
 constexpr quint8 Ac3 = 0x6A;
+constexpr quint8 ApplicationSignalling = 0x6F;
 constexpr quint8 Eac3 = 0x7A;
 constexpr quint8 Dts = 0x7B;
 constexpr quint8 Aac = 0x7C;
 constexpr quint8 Extension = 0x7F;
 constexpr quint8 LogicalChannel = 0x83;
 }
+
+// Tags of their own inside an AIT
+namespace AitTag {
+constexpr quint8 Application = 0x00;
+constexpr quint8 ApplicationName = 0x01;
+constexpr quint8 TransportProtocol = 0x02;
+constexpr quint8 SimpleLocation = 0x15;
+}
+
+constexpr quint16 ProtocolHttp = 0x0003;
 
 constexpr quint8 ExtT2Delivery = 0x04;
 constexpr quint8 ExtAc4 = 0x15;
@@ -149,6 +160,10 @@ ElementaryStream describeStream(quint8 type, quint16 pid, DescriptorList descrip
         case Tag::Dts:
             if (type == 0x06)
                 set(Kind::Audio, "DTS");
+            break;
+        case Tag::ApplicationSignalling:
+            if (type == 0x05)
+                set(Kind::Data, "AIT");
             break;
         case Tag::Aac:
             if (type == 0x06)
@@ -396,6 +411,11 @@ TuneRequest toTuneRequest(const T2Delivery &d, double frequencyMhz)
 }
 
 // ---- Tables ----
+
+bool ElementaryStream::isAit() const
+{
+    return streamType == 0x05 && findDescriptor(descriptors, Tag::ApplicationSignalling);
+}
 
 bool Service::isTv() const
 {
@@ -697,6 +717,69 @@ std::optional<TimeInfo> parseTime(const Section &s)
         }
     }
     return info;
+}
+
+std::optional<Ait> parseAit(const Section &s)
+{
+    if (s.tableId() != TableId::Ait || !s.longForm())
+        return std::nullopt;
+    Ait ait;
+    ait.pid = s.pid;
+    ait.test = s.tableIdExtension() & 0x8000;
+    ait.applicationType = s.tableIdExtension() & 0x7fff;
+    ait.version = s.version();
+    const uchar *p = s.payload();
+    const uchar *end = p + s.payloadSize();
+    DescriptorList common;
+    if (!readDescriptorLoop(p, end, common) || end - p < 2)
+        return std::nullopt;
+    const int loopLength = (p[0] & 0x0f) << 8 | p[1];
+    p += 2;
+    if (end - p < loopLength)
+        return std::nullopt;
+    end = p + loopLength;
+    while (end - p >= 9) {
+        Application app;
+        app.organisationId = u32(p);
+        app.applicationId = u16(p + 4);
+        app.control = p[6];
+        p += 7;
+        DescriptorList descriptors;
+        if (!readDescriptorLoop(p, end, descriptors))
+            return std::nullopt;
+        QByteArray base;
+        QByteArray path;
+        // An application's own transport comes before the common one.
+        for (const Descriptor &d : descriptors + common) {
+            const uchar *q = bytes(d);
+            const int n = int(d.data.size());
+            switch (d.tag) {
+            case AitTag::Application:
+                // The profiles, five bytes each, then flags and the priority.
+                if (n >= 1 && q[0] + 3 <= n)
+                    app.priority = q[q[0] + 2];
+                break;
+            case AitTag::ApplicationName:
+                if (n >= 4 && 4 + q[3] <= n && app.name.isEmpty())
+                    app.name = decodeText(d.data.constData() + 4, q[3]);
+                break;
+            case AitTag::TransportProtocol:
+                if (n >= 4 && u16(q) == ProtocolHttp && 4 + q[3] <= n && base.isEmpty())
+                    base = d.data.mid(4, q[3]);
+                break;
+            case AitTag::SimpleLocation:
+                if (path.isEmpty())
+                    path = d.data;
+                break;
+            default:
+                break;
+            }
+        }
+        if (!base.isEmpty())
+            app.url = QString::fromUtf8(base + path);
+        ait.applications.append(app);
+    }
+    return ait;
 }
 
 }
