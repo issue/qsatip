@@ -79,7 +79,7 @@ ApplicationWindow {
     onUpdateReadyChanged: {
         if (updateReady) {
             quitting = true
-            Updater.restart()
+            quitting = Updater.restart()
         }
     }
 

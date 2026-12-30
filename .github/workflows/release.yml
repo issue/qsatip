@@ -116,7 +116,7 @@ jobs:
           cache: true
       - name: Build
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSATIP_BUILD_TESTS=OFF -DSATIP_BUILD_CLI=OFF -DQSATIP_FFMPEG_DIR="${{ github.workspace }}/ffmpeg"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSATIP_BUILD_TESTS=OFF -DSATIP_BUILD_CLI=OFF -DQSATIP_FFMPEG_DIR="${{ github.workspace }}/ffmpeg" -DQSATIP_SIGUPDATE=ON -DQSATIP_SIGUPDATE_KEY=HBFxDLzY/M5ZGvr5egQq4jBiV3Pog75+sNbR7BNJ11Y=
           cmake --build build
       - name: Package
         run: cd build; cpack

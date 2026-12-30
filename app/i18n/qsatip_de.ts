@@ -2321,4 +2321,31 @@
         <translation>QSatIP %1 ist da.</translation>
     </message>
 </context>
+<context>
+    <name>Updater</name>
+    <message>
+        <source>Downloading… %1 %</source>
+        <translation>Wird geladen… %1 %</translation>
+    </message>
+    <message>
+        <source>Downloading…</source>
+        <translation>Wird geladen…</translation>
+    </message>
+    <message>
+        <source>The update is damaged or not from QSatIP. It was not installed.</source>
+        <translation>Das Update ist beschädigt oder nicht von QSatIP. Es wurde nicht installiert.</translation>
+    </message>
+    <message>
+        <source>You have the newest version.</source>
+        <translation>Die neueste Version ist installiert.</translation>
+    </message>
+    <message>
+        <source>The update could not be downloaded.</source>
+        <translation>Das Update konnte nicht geladen werden.</translation>
+    </message>
+    <message>
+        <source>The installer did not start.</source>
+        <translation>Das Installationsprogramm ist nicht gestartet.</translation>
+    </message>
+</context>
 </TS>

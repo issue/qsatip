@@ -42,6 +42,7 @@ Rectangle {
             Label {
                 Layout.fillWidth: true
                 text: bar.asking ? qsTr("It asks GitHub once a day. You can change this later in the settings.")
+                    : Updater.status ? Updater.status
                     : Updater.waiting ? qsTr("The update is installed when the recording ends.")
                                       : qsTr("You have %1.").arg(Qt.application.version)
                 font.pixelSize: 12
@@ -62,7 +63,7 @@ Rectangle {
         }
         Button {
             visible: !bar.asking
-            enabled: !Updater.waiting
+            enabled: !Updater.waiting && !Updater.busy
             text: Updater.available ? qsTr("Install update") : qsTr("Open download page")
             highlighted: true
             onClicked: Updater.available ? Updater.install() : Qt.openUrlExternally(UpdateCheck.page)

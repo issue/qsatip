@@ -92,10 +92,16 @@ elseif(UNIX)
     target_link_libraries(qsatip PRIVATE ${CMAKE_DL_LIBS} m)
 endif()
 
-# Sparkle installs new versions on macOS.
+# New versions are installed with Sparkle on macOS, with sigupdate on Windows.
 if(APPLE)
     option(QSATIP_SPARKLE "Install updates with Sparkle" OFF)
+elseif(WIN32)
+    option(QSATIP_SIGUPDATE "Install updates with sigupdate" OFF)
 endif()
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+include(FetchContent)
 if(QSATIP_SPARKLE)
     set(QSATIP_SPARKLE_KEY "" CACHE STRING "Public key the updates are signed for")
     set(QSATIP_SPARKLE_FEED "https://github.com/issue/qsatip/releases/latest/download/appcast.xml"
@@ -103,10 +109,6 @@ if(QSATIP_SPARKLE)
     if(NOT QSATIP_SPARKLE_KEY)
         message(FATAL_ERROR "QSATIP_SPARKLE needs QSATIP_SPARKLE_KEY")
     endif()
-    if(POLICY CMP0135)
-        cmake_policy(SET CMP0135 NEW)
-    endif()
-    include(FetchContent)
     FetchContent_Declare(sparkle
         URL https://github.com/sparkle-project/Sparkle/releases/download/2.11.1/Sparkle-2.11.1.tar.xz
         URL_HASH SHA256=d1ab0b72bb04127d1bc3c530a65521a69399149c772d18937e4b5a18a73ade98)
@@ -134,6 +136,26 @@ if(QSATIP_SPARKLE)
     <false/>
     <key>SUVerifyUpdateBeforeExtraction</key>
     <true/>")
+elseif(QSATIP_SIGUPDATE)
+    set(QSATIP_SIGUPDATE_KEY "" CACHE STRING "Public key the updates are signed for")
+    set(QSATIP_SIGUPDATE_FEED "https://github.com/issue/qsatip/releases/latest/download/windows.feed"
+        CACHE STRING "Where sigupdate looks for updates")
+    if(NOT QSATIP_SIGUPDATE_KEY)
+        message(FATAL_ERROR "QSATIP_SIGUPDATE needs QSATIP_SIGUPDATE_KEY")
+    endif()
+    FetchContent_Declare(sigupdate
+        URL https://github.com/issue/sigupdate/releases/download/v0.1.0/sigupdate-0.1.0-windows-x64.zip
+        URL_HASH SHA256=7d297e68c20302b26fe56dc1c29f93786e72af668a1cc2f90a9bfbd46689dce9)
+    FetchContent_MakeAvailable(sigupdate)
+    target_sources(qsatip PRIVATE src/updater_windows.cpp)
+    target_include_directories(qsatip PRIVATE ${sigupdate_SOURCE_DIR}/include)
+    target_link_libraries(qsatip PRIVATE ${sigupdate_SOURCE_DIR}/lib/sigupdate.lib)
+    target_compile_definitions(qsatip PRIVATE
+        QSATIP_SIGUPDATE_KEY="${QSATIP_SIGUPDATE_KEY}" QSATIP_SIGUPDATE_FEED="${QSATIP_SIGUPDATE_FEED}")
+    add_custom_command(TARGET qsatip POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${sigupdate_SOURCE_DIR}/bin/sigupdate.dll $<TARGET_FILE_DIR:qsatip>
+        VERBATIM)
+    install(FILES ${sigupdate_SOURCE_DIR}/bin/sigupdate.dll DESTINATION bin COMPONENT app)
 else()
     target_sources(qsatip PRIVATE src/updater.cpp)
 endif()

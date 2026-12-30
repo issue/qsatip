@@ -47,7 +47,7 @@ jobs:
             # aqtinstall 3.3 doesn't find Qt 6.11 and later for Windows. Can go
             # with its next release, here and in release.yml.
             aqtsource: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
-            cmake_args: ""
+            cmake_args: "-DQSATIP_SIGUPDATE=ON -DQSATIP_SIGUPDATE_KEY=HBFxDLzY/M5ZGvr5egQq4jBiV3Pog75+sNbR7BNJ11Y="
             app: true
 
     steps:

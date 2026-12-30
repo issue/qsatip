@@ -131,7 +131,10 @@ ToolWindow {
         { section: qsTr("Data"), name: "dtv-scan-tables", version: qsTr("snapshot of 2026-06-28"),
           license: "GPL-2.0 and LGPL-2.1", source: "https://git.linuxtv.org/dtv-scan-tables.git",
           note: qsTr("Tuning data for the channel search."), files: ["GPL-2.0", "LGPL-2.1"] },
-    ]).concat(Updater.available ? [
+    ]).concat(Updater.available && Qt.platform.os === "windows" ? [
+        { section: qsTr("Updates"), name: "sigupdate", version: "0.1.0", license: "MIT",
+          source: "https://github.com/issue/sigupdate", files: ["sigupdate"] },
+    ] : []).concat(Updater.available && Qt.platform.os === "osx" ? [
         { section: qsTr("Updates"), name: "Sparkle", version: "2.11.1", license: "MIT",
           source: "https://github.com/sparkle-project/Sparkle", files: ["sparkle"] },
     ] : [])
@@ -618,11 +621,11 @@ ToolWindow {
                     }
                     Button {
                         visible: UpdateCheck.newVersion !== ""
-                        enabled: !Updater.waiting
+                        enabled: !Updater.waiting && !Updater.busy
                         text: Updater.available ? qsTr("Install update") : qsTr("Open download page")
                         onClicked: Updater.available ? Updater.install() : Qt.openUrlExternally(UpdateCheck.page)
                     }
-                    Label { text: UpdateCheck.status; Layout.fillWidth: true; wrapMode: Text.Wrap }
+                    Label { text: Updater.status || UpdateCheck.status; Layout.fillWidth: true; wrapMode: Text.Wrap }
                 }
                 Section { text: qsTr("Licences") }
                 Note { text: qsTr("QSatIP is built with these parts from others. Click one for its licence.") }

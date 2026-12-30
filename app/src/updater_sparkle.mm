@@ -38,7 +38,7 @@ Updater::Updater(QObject *parent) : QObject(parent), d(std::make_unique<Private>
     d->delegate = [[UpdaterDelegate alloc] init];
     // Queued, as Sparkle wants its answer before the handler runs.
     d->delegate.ready = [this] {
-        QMetaObject::invokeMethod(this, [this] { setWaiting(true); }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(this, [this] { setState(false, true); }, Qt::QueuedConnection);
     };
     d->controller = [[SPUStandardUpdaterController alloc] initWithStartingUpdater:NO
                                                                  updaterDelegate:d->delegate
@@ -65,19 +65,21 @@ void Updater::install()
     [d->controller checkForUpdates:nil];
 }
 
-void Updater::restart()
+bool Updater::restart()
 {
     void (^handler)(void) = d->delegate.installHandler;
     d->delegate.installHandler = nil;
-    setWaiting(false);
-    if (handler)
-        handler();
+    setState(false, false);
+    if (!handler)
+        return false;
+    handler();
+    return true;
 }
 
-void Updater::setWaiting(bool waiting)
+void Updater::setState(bool busy, bool waiting, const QString &status)
 {
-    if (waiting == m_waiting)
-        return;
+    m_busy = busy;
     m_waiting = waiting;
-    emit waitingChanged();
+    m_status = status;
+    emit changed();
 }
