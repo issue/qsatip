@@ -87,16 +87,33 @@ qt_add_executable(qsatip
     src/videoview.cpp src/videoview.h
     src/webpage.h
 )
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+include(FetchContent)
 # HbbTV pages are shown by the system's browser.
 if(APPLE)
     enable_language(OBJCXX)
     target_sources(qsatip PRIVATE src/webpage_mac.mm)
     set_source_files_properties(src/webpage_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(qsatip PRIVATE "-framework WebKit" "-framework AppKit")
-    qt_add_resources(qsatip dashjs PREFIX /web BASE ${PROJECT_SOURCE_DIR}/third_party/dashjs
-        FILES ${PROJECT_SOURCE_DIR}/third_party/dashjs/dash.mediaplayer.min.js)
+elseif(MSVC)
+    # Only the SDK; the browser itself comes with Windows.
+    FetchContent_Declare(webview2
+        URL https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.4443.33/microsoft.web.webview2.1.0.4443.33.nupkg
+        URL_HASH SHA256=a570cb0767db31c525040c4f889aa32cedbd71ff92d5fc2e0e98b85f9530d44b
+        DOWNLOAD_NAME webview2.zip)
+    FetchContent_MakeAvailable(webview2)
+    target_sources(qsatip PRIVATE src/webpage_win.cpp)
+    target_include_directories(qsatip PRIVATE ${webview2_SOURCE_DIR}/build/native/include)
+    target_link_libraries(qsatip PRIVATE ${webview2_SOURCE_DIR}/build/native/x64/WebView2LoaderStatic.lib
+        dcomp ole32 version shlwapi advapi32)
 else()
     target_sources(qsatip PRIVATE src/webpage.cpp)
+endif()
+if(APPLE OR MSVC)
+    qt_add_resources(qsatip dashjs PREFIX /web BASE ${PROJECT_SOURCE_DIR}/third_party/dashjs
+        FILES ${PROJECT_SOURCE_DIR}/third_party/dashjs/dash.mediaplayer.min.js)
 endif()
 qt_add_resources(qsatip web PREFIX /web BASE web FILES web/hbbtv.js)
 target_include_directories(qsatip PRIVATE ${PROJECT_SOURCE_DIR}/third_party/miniaudio)
@@ -113,10 +130,6 @@ if(APPLE)
 elseif(WIN32)
     option(QSATIP_SIGUPDATE "Install updates with sigupdate" OFF)
 endif()
-if(POLICY CMP0135)
-    cmake_policy(SET CMP0135 NEW)
-endif()
-include(FetchContent)
 if(QSATIP_SPARKLE)
     set(QSATIP_SPARKLE_KEY "" CACHE STRING "Public key the updates are signed for")
     set(QSATIP_SPARKLE_FEED "https://github.com/issue/qsatip/releases/latest/download/appcast.xml"

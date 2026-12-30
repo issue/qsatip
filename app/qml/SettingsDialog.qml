@@ -134,7 +134,10 @@ ToolWindow {
     ]).concat(Updater.available && Qt.platform.os === "windows" ? [
         { section: qsTr("Updates"), name: "sigupdate", version: "0.1.1", license: "MIT",
           source: "https://github.com/issue/sigupdate", files: ["sigupdate"] },
-    ] : []).concat(Qt.platform.os === "osx" ? [
+    ] : []).concat(Qt.platform.os === "windows" ? [
+        { section: qsTr("Playback"), name: "WebView2 SDK", version: "1.0.4443.33", license: "BSD-3-Clause",
+          source: "https://www.nuget.org/packages/Microsoft.Web.WebView2", files: ["webview2"] },
+    ] : []).concat(Qt.platform.os === "osx" || Qt.platform.os === "windows" ? [
         { section: qsTr("Playback"), name: "dash.js", version: "5.3.0", license: "BSD-3-Clause",
           source: "https://github.com/Dash-Industry-Forum/dash.js", files: ["dashjs", "Apache-2.0"] },
     ] : []).concat(Updater.available && Qt.platform.os === "osx" ? [

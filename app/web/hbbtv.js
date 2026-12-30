@@ -11,6 +11,8 @@
             window.webkit.messageHandlers.qsatip.postMessage(text);
         else if (window.qsatipHost)
             window.qsatipHost.postMessage(text);
+        else
+            window.chrome?.webview?.postMessage(text);
     };
     const log = (...a) => send({ type: 'log', text: a.join(' ') });
     let volume = cfg.volume;
