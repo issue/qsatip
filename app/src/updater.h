@@ -31,11 +31,13 @@ public:
     QString status() const { return m_status; }
 
     Q_INVOKABLE void install();
-    // False if the app has to keep running.
-    Q_INVOKABLE bool restart();
+    Q_INVOKABLE void restart();
+    Q_INVOKABLE void clearStatus();
 
 signals:
     void changed();
+    // The app quits now.
+    void quitting();
 
 private:
     void setState(bool busy, bool waiting, const QString &status = {});

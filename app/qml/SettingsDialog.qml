@@ -132,7 +132,7 @@ ToolWindow {
           license: "GPL-2.0 and LGPL-2.1", source: "https://git.linuxtv.org/dtv-scan-tables.git",
           note: qsTr("Tuning data for the channel search."), files: ["GPL-2.0", "LGPL-2.1"] },
     ]).concat(Updater.available && Qt.platform.os === "windows" ? [
-        { section: qsTr("Updates"), name: "sigupdate", version: "0.1.0", license: "MIT",
+        { section: qsTr("Updates"), name: "sigupdate", version: "0.1.1", license: "MIT",
           source: "https://github.com/issue/sigupdate", files: ["sigupdate"] },
     ] : []).concat(Updater.available && Qt.platform.os === "osx" ? [
         { section: qsTr("Updates"), name: "Sparkle", version: "2.11.1", license: "MIT",
@@ -617,7 +617,7 @@ ToolWindow {
                     Button {
                         text: qsTr("Check now")
                         enabled: !UpdateCheck.checking
-                        onClicked: UpdateCheck.check()
+                        onClicked: { Updater.clearStatus(); UpdateCheck.check() }
                     }
                     Button {
                         visible: UpdateCheck.newVersion !== ""

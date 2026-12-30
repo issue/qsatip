@@ -9,7 +9,8 @@ import QSatip
 Rectangle {
     id: bar
     readonly property bool asking: UpdateCheck.choice === UpdateCheck.NotAsked
-    readonly property bool wanted: asking || UpdateCheck.announce
+    readonly property bool installing: Updater.busy || Updater.waiting
+    readonly property bool wanted: asking || installing || UpdateCheck.announce
     signal closed()
 
     implicitHeight: row.implicitHeight + 24
@@ -43,7 +44,7 @@ Rectangle {
                 Layout.fillWidth: true
                 text: bar.asking ? qsTr("It asks GitHub once a day. You can change this later in the settings.")
                     : Updater.status ? Updater.status
-                    : Updater.waiting ? qsTr("The update is installed when the recording ends.")
+                    : Updater.waiting ? qsTr("The update is installed after the recording.")
                                       : qsTr("You have %1.").arg(Qt.application.version)
                 font.pixelSize: 12
                 color: Theme.muted
@@ -63,13 +64,13 @@ Rectangle {
         }
         Button {
             visible: !bar.asking
-            enabled: !Updater.waiting && !Updater.busy
+            enabled: !bar.installing
             text: Updater.available ? qsTr("Install update") : qsTr("Open download page")
             highlighted: true
             onClicked: Updater.available ? Updater.install() : Qt.openUrlExternally(UpdateCheck.page)
         }
         IconButton {
-            visible: !bar.asking
+            visible: !bar.asking && !bar.installing
             iconName: "close"
             tip: qsTr("Close")
             onClicked: { UpdateCheck.dismiss(); bar.closed() }

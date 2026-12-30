@@ -74,13 +74,20 @@ ApplicationWindow {
         }
     }
 
-    // An update restarts the app, but not during a recording.
-    readonly property bool updateReady: Updater.waiting && Tv.recorder.activeCount === 0
-    onUpdateReadyChanged: {
-        if (updateReady) {
-            quitting = true
-            quitting = Updater.restart()
+    // An update quits the app, but not during a recording or shortly before one.
+    Timer {
+        interval: 1000
+        running: Updater.waiting
+        repeat: true
+        onTriggered: {
+            const soon = Date.now() + (Tv.recorder.padBefore + 30) * 60000
+            if (!window.pendingRecordings.some(r => r.state === "recording" || r.startMs < soon))
+                Updater.restart()
         }
+    }
+    Connections {
+        target: Updater
+        function onQuitting() { window.quitting = true }
     }
 
     TrayIcon {

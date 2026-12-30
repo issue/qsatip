@@ -77,17 +77,33 @@ void Updater::install()
     d->thread->start();
 }
 
-bool Updater::restart()
+// In the thread, as it waits for the answer to the admin question.
+void Updater::restart()
 {
-    const int result = sigupdate_install(d->update, nullptr);
-    if (result != SIGUPDATE_OK) {
-        qCWarning(lcUpdater) << "installer did not start:" << result;
-        setState(false, false, tr("The installer did not start."));
-        return false;
-    }
-    setState(false, false);
-    QMetaObject::invokeMethod(qApp, &QCoreApplication::quit, Qt::QueuedConnection);
-    return true;
+    if (!m_waiting)
+        return;
+    d->thread->wait();
+    setState(true, false);
+    d->thread.reset(QThread::create([this] {
+        const int result = sigupdate_install(d->update, nullptr);
+        QMetaObject::invokeMethod(this, [this, result] {
+            if (result != SIGUPDATE_OK) {
+                qCWarning(lcUpdater) << "installer did not start:" << result;
+                setState(false, false, tr("The installer did not start."));
+                return;
+            }
+            setState(false, false);
+            emit quitting();
+            QCoreApplication::quit();
+        });
+    }));
+    d->thread->start();
+}
+
+void Updater::clearStatus()
+{
+    if (!m_busy && !m_waiting)
+        setState(false, false);
 }
 
 void Updater::setState(bool busy, bool waiting, const QString &status)

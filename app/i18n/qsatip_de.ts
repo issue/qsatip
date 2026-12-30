@@ -2298,8 +2298,8 @@
         <translation>Update installieren</translation>
     </message>
     <message>
-        <source>The update is installed when the recording ends.</source>
-        <translation>Das Update wird installiert, wenn die Aufnahme zu Ende ist.</translation>
+        <source>The update is installed after the recording.</source>
+        <translation>Das Update wird nach der Aufnahme installiert.</translation>
     </message>
 </context>
 <context>

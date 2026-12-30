@@ -65,15 +65,21 @@ void Updater::install()
     [d->controller checkForUpdates:nil];
 }
 
-bool Updater::restart()
+void Updater::restart()
 {
     void (^handler)(void) = d->delegate.installHandler;
     d->delegate.installHandler = nil;
     setState(false, false);
     if (!handler)
-        return false;
+        return;
+    emit quitting();
     handler();
-    return true;
+}
+
+void Updater::clearStatus()
+{
+    if (!m_busy && !m_waiting)
+        setState(false, false);
 }
 
 void Updater::setState(bool busy, bool waiting, const QString &status)
