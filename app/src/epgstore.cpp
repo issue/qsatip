@@ -15,12 +15,9 @@ using namespace satip;
 
 EpgStore::EpgStore(QObject *parent) : QObject(parent), m_connection(QUuid::createUuid().toString())
 {
-    m_changedTimer.setSingleShot(true);
-    m_changedTimer.setInterval(300);
-    connect(&m_changedTimer, &QTimer::timeout, this, [this] {
-        m_cache.clear();
-        emit changed();
-    });
+    m_writeTimer.setSingleShot(true);
+    m_writeTimer.setInterval(500);
+    connect(&m_writeTimer, &QTimer::timeout, this, &EpgStore::writePending);
     // Now and next move on with the clock.
     m_minuteTimer.setInterval(60 * 1000);
     connect(&m_minuteTimer, &QTimer::timeout, this, [this] {
@@ -35,6 +32,17 @@ EpgStore::EpgStore(QObject *parent) : QObject(parent), m_connection(QUuid::creat
 
 EpgStore::~EpgStore()
 {
+    if (m_thread) {
+        QMetaObject::invokeMethod(m_writer, [writer = m_writer, name = m_connection + u'w', batch = m_pending] {
+            write(QSqlDatabase::database(name, false), batch);
+            QSqlDatabase::database(name, false).close();
+            QSqlDatabase::removeDatabase(name);
+            delete writer;
+            QThread::currentThread()->quit();
+        }, Qt::QueuedConnection);
+        m_thread->wait();
+        delete m_thread;
+    }
     {
         QSqlDatabase d = db();
         if (d.isOpen())
@@ -76,6 +84,20 @@ bool EpgStore::open(const QString &path)
         qCWarning(lcEpg) << "cannot set up the database:" << q.lastError().text();
         return false;
     }
+    if (file != QLatin1String(":memory:")) {
+        m_thread = new QThread;
+        m_thread->setObjectName(QStringLiteral("epg-writer"));
+        m_writer = new QObject;
+        m_writer->moveToThread(m_thread);
+        m_thread->start();
+        QMetaObject::invokeMethod(m_writer, [file, name = m_connection + u'w'] {
+            QSqlDatabase w = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            w.setDatabaseName(file);
+            if (!w.open())
+                qCWarning(lcEpg) << "cannot open" << file << "for writing:" << w.lastError().text();
+            QSqlQuery(w).exec(QStringLiteral("PRAGMA synchronous=NORMAL"));
+        }, Qt::QueuedConnection);
+    }
     pruneOld();
     m_pruneTimer.start();
     return true;
@@ -93,40 +115,89 @@ void EpgStore::add(const si::Eit &eit)
 
 void EpgStore::add(const QString &service, const QList<si::Event> &events)
 {
-    QSqlDatabase d = db();
-    if (!d.isOpen() || events.isEmpty())
+    if (events.isEmpty() || !db().isOpen())
         return;
+    m_pending.append({service, events});
+    if (!m_thread)
+        writePending();
+    else if (!m_writing && !m_writeTimer.isActive())
+        m_writeTimer.start();
+}
+
+void EpgStore::writePending()
+{
+    const Batch batch = std::exchange(m_pending, {});
+    if (!m_thread) {
+        written(write(db(), batch));
+        return;
+    }
+    m_writing = true;
+    QMetaObject::invokeMethod(m_writer, [this, name = m_connection + u'w', batch] {
+        const bool changed = write(QSqlDatabase::database(name, false), batch);
+        QMetaObject::invokeMethod(this, [this, changed] { written(changed); }, Qt::QueuedConnection);
+    }, Qt::QueuedConnection);
+}
+
+void EpgStore::written(bool changed)
+{
+    m_writing = false;
+    if (!m_pending.isEmpty())
+        m_writeTimer.start();
+    if (changed) {
+        m_cache.clear();
+        emit this->changed();
+    }
+}
+
+bool EpgStore::write(QSqlDatabase d, const Batch &batch)
+{
+    if (!d.isOpen() || batch.isEmpty())
+        return false;
+    bool changed = false;
     d.transaction();
+    // Channels repeat their guide all the time.
+    QSqlQuery same(d);
+    same.prepare(QStringLiteral("SELECT 1 FROM events WHERE service = ? AND event_id = ? AND start = ? AND duration = ?"
+                                " AND title IS ? AND short_text IS ? AND long_text IS ? AND language IS ?"
+                                " AND genre = ? AND min_age = ?"));
     QSqlQuery drop(d);
     // A programme that moved or was replaced: what overlaps under another id goes.
     drop.prepare(QStringLiteral("DELETE FROM events WHERE service = ? AND event_id <> ? AND start < ? AND start + duration > ?"));
     QSqlQuery insert(d);
     insert.prepare(QStringLiteral("INSERT OR REPLACE INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
-    for (const si::Event &e : events) {
-        if (!e.start.isValid() || e.durationSeconds <= 0 || e.name.isEmpty())
-            continue;
-        const qint64 start = e.start.toSecsSinceEpoch();
-        drop.addBindValue(service);
-        drop.addBindValue(e.eventId);
-        drop.addBindValue(start + e.durationSeconds);
-        drop.addBindValue(start);
-        drop.exec();
-        insert.addBindValue(service);
-        insert.addBindValue(e.eventId);
-        insert.addBindValue(start);
-        insert.addBindValue(e.durationSeconds);
-        insert.addBindValue(e.name);
-        insert.addBindValue(e.shortText);
-        insert.addBindValue(e.extendedText);
-        insert.addBindValue(e.language);
-        insert.addBindValue(e.contentNibbles.isEmpty() ? -1 : int(e.contentNibbles.first() >> 4));
-        insert.addBindValue(e.minimumAge);
-        if (!insert.exec())
-            qCWarning(lcEpg) << "insert failed:" << insert.lastError().text();
+    for (const auto &[service, events] : batch) {
+        for (const si::Event &e : events) {
+            if (!e.start.isValid() || e.durationSeconds <= 0 || e.name.isEmpty())
+                continue;
+            const qint64 start = e.start.toSecsSinceEpoch();
+            const QVariantList row = {service, e.eventId, start, e.durationSeconds, e.name, e.shortText, e.extendedText,
+                                      e.language, e.contentNibbles.isEmpty() ? -1 : int(e.contentNibbles.first() >> 4),
+                                      e.minimumAge};
+            for (int i = 0; i < row.size(); ++i) {
+                same.bindValue(i, row[i]);
+                insert.bindValue(i, row[i]);
+            }
+            const bool known = same.exec() && same.next();
+            same.finish();
+            if (known)
+                continue;
+            drop.bindValue(0, service);
+            drop.bindValue(1, e.eventId);
+            drop.bindValue(2, start + e.durationSeconds);
+            drop.bindValue(3, start);
+            drop.exec();
+            if (insert.exec())
+                changed = true;
+            else
+                qCWarning(lcEpg) << "insert failed:" << insert.lastError().text();
+        }
     }
-    d.commit();
-    if (!m_changedTimer.isActive())
-        m_changedTimer.start();
+    if (!d.commit()) {
+        qCWarning(lcEpg) << "commit failed:" << d.lastError().text();
+        d.rollback();
+        return false;
+    }
+    return changed;
 }
 
 EpgEvent EpgStore::eventFromQuery(const QSqlQuery &q) const
@@ -234,14 +305,24 @@ void EpgStore::pruneOld()
 
 void EpgStore::prune(const QDateTime &before)
 {
-    QSqlDatabase d = db();
+    if (!m_thread) {
+        remove(db(), before);
+        m_cache.clear();
+        return;
+    }
+    QMetaObject::invokeMethod(m_writer, [name = m_connection + u'w', before] {
+        remove(QSqlDatabase::database(name, false), before);
+    }, Qt::QueuedConnection);
+}
+
+void EpgStore::remove(QSqlDatabase d, const QDateTime &before)
+{
     if (!d.isOpen())
         return;
     QSqlQuery q(d);
     q.prepare(QStringLiteral("DELETE FROM events WHERE start + duration < ?"));
     q.addBindValue(before.toSecsSinceEpoch());
     q.exec();
-    m_cache.clear();
 }
 
 QString EpgStore::genreName(int genre)

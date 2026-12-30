@@ -386,6 +386,48 @@ private slots:
         QCOMPARE(epg.events(QStringLiteral("1.2.3"), base, base.addSecs(4 * 3600)).size(), 0);
     }
 
+    // On disk, a thread writes.
+    void epgOnDisk()
+    {
+        QTemporaryDir dir;
+        const QString file = dir.filePath(QStringLiteral("epg.sqlite"));
+        si::Event e;
+        e.eventId = 1;
+        e.start = QDateTime::currentDateTimeUtc().addSecs(-60);
+        e.durationSeconds = 3600;
+        e.name = QStringLiteral("Tagesschau");
+        si::Event later = e;
+        later.eventId = 2;
+        later.start = e.start.addSecs(3600);
+        const QString service = QStringLiteral("1.2.3");
+        {
+            EpgStore epg;
+            QVERIFY(epg.open(file));
+            QSignalSpy changed(&epg, &EpgStore::changed);
+            for (int i = 0; i < 50; ++i)
+                epg.add(service, {e});
+            QVERIFY(changed.wait(5000));
+            QCOMPARE(epg.nowNext(service).now.title, e.name);
+            // The same again is not news.
+            epg.add(service, {e});
+            QVERIFY(!changed.wait(1500));
+            QCOMPARE(changed.size(), 1);
+            // Another programme took the slot, then the first came back.
+            si::Event other = e;
+            other.eventId = 3;
+            other.name = QStringLiteral("Sondersendung");
+            epg.add(service, {other});
+            epg.add(service, {e});
+            QVERIFY(changed.wait(5000));
+            QCOMPARE(epg.nowNext(service).now.title, e.name);
+            epg.add(service, {later}); // still waiting when the store goes
+        }
+        EpgStore again;
+        QVERIFY(again.open(file));
+        QCOMPARE(again.nowNext(service).now.title, e.name);
+        QCOMPARE(again.nowNext(service).next.eventId, 2);
+    }
+
     void guideUpdate()
     {
         // A server that plays the SI of a real multiplex.
