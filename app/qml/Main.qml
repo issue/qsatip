@@ -74,6 +74,15 @@ ApplicationWindow {
         }
     }
 
+    // An update restarts the app, but not during a recording.
+    readonly property bool updateReady: Updater.waiting && Tv.recorder.activeCount === 0
+    onUpdateReadyChanged: {
+        if (updateReady) {
+            quitting = true
+            Updater.restart()
+        }
+    }
+
     TrayIcon {
         id: trayIcon
         visible: uiSettings.tray || window.startHidden || !window.visible

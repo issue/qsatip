@@ -131,7 +131,10 @@ ToolWindow {
         { section: qsTr("Data"), name: "dtv-scan-tables", version: qsTr("snapshot of 2026-06-28"),
           license: "GPL-2.0 and LGPL-2.1", source: "https://git.linuxtv.org/dtv-scan-tables.git",
           note: qsTr("Tuning data for the channel search."), files: ["GPL-2.0", "LGPL-2.1"] },
-    ])
+    ]).concat(Updater.available ? [
+        { section: qsTr("Updates"), name: "Sparkle", version: "2.11.1", license: "MIT",
+          source: "https://github.com/sparkle-project/Sparkle", files: ["sparkle"] },
+    ] : [])
 
     RowLayout {
         anchors.fill: parent
@@ -615,8 +618,9 @@ ToolWindow {
                     }
                     Button {
                         visible: UpdateCheck.newVersion !== ""
-                        text: qsTr("Open download page")
-                        onClicked: Qt.openUrlExternally(UpdateCheck.page)
+                        enabled: !Updater.waiting
+                        text: Updater.available ? qsTr("Install update") : qsTr("Open download page")
+                        onClicked: Updater.available ? Updater.install() : Qt.openUrlExternally(UpdateCheck.page)
                     }
                     Label { text: UpdateCheck.status; Layout.fillWidth: true; wrapMode: Text.Wrap }
                 }

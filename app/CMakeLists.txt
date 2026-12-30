@@ -81,6 +81,7 @@ qt_add_executable(qsatip
     src/speaker.cpp src/speaker.h
     src/tvplayer.cpp src/tvplayer.h
     src/updatecheck.cpp src/updatecheck.h
+    src/updater.h
     src/videoview.cpp src/videoview.h
 )
 target_include_directories(qsatip PRIVATE ${PROJECT_SOURCE_DIR}/third_party/miniaudio)
@@ -89,6 +90,52 @@ if(APPLE)
     target_link_libraries(qsatip PRIVATE "-framework CoreAudio" "-framework AudioToolbox" "-framework CoreFoundation")
 elseif(UNIX)
     target_link_libraries(qsatip PRIVATE ${CMAKE_DL_LIBS} m)
+endif()
+
+# Sparkle installs new versions on macOS.
+if(APPLE)
+    option(QSATIP_SPARKLE "Install updates with Sparkle" OFF)
+endif()
+if(QSATIP_SPARKLE)
+    set(QSATIP_SPARKLE_KEY "" CACHE STRING "Public key the updates are signed for")
+    set(QSATIP_SPARKLE_FEED "https://github.com/issue/qsatip/releases/latest/download/appcast.xml"
+        CACHE STRING "Where Sparkle looks for updates")
+    if(NOT QSATIP_SPARKLE_KEY)
+        message(FATAL_ERROR "QSATIP_SPARKLE needs QSATIP_SPARKLE_KEY")
+    endif()
+    if(POLICY CMP0135)
+        cmake_policy(SET CMP0135 NEW)
+    endif()
+    include(FetchContent)
+    FetchContent_Declare(sparkle
+        URL https://github.com/sparkle-project/Sparkle/releases/download/2.11.1/Sparkle-2.11.1.tar.xz
+        URL_HASH SHA256=d1ab0b72bb04127d1bc3c530a65521a69399149c772d18937e4b5a18a73ade98)
+    FetchContent_MakeAvailable(sparkle)
+    enable_language(OBJCXX)
+    target_sources(qsatip PRIVATE src/updater_sparkle.mm)
+    set_source_files_properties(src/updater_sparkle.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_compile_options(qsatip PRIVATE "-F${sparkle_SOURCE_DIR}")
+    target_link_options(qsatip PRIVATE "-F${sparkle_SOURCE_DIR}")
+    target_link_libraries(qsatip PRIVATE "-framework Sparkle")
+    set_target_properties(qsatip PROPERTIES
+        BUILD_RPATH "@executable_path/../Frameworks"
+        INSTALL_RPATH "@executable_path/../Frameworks")
+    add_custom_command(TARGET qsatip POST_BUILD
+        COMMAND ditto ${sparkle_SOURCE_DIR}/Sparkle.framework $<TARGET_BUNDLE_CONTENT_DIR:qsatip>/Frameworks/Sparkle.framework
+        VERBATIM)
+    # The app asks and checks by itself (UpdateCheck); Sparkle only installs.
+    set(QSATIP_SPARKLE_PLIST "<key>SUFeedURL</key>
+    <string>${QSATIP_SPARKLE_FEED}</string>
+    <key>SUPublicEDKey</key>
+    <string>${QSATIP_SPARKLE_KEY}</string>
+    <key>SUEnableAutomaticChecks</key>
+    <false/>
+    <key>SUAllowsAutomaticUpdates</key>
+    <false/>
+    <key>SUVerifyUpdateBeforeExtraction</key>
+    <true/>")
+else()
+    target_sources(qsatip PRIVATE src/updater.cpp)
 endif()
 
 if(QT_KNOWN_POLICY_QTP0004)

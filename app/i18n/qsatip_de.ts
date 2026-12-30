@@ -1739,6 +1739,14 @@
         <source>Open download page</source>
         <translation>Download-Seite öffnen</translation>
     </message>
+    <message>
+        <source>Install update</source>
+        <translation>Update installieren</translation>
+    </message>
+    <message>
+        <source>Updates</source>
+        <translation>Updates</translation>
+    </message>
 </context>
 <context>
     <name>Speaker</name>
@@ -2284,6 +2292,14 @@
     <message>
         <source>Close</source>
         <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>Install update</source>
+        <translation>Update installieren</translation>
+    </message>
+    <message>
+        <source>The update is installed when the recording ends.</source>
+        <translation>Das Update wird installiert, wenn die Aufnahme zu Ende ist.</translation>
     </message>
 </context>
 <context>
