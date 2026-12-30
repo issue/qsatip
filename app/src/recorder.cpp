@@ -609,9 +609,9 @@ void Recorder::continueElsewhere(const QString &id)
     m_list << next;
     // Before the first one ends, so that they share its session.
     begin(m_list.last());
-    if (Recording *r = find(id)) {
-        r->error.clear();
-        finish(*r, Recording::State::Done);
+    if (Recording *old = find(id)) {
+        old->error.clear();
+        finish(*old, Recording::State::Done);
     }
 }
 

@@ -188,10 +188,10 @@ int runSi(QCoreApplication &app, const QStringList &arguments)
                 out << "AIT  program " << pmt.programNumber << " \"" << names.value(pmt.programNumber) << "\""
                     << (ait.applicationType == si::Ait::HbbTv ? QString() : QStringLiteral("  type ") + hex(ait.applicationType))
                     << (ait.test ? "  test" : "") << "\n";
-                for (const si::Application &app : ait.applications) {
-                    out << "  " << controlName(app.control) << "  " << hex(app.organisationId) << "/"
-                        << hex(app.applicationId) << "  \"" << app.name << "\"  "
-                        << (app.url.isEmpty() ? QStringLiteral("no address") : app.url) << "\n";
+                for (const si::Application &page : ait.applications) {
+                    out << "  " << controlName(page.control) << "  " << hex(page.organisationId) << "/"
+                        << hex(page.applicationId) << "  \"" << page.name << "\"  "
+                        << (page.url.isEmpty() ? QStringLiteral("no address") : page.url) << "\n";
                 }
             }
         }
