@@ -125,7 +125,9 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
             val list = Core.channels()
             val views = Core.channelViews()
             val view = Core.channelView()
-            steps += { channels = list; channelViews = views; channelView = view }
+            // Sorting the channels changes it too.
+            val order = Core.channelOrder()
+            steps += { channels = list; channelViews = views; channelView = view; channelOrder = order }
         }
         if (what and Core.GUIDE_CHANGED != 0) {
             val update = Core.guideUpdate()
