@@ -507,7 +507,11 @@ int Session::readPacket(void *opaque, uint8_t *data, int size)
     s->skipUnknown();
     // A seek waits for no data: it is done before the next packet.
     while (!s->m_stop && s->m_seekOffset < 0) {
-        const int n = s->m_input->read(data, size, 100);
+        // The decoder takes a few packets at a time, so it goes on while we wait.
+        const bool feeding = s->m_useHardware && !s->m_pending.empty();
+        if (feeding)
+            s->pumpHardware();
+        const int n = s->m_input->read(data, size, feeding ? 10 : 100);
         if (n > 0)
             return n;
         if (n < 0)
