@@ -134,6 +134,7 @@ void ChannelStore::merge(QList<Channel> incoming, Order order)
         c.hidden = old.hidden;
         if (c.serviceRef.isEmpty())
             c.serviceRef = old.serviceRef;
+        c.aitPids = old.aitPids;
         // A list without radio="true" keeps what was learned while playing.
         if (!c.service && c.kind == Channel::Kind::Tv && old.kind == Channel::Kind::Radio)
             c.kind = old.kind;
@@ -248,6 +249,12 @@ QByteArray ChannelStore::toJson() const
             o.insert(QStringLiteral("hidden"), true);
         if (!c.logo.isEmpty())
             o.insert(QStringLiteral("logo"), c.logo);
+        if (!c.aitPids.isEmpty()) {
+            QJsonArray pids;
+            for (quint16 pid : c.aitPids)
+                pids << pid;
+            o.insert(QStringLiteral("ait"), pids);
+        }
         if (c.service) {
             o.insert(QStringLiteral("service"), c.service->toJson());
         } else {
@@ -308,6 +315,10 @@ std::optional<ChannelStore> ChannelStore::fromJson(const QByteArray &json, QStri
         c.kind = kindFromName(o.value(QStringLiteral("kind")).toString());
         c.hidden = o.value(QStringLiteral("hidden")).toBool();
         c.logo = o.value(QStringLiteral("logo")).toString();
+        for (const QJsonValue &pid : o.value(QStringLiteral("ait")).toArray()) {
+            if (pid.toInt() > 0 && pid.toInt() < 0x1fff)
+                c.aitPids << quint16(pid.toInt());
+        }
         if (!c.key.isEmpty())
             store.channels << c;
     }

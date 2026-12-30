@@ -664,6 +664,11 @@ void TvController::play(int channelIndex)
             if (!tune.pids->pids.contains(pid))
                 tune.pids->pids << pid;
         }
+        // From the start, as adding it later interrupts the stream.
+        for (quint16 pid : channel->aitPids) {
+            if (!tune.pids->pids.contains(pid))
+                tune.pids->pids << pid;
+        }
     }
     startEpgCollection(tune);
 
@@ -989,7 +994,13 @@ void TvController::startEpgCollection(const TuneRequest &tune)
         if (aitPids != m_aitPids) {
             m_aitPids = aitPids;
             m_applications.clear();
+            updateTapPids();
             emit applicationsChanged();
+        }
+        const int index = currentChannel();
+        if (index >= 0 && m_store.channels[index].aitPids != aitPids) {
+            m_store.channels[index].aitPids = aitPids;
+            m_saveTimer.start();
         }
         if (m_teletext->pid())
             return;
@@ -1097,7 +1108,6 @@ void TvController::requestApplications()
 {
     if (!m_lease || m_aitPids.isEmpty())
         return;
-    updateTapPids();
     m_broker->addPids(m_lease, m_aitPids);
 }
 

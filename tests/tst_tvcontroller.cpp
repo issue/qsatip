@@ -129,7 +129,7 @@ private slots:
         QVERIFY(m_tv->streaming()); // still the same session
     }
 
-    // The HbbTV table is only asked for on request.
+    // The HbbTV table is asked for on request, and from the start once it is known.
     void applications()
     {
         // A section in one packet.
@@ -178,6 +178,9 @@ private slots:
 
         m_tv->play(1);
         QVERIFY(!m_tv->hasApplications());
+        QVERIFY(start(0));
+        QTRY_VERIFY(m_rtsp->lastQuery().contains(",200"));
+        QTRY_VERIFY(!m_tv->applications().isEmpty());
     }
 
     // A server without a free tuner is asked again until it has one.

@@ -32,6 +32,8 @@ struct Channel
     // "onid.tsid.sid" for the programme guide: from the scan, or learned
     // from the tables while an M3U channel plays.
     QString serviceRef;
+    // PIDs of the HbbTV table, learned from the PMT while it plays.
+    QList<quint16> aitPids;
     // Chosen by hand: a path in the logo collection, or "none". Empty: automatic.
     QString logo;
 
