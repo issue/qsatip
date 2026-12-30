@@ -87,10 +87,25 @@ elseif(WIN32)
     # Without the version, so a new version replaces the old one.
     set(CPACK_PACKAGE_INSTALL_DIRECTORY QSatIP)
     set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY qsatip)
-    # The options page with the desktop icon checkbox only shows with this on;
-    # adding to PATH stays off unless picked there.
-    set(CPACK_NSIS_MODIFY_PATH ON)
     set(CPACK_CREATE_DESKTOP_LINKS qsatip)
+    # Change CPack's template: hook in update.nsh, and show the options page
+    # without the PATH choices, only with the desktop icon.
+    set(CPACK_NSIS_DEFINES "!include \\\"${PROJECT_SOURCE_DIR}/packaging/windows/update.nsh\\\"")
+    file(READ ${CMAKE_ROOT}/Modules/Internal/CPack/NSIS.template.in qsatip_nsis)
+    function(qsatip_nsis_replace old new)
+        string(FIND "${qsatip_nsis}" "${old}" found)
+        if(found EQUAL -1)
+            message(FATAL_ERROR "CPack's NSIS template has changed: no ${old}")
+        endif()
+        string(REPLACE "${old}" "${new}" qsatip_nsis "${qsatip_nsis}")
+        set(qsatip_nsis "${qsatip_nsis}" PARENT_SCOPE)
+    endfunction()
+    qsatip_nsis_replace("Function .onInit\n" "Function .onInit\n  !insertmacro QSATIP_READ_CHOICES\n")
+    qsatip_nsis_replace("  StrCmp \"@CPACK_NSIS_MODIFY_PATH@\" \"ON\" 0 noOptionsPage\n" "")
+    qsatip_nsis_replace("  noOptionsPage:\n" "  !insertmacro QSATIP_KEEP_CHOICES\n")
+    qsatip_nsis_replace("\"Field 5\"" "\"Field 1\"")
+    file(WRITE ${PROJECT_BINARY_DIR}/nsis/NSIS.template.in "${qsatip_nsis}")
+    list(PREPEND CMAKE_MODULE_PATH ${PROJECT_BINARY_DIR}/nsis ${PROJECT_SOURCE_DIR}/packaging/windows)
     set(CPACK_PACKAGE_FILE_NAME qsatip-${PROJECT_VERSION}-windows-x64)
 else()
     set(CPACK_GENERATOR DEB)

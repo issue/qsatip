@@ -85,7 +85,7 @@ void Updater::restart()
     d->thread->wait();
     setState(true, false);
     d->thread.reset(QThread::create([this] {
-        const int result = sigupdate_install(d->update, nullptr);
+        const int result = sigupdate_install(d->update, "/S /RESTART");
         QMetaObject::invokeMethod(this, [this, result] {
             if (result != SIGUPDATE_OK) {
                 qCWarning(lcUpdater) << "installer did not start:" << result;
