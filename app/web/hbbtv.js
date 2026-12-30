@@ -151,6 +151,33 @@
         el.__state = state;
         fire(el, 'PlayStateChange', state, error);
     }
+    function unload(el) {
+        el.__loaded = null;
+        el.__dash?.destroy();
+        el.__dash = null;
+        el.__video?.remove();
+        el.__video = null;
+    }
+    // dash.js is only loaded when a page needs it.
+    const waiting = new Set();
+    function playDash(el) {
+        if (!window.dashjs) {
+            if (!waiting.size)
+                send({ type: 'dash' });
+            waiting.add(el);
+            return;
+        }
+        const dash = el.__dash = window.dashjs.MediaPlayer().create();
+        // Else it asks a time server of its own.
+        dash.clearDefaultUTCTimingSources();
+        dash.updateSettings({ streaming: { text: { defaultEnabled: false } } });
+        dash.on('error', e => {
+            log('dash error', e.error?.code, e.error?.message);
+            if (el.__dash === dash && !el.__video.readyState)
+                setState(el, 6, 0);
+        });
+        dash.initialize(el.__video, el.__loaded, !el.__paused);
+    }
     function player(el) {
         if (el.__video)
             return el.__video;
@@ -158,8 +185,10 @@
         el.__video = v;
         v.volume = volume;
         const place = () => {
+            if (el.__video !== v)
+                return;
             if (!el.isConnected)
-                return v.pause(), v.remove();
+                return v.pause(), unload(el);
             const r = el.getBoundingClientRect();
             v.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;`
                 + 'background:#000;pointer-events:none;';
@@ -181,22 +210,28 @@
             if (!url)
                 return false;
             const v = player(this);
+            this.__paused = speed === 0;
             if (speed === 0)
                 return v.pause(), true;
             if (this.__loaded !== url) {
                 this.__loaded = url;
                 log('play', this.type, url);
                 setState(this, 3);
+                if (/dash\+xml/.test(this.type) || /\.mpd([?#]|$)/.test(url)) {
+                    playDash(this);
+                    return true;
+                }
                 v.src = url;
             }
+            if (waiting.has(this))
+                return true;
             v.playbackRate = Math.min(Math.max(speed || 1, 0.25), 8);
             v.play().catch(e => log('play failed', e.message));
             return true;
         },
         stop() {
-            this.__loaded = null;
-            if (this.__video)
-                this.__video.removeAttribute('src'), this.__video.remove(), this.__video = null;
+            this.__video?.removeAttribute('src');
+            unload(this);
             setState(this, 0);
             return true;
         },
@@ -314,6 +349,11 @@
 
     Object.defineProperty(window, '__qsatip', { value: {
         press,
+        dashReady() {
+            const objects = [...waiting];
+            waiting.clear();
+            objects.filter(o => o.__loaded && o.__video).forEach(playDash);
+        },
         setVolume(v) {
             volume = v;
             for (const o of document.getElementsByTagName('object')) {

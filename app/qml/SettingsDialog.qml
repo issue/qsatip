@@ -134,6 +134,9 @@ ToolWindow {
     ]).concat(Updater.available && Qt.platform.os === "windows" ? [
         { section: qsTr("Updates"), name: "sigupdate", version: "0.1.1", license: "MIT",
           source: "https://github.com/issue/sigupdate", files: ["sigupdate"] },
+    ] : []).concat(Qt.platform.os === "osx" ? [
+        { section: qsTr("Playback"), name: "dash.js", version: "5.3.0", license: "BSD-3-Clause",
+          source: "https://github.com/Dash-Industry-Forum/dash.js", files: ["dashjs", "Apache-2.0"] },
     ] : []).concat(Updater.available && Qt.platform.os === "osx" ? [
         { section: qsTr("Updates"), name: "Sparkle", version: "2.11.1", license: "MIT",
           source: "https://github.com/sparkle-project/Sparkle", files: ["sparkle"] },

@@ -106,6 +106,10 @@ void HbbTv::handle(const QByteArray &json)
         m_page->run(u"window.__qsatip.setVolume(%1)"_s.arg(m_volume));
         if (!m_pressed)
             m_firstKey.start();
+    } else if (type == u"dash") {
+        QFile file(u":/web/dash.mediaplayer.min.js"_s);
+        if (file.open(QIODevice::ReadOnly))
+            m_page->run(QString::fromUtf8(file.readAll()) + u"\n;window.__qsatip.dashReady();"_s);
     } else if (type == u"close") {
         close();
     } else if (type == u"log") {

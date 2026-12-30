@@ -92,6 +92,8 @@ if(APPLE)
     target_sources(qsatip PRIVATE src/webpage_mac.mm)
     set_source_files_properties(src/webpage_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(qsatip PRIVATE "-framework WebKit" "-framework AppKit")
+    qt_add_resources(qsatip dashjs PREFIX /web BASE ${PROJECT_SOURCE_DIR}/third_party/dashjs
+        FILES ${PROJECT_SOURCE_DIR}/third_party/dashjs/dash.mediaplayer.min.js)
 else()
     target_sources(qsatip PRIVATE src/webpage.cpp)
 endif()

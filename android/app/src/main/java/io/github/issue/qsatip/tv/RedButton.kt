@@ -181,6 +181,10 @@ class RedButton(private val tv: TvState, private val player: TvPlayer, private v
             }
             // The start page waits for the red key, which the user has already pressed.
             "loaded" -> if (!pressed) main.postDelayed({ if (!pressed) press(RED) }, 1500)
+            "dash" -> view?.let { v ->
+                val dash = v.context.assets.open("dash.mediaplayer.min.js").bufferedReader().use { it.readText() }
+                v.evaluateJavascript("$dash\n;window.__qsatip.dashReady();", null)
+            }
             "close" -> close()
             "log" -> Log.d(TAG, o.optString("text"))
         }

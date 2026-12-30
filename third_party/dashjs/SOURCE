@@ -1,0 +1,7 @@
+dash.js 5.3.0, https://github.com/Dash-Industry-Forum/dash.js
+
+From https://registry.npmjs.org/dashjs/-/dashjs-5.3.0.tgz
+SHA-256: 3dbcd4dd957cf0bb885d4059e66b87f56a17c90f00c697d21fbdad1273d8005c
+
+dash.mediaplayer.min.js is dist/modern/umd/dash.mediaplayer.min.js without its
+last line, which names the source map.

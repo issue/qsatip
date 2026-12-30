@@ -91,6 +91,10 @@ private val playbackParts = listOf(
         "OpenSSL", "3.6.5", "Apache-2.0", "https://github.com/openssl/openssl/releases/tag/openssl-3.6.5",
         listOf("Apache-2.0"), "For the channel logos, which come over HTTPS.",
     ),
+    LicensedPart(
+        "dash.js", "5.3.0", "BSD-3-Clause", "https://github.com/Dash-Industry-Forum/dash.js",
+        listOf("dashjs", "Apache-2.0"),
+    ),
 )
 
 private val androidParts = listOf(

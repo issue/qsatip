@@ -61,6 +61,7 @@ android {
     sourceSets.getByName("main").assets.srcDir("../../licenses")
     // The page script for HbbTV, shared with the desktop.
     sourceSets.getByName("main").assets.srcDir("../../app/web")
+    sourceSets.getByName("main").assets.srcDir("../../third_party/dashjs")
     packaging {
         // Qt finds its plugins as files in the library folder.
         jniLibs.useLegacyPackaging = true
