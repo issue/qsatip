@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "tvcontroller.h"
 
+#include "diskwriter.h"
 #include "logfile.h"
 #include "player.h"
 
@@ -23,6 +24,14 @@ using namespace satip;
 using namespace Qt::StringLiterals;
 
 Q_LOGGING_CATEGORY(lcTv, "qsatip.tv", QtInfoMsg)
+
+namespace {
+// Not in the settings, as writing those holds up the live stream.
+QString lastChannelFile()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + u"/last-channel"_s;
+}
+}
 
 TvController::TvController(QObject *parent)
     : QObject(parent),
@@ -114,8 +123,12 @@ TvController::TvController(QObject *parent)
     m_serverUuid = settings.value(QStringLiteral("last/server")).toString();
     m_hadServer = !m_serverUuid.isEmpty();
     // Started hidden for recordings: nothing to watch.
-    if (!qApp->property("startHidden").toBool())
-        m_restoreChannel = settings.value(QStringLiteral("last/channel")).toString();
+    if (!qApp->property("startHidden").toBool()) {
+        QFile last(lastChannelFile());
+        // Up to 1.1 it was in the settings.
+        m_restoreChannel = last.open(QIODevice::ReadOnly) ? QString::fromUtf8(last.readAll())
+                                                          : settings.value(QStringLiteral("last/channel")).toString();
+    }
     QStringList manual = settings.value(QStringLiteral("servers/manual")).toStringList();
     manual += qApp->property("extraServers").toStringList();
     manual.removeDuplicates();
@@ -174,6 +187,7 @@ TvController::~TvController()
 {
     if (m_saveTimer.isActive())
         saveStore();
+    DiskWriter::wait();
     m_player.clear();
 }
 
@@ -387,6 +401,7 @@ void TvController::reloadChannels()
     m_finder->setServer(server->host(), 554);
 
     // The saved list, or the server's own to begin with.
+    DiskWriter::wait();
     QString error;
     if (auto stored = ChannelStore::load(ChannelStore::pathFor(server->uuid), &error); stored && !stored->isEmpty()) {
         m_store = *stored;
@@ -549,9 +564,9 @@ void TvController::saveStore()
     m_saveTimer.stop();
     if (m_serverUuid.isEmpty())
         return;
-    QString error;
-    if (!m_store.save(ChannelStore::pathFor(m_serverUuid), &error))
+    DiskWriter::write(ChannelStore::pathFor(m_serverUuid), m_store.toJson(), this, [this](const QString &error) {
         setMessage(tr("Could not save the channel list: %1").arg(error));
+    });
 }
 
 void TvController::restoreLastChannel()
@@ -651,7 +666,7 @@ void TvController::play(int channelIndex)
         m_playingFile.clear();
         emit playingFileChanged();
     }
-    QSettings().setValue(QStringLiteral("last/channel"), channel->key);
+    DiskWriter::write(lastChannelFile(), channel->key.toUtf8());
     m_signal.reset();
     // The time without a picture on the last channel doesn't count for this one.
     m_streamStart.start();

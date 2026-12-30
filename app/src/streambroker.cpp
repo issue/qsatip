@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "streambroker.h"
 
+#include "diskwriter.h"
+
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -10,7 +12,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLoggingCategory>
-#include <QSaveFile>
 #include <QTimer>
 
 #include <algorithm>
@@ -60,6 +61,7 @@ StreamBroker::~StreamBroker()
         delete s;
     m_open.clear();
     saveJournal();
+    DiskWriter::wait();
 }
 
 void StreamBroker::endLeftSessions()
@@ -119,17 +121,13 @@ void StreamBroker::saveJournal() const
     if (m_journal.isEmpty())
         return;
     if (m_open.isEmpty()) {
-        QFile::remove(m_journal);
+        DiskWriter::remove(m_journal);
         return;
     }
     QJsonArray list;
     for (const QJsonObject &o : m_open)
         list << o;
-    QSaveFile file(m_journal);
-    if (file.open(QIODevice::WriteOnly)) {
-        file.write(QJsonDocument(list).toJson(QJsonDocument::Compact));
-        file.commit();
-    }
+    DiskWriter::write(m_journal, QJsonDocument(list).toJson(QJsonDocument::Compact));
 }
 
 QString StreamBroker::transponderKey(const Stream::Options &options, const TuneRequest &tune)
