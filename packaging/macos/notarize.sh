@@ -28,10 +28,16 @@ hdiutil detach "$work/in" -quiet
 app=$work/dmg/qsatip.app
 sign() { codesign --force --timestamp --options runtime --sign "$identity" "$@"; }
 
-# From the inside out: libraries and plugins, frameworks, then the app.
+# From the inside out: libraries and plugins, Sparkle's helpers, frameworks, then the app.
 find "$app" -type f \( -name '*.dylib' -o -name '*.so' \) -print0 | while IFS= read -r -d '' lib; do
     sign "$lib"
 done
+sparkle=$app/Contents/Frameworks/Sparkle.framework/Versions/B
+if [ -d "$sparkle" ]; then
+    for helper in "$sparkle"/XPCServices/*.xpc "$sparkle/Autoupdate" "$sparkle/Updater.app"; do
+        sign --preserve-metadata=entitlements "$helper"
+    done
+fi
 find "$app/Contents/Frameworks" -maxdepth 1 -name '*.framework' -print0 | while IFS= read -r -d '' framework; do
     sign "$framework"
 done
