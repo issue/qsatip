@@ -68,7 +68,8 @@ jobs:
       - name: Build
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSATIP_BUILD_TESTS=OFF -DSATIP_BUILD_CLI=OFF \
-            -DQSATIP_FFMPEG_DIR="$PWD/ffmpeg" -DQSATIP_MACOS_MINIMUM=$(sw_vers -productVersion | cut -d. -f1).0
+            -DQSATIP_FFMPEG_DIR="$PWD/ffmpeg" -DQSATIP_MACOS_MINIMUM=$(sw_vers -productVersion | cut -d. -f1).0 \
+            -DQSATIP_SPARKLE=ON -DQSATIP_SPARKLE_KEY=HBFxDLzY/M5ZGvr5egQq4jBiV3Pog75+sNbR7BNJ11Y=
           cmake --build build
       - name: Package
         run: cd build && cpack
