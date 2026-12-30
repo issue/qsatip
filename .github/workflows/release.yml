@@ -120,6 +120,8 @@ jobs:
           cmake --build build
       - name: Package
         run: cd build; cpack
+      - name: Try the installer
+        run: packaging/windows/test-installer.ps1 (Get-Item build/qsatip-*.exe).FullName
       - uses: actions/upload-artifact@v7
         with:
           name: windows
