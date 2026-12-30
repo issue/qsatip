@@ -78,6 +78,8 @@ struct Status
     std::string nextTime;
     // The channel that plays is being recorded.
     bool recordingCurrent = false;
+    // It has HbbTV pages.
+    bool hasApplications = false;
 };
 
 struct GuideEvent
@@ -355,6 +357,12 @@ void pauseFinder(bool paused);
 void resetFinderBest();
 // Tries the known satellites, which takes up to a minute.
 void checkSatellite();
+
+// Asks the server for the HbbTV pages of the channel that plays; a status
+// change tells when they are there.
+void requestApplications();
+// As JSON, for the page script; empty before that.
+std::string applications();
 
 // Running first, then planned by time, then the finished ones newest first.
 std::vector<RecordingItem> recordings();

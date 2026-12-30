@@ -660,4 +660,9 @@ JNIEXPORT void JNICALL Java_io_github_issue_qsatip_TvPlayer_nativeSetVideo(JNIEn
     playerOf(handle).setVideo(on);
 }
 
+JNIEXPORT void JNICALL Java_io_github_issue_qsatip_TvPlayer_nativeSetMuted(JNIEnv *, jobject, jlong handle, jboolean muted)
+{
+    playerOf(handle).setVolume(muted ? 0.0f : 1.0f);
+}
+
 }

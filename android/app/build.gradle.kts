@@ -59,6 +59,8 @@ android {
     }
     // The licence texts, shared with the other apps.
     sourceSets.getByName("main").assets.srcDir("../../licenses")
+    // The page script for HbbTV, shared with the desktop.
+    sourceSets.getByName("main").assets.srcDir("../../app/web")
     packaging {
         // Qt finds its plugins as files in the library folder.
         jniLibs.useLegacyPackaging = true

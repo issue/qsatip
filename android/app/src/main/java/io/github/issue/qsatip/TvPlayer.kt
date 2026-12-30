@@ -188,6 +188,9 @@ class TvPlayer(private val context: Context) {
         nativeSetPaused(handle, paused)
     }
 
+    /** While a page plays its own sound. */
+    fun mute(muted: Boolean) = nativeSetMuted(handle, muted)
+
     fun selectAudio(track: AudioTrack) = nativeSelectAudio(handle, track.index)
 
     /** null turns them off. The language is kept for the next channels. */
@@ -315,6 +318,7 @@ class TvPlayer(private val context: Context) {
     private external fun nativePlayLive(handle: Long, languages: String, ring: String, capacity: Long): Boolean
     private external fun nativePlayFile(handle: Long, path: String, growing: Boolean, languages: String): Boolean
     private external fun nativeStop(handle: Long)
+    private external fun nativeSetMuted(handle: Long, muted: Boolean)
     private external fun nativeSetPaused(handle: Long, paused: Boolean)
     private external fun nativeSelectAudio(handle: Long, index: Int)
     private external fun nativeSetVideo(handle: Long, on: Boolean)

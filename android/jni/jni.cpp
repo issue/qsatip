@@ -134,7 +134,8 @@ QJsonObject json(const Status &v)
             {"nowProgress", v.nowProgress},
             {"nextTitle", q(v.nextTitle)},
             {"nextTime", q(v.nextTime)},
-            {"recordingCurrent", v.recordingCurrent}};
+            {"recordingCurrent", v.recordingCurrent},
+            {"hasApplications", v.hasApplications}};
 }
 
 QJsonObject json(const GuideEvent &v)
@@ -413,6 +414,8 @@ const QHash<QString, Call> &calls()
         {"play", none([](const Args &a) { play(i(a, 0)); })},
         {"stop", none([](const Args &) { stop(); })},
         {"setPaused", none([](const Args &a) { setPaused(b(a, 0)); })},
+        {"requestApplications", none([](const Args &) { requestApplications(); })},
+        {"applications", [](const Args &) { return QJsonValue(q(applications())); }},
         {"status", [](const Args &) { return QJsonValue(json(status())); }},
         {"videoStarted", none([](const Args &a) { videoStarted(str(a, 0)); })},
     };

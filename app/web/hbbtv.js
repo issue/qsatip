@@ -9,8 +9,8 @@
         const text = JSON.stringify(o);
         if (window.webkit?.messageHandlers?.qsatip)
             window.webkit.messageHandlers.qsatip.postMessage(text);
-        else
-            window.chrome?.webview?.postMessage(text);
+        else if (window.qsatipHost)
+            window.qsatipHost.postMessage(text);
     };
     const log = (...a) => send({ type: 'log', text: a.join(' ') });
     let volume = cfg.volume;
@@ -26,16 +26,20 @@
         window['VK_' + k] = VK[k];
         window.KeyEvent['VK_' + k] = VK[k];
     }
+    // True when the page took the key.
     function press(code) {
+        let used = false;
         const target = document.activeElement || document.body || document;
         for (const type of ['keydown', 'keypress', 'keyup']) {
             const e = new KeyboardEvent(type, { bubbles: true, cancelable: true });
             for (const name of ['keyCode', 'which', 'charCode'])
                 Object.defineProperty(e, name, { value: name === 'charCode' && type !== 'keypress' ? 0 : code });
             const go = target.dispatchEvent(e);
+            used ||= !go;
             if (type === 'keydown' && go && code === VK.ENTER && /^(a|button|input)$/i.test(target.tagName))
                 target.click();
         }
+        return used;
     }
 
     // ---- Events: addEventListener and the onXxx properties ----

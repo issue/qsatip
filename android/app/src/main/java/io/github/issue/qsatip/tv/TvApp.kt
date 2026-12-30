@@ -83,6 +83,7 @@ fun TvApp(tv: TvState, player: TvPlayer, ui: TvUi) {
         BackHandler { ui.back() }
         LaunchedEffect(tv.channels) { ui.channelsChanged() }
         LaunchedEffect(tv.scan) { ui.scanChanged() }
+        LaunchedEffect(ui.screen == Screen.PAGE) { if (ui.screen == Screen.PAGE) ui.red.load() }
         val screen = ui.screen
         Box(Modifier.fillMaxSize().background(if (tv.playing == null) Dark else Color.Black)) {
             if (tv.playing != null)

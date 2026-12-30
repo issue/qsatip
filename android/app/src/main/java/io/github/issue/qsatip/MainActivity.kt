@@ -91,7 +91,8 @@ class MainActivity : ComponentActivity() {
 
         PlaybackService.controls = object : PlaybackService.Controls {
             override fun setPaused(paused: Boolean) {
-                if (tv.playing != null)
+                // The page's video takes the sound from live TV.
+                if (tv.playing != null && remote?.red?.playing != true)
                     tv.pause(paused)
             }
             override fun stop() = tv.closePlayer()
@@ -231,7 +232,8 @@ class MainActivity : ComponentActivity() {
 
     private fun playbackInfo(): PlaybackService.Info? {
         val target = tv.playing ?: return null
-        return PlaybackService.Info(playingTitle(tv, target), playingSubtitle(tv, target), player.paused)
+        return PlaybackService.Info(playingTitle(tv, target), playingSubtitle(tv, target),
+            player.paused || remote?.red?.playing == true)
     }
 
     private fun showsPicture(): Boolean {

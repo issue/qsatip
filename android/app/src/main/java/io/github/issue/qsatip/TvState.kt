@@ -192,6 +192,18 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
         playing = null
     }
 
+    /** Frees the decoder and the tuner; the channel stays the one that plays. */
+    fun suspendLive() {
+        player.stop()
+        Core.stop()
+    }
+
+    fun resumeLive() {
+        val target = playing as? PlayerTarget.Live ?: return
+        pause(false)
+        Core.play(target.channel.index)
+    }
+
     fun pause(paused: Boolean) {
         player.pause(paused)
         Core.setPaused(paused)

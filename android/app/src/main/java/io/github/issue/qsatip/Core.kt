@@ -61,6 +61,8 @@ data class Status(
     val nextTime: String = "",
     val recordingCurrent: Boolean = false,
     val dataMissing: Boolean = false,
+    /** It has HbbTV pages. */
+    val hasApplications: Boolean = false,
 )
 
 data class GuideEvent(
@@ -414,8 +416,13 @@ object Core {
             it.getInt("signalQuality"), it.getDouble("bitrate"), it.getString("nowTitle"),
             it.getString("nowTime"), it.getDouble("nowProgress"), it.getString("nextTitle"),
             it.getString("nextTime"), it.getBoolean("recordingCurrent"), it.getBoolean("dataMissing"),
+            it.getBoolean("hasApplications"),
         )
     }
+    /** Asks for the HbbTV pages of the channel. A status change tells when they are there. */
+    fun requestApplications() = call("requestApplications")
+    /** JSON for the page script, empty while they are not known. */
+    fun applications() = call("applications") as String
     /** From the player: the picture shows. info is like "720×576 MPEG-2". */
     fun videoStarted(info: String) = call("videoStarted", info)
 

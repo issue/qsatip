@@ -27,11 +27,11 @@ import io.github.issue.qsatip.TvState
 import io.github.issue.qsatip.playable
 import java.io.File
 
-enum class Screen { LIVE, CONTROLS, SEARCH, CHANNELS, GUIDE, RECORDINGS, SETTINGS, LICENSES, SCAN }
+enum class Screen { LIVE, CONTROLS, PAGE, SEARCH, CHANNELS, GUIDE, RECORDINGS, SETTINGS, LICENSES, SCAN }
 
 enum class Key { UP, DOWN, LEFT, RIGHT, OK, HOLD }
 
-enum class Control { PLAY, BACK, AHEAD, LIVE, RECORD, SOUND, SUBTITLES, GUIDE, CHANNELS, STOP }
+enum class Control { PLAY, BACK, AHEAD, LIVE, RECORD, SOUND, SUBTITLES, RED, GUIDE, CHANNELS, STOP }
 
 /** A question with a few answers, at the right of the screen. */
 class Picker(
@@ -66,12 +66,19 @@ class TvUi(
 ) {
     private val main = Handler(Looper.getMainLooper())
 
+    val red = RedButton(tv, player) { failed ->
+        if (screen == Screen.PAGE) {
+            close()
+            if (failed) say("The page could not be loaded")
+        }
+    }
+
     private var wantedScreen by mutableStateOf(Screen.CHANNELS)
     /** Without anything playing, the channel list takes the picture's place. */
     val screen get() = when {
         // Also when it ran while the app was closed.
         scanning -> Screen.SCAN
-        wantedScreen == Screen.LIVE || wantedScreen == Screen.CONTROLS ->
+        wantedScreen == Screen.LIVE || wantedScreen == Screen.CONTROLS || wantedScreen == Screen.PAGE ->
             if (tv.playing == null) Screen.CHANNELS else wantedScreen
         else -> wantedScreen
     }
@@ -206,6 +213,8 @@ class TvUi(
         if (scanning && code !in scanKeys)
             return code != KeyEvent.KEYCODE_BACK && code !in KeyEvent.KEYCODE_VOLUME_UP..KeyEvent.KEYCODE_VOLUME_DOWN &&
                 code != KeyEvent.KEYCODE_VOLUME_MUTE
+        if (screen == Screen.PAGE && picker == null && pageKey(event))
+            return true
         when (code) {
             // The field keeps the focus, so numbers go into it.
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9, in KeyEvent.KEYCODE_NUMPAD_0..KeyEvent.KEYCODE_NUMPAD_9 -> when {
@@ -231,6 +240,7 @@ class TvUi(
             KeyEvent.KEYCODE_LAST_CHANNEL -> if (first) previous?.let { tune(it) }
             KeyEvent.KEYCODE_GUIDE -> if (first) { if (screen == Screen.GUIDE) close() else open(Screen.GUIDE) }
             KeyEvent.KEYCODE_INFO -> if (first && screen == Screen.LIVE) { if (banner) banner = false else showBanner() }
+            KeyEvent.KEYCODE_PROG_RED -> if (first && (screen == Screen.LIVE || screen == Screen.CONTROLS)) openPage()
             KeyEvent.KEYCODE_MEDIA_RECORD -> if (first) record()
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> if (first) pause(!player.paused)
             KeyEvent.KEYCODE_MEDIA_PLAY -> if (first) pause(false)
@@ -258,7 +268,7 @@ class TvUi(
                 Screen.GUIDE -> guideKey(key)
                 Screen.RECORDINGS -> recordingsKey(key)
                 Screen.SETTINGS -> settingsKey(key)
-                Screen.LICENSES -> {}
+                Screen.PAGE, Screen.LICENSES -> {}
                 Screen.SCAN -> scanKey(key)
             }
         }
@@ -356,6 +366,52 @@ class TvUi(
         note = text
         later(NOTE, 2500) { note = "" }
     }
+
+    // --- HbbTV pages ---
+
+    private fun openPage() {
+        if (tv.playing !is PlayerTarget.Live || !tv.status.hasApplications)
+            return
+        cancel(BANNER)
+        banner = false
+        wantedScreen = Screen.PAGE
+        say("Hold Back to close, hold OK for the colour keys")
+    }
+
+    private var backHeld = false
+
+    private fun pageKey(event: KeyEvent): Boolean {
+        val down = event.action == KeyEvent.ACTION_DOWN
+        val first = down && event.repeatCount == 0
+        val code = event.keyCode
+        when (code) {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A -> when {
+                first -> { okDown = true; okHeld = false }
+                down -> if (okDown && !okHeld) { okHeld = true; colourKeys() }
+                else -> {
+                    if (okDown && !okHeld) red.press(RedButton.ENTER)
+                    okDown = false
+                }
+            }
+            // Closes the page when it has no use for it, or when held.
+            KeyEvent.KEYCODE_BACK -> when {
+                first -> backHeld = false
+                down -> if (!backHeld) { backHeld = true; close() }
+                !backHeld -> red.press(RedButton.BACK) { used -> if (!used && screen == Screen.PAGE) close() }
+            }
+            KeyEvent.KEYCODE_MENU -> if (first) colourKeys()
+            else -> {
+                val key = RedButton.keys[code] ?: return false
+                if (down) red.press(key)
+            }
+        }
+        return true
+    }
+
+    /** For remotes without them. */
+    private fun colourKeys() = ask(Picker("Colour keys", listOf("Red", "Green", "Yellow", "Blue", "Close the page")) {
+        if (it < 4) red.press(RedButton.RED + it) else close()
+    })
 
     // --- Watching ---
 
@@ -485,6 +541,7 @@ class TvUi(
         if (live) add(Control.RECORD)
         if (player.audioTracks.size > 1) add(Control.SOUND)
         if (player.subtitleTracks.isNotEmpty()) add(Control.SUBTITLES)
+        if (live && tv.status.hasApplications) add(Control.RED)
         if (live) {
             add(Control.GUIDE)
             add(Control.CHANNELS)
@@ -529,6 +586,7 @@ class TvUi(
                     tv.selectSubtitles(tracks.getOrNull(it - 1))
                 })
             }
+            Control.RED -> openPage()
             Control.GUIDE -> open(Screen.GUIDE)
             Control.CHANNELS -> open(Screen.CHANNELS)
             Control.STOP -> stop()

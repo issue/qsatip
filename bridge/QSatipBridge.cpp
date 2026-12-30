@@ -14,6 +14,8 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLoggingCategory>
 #include <QMetaEnum>
 #include <QPointer>
@@ -291,6 +293,7 @@ void start(ChangeHandler handler, void *context)
     QObject::connect(cm, &ChannelModel::reorderChanged, channels);
     QObject::connect(cm, &ChannelModel::changed, channels);
     QObject::connect(tv, &TvController::recordingCurrentChanged, [] { core().changed(RecordingsChanged | StatusChanged); });
+    QObject::connect(tv, &TvController::applicationsChanged, [] { core().changed(StatusChanged); });
     QObject::connect(tv->recorder(), &Recorder::folderChanged, [] { core().changed(RecordingsChanged); });
     auto logos = [] { core().changed(LogosChanged); };
     QObject::connect(tv->logos(), &LogoProvider::enabledChanged, logos);
@@ -891,6 +894,20 @@ std::vector<RecordingItem> recordings()
     return list;
 }
 
+void requestApplications()
+{
+    if (core().tv)
+        core().tv->requestApplications();
+}
+
+std::string applications()
+{
+    if (!core().tv || core().tv->applications().isEmpty())
+        return {};
+    const QJsonObject o = QJsonObject::fromVariantMap(core().tv->applications());
+    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+}
+
 void toggleRecording()
 {
     if (core().tv)
@@ -1127,6 +1144,7 @@ Status status()
     s.nextTitle = str(tv->nextTitle());
     s.nextTime = str(tv->nextTime());
     s.recordingCurrent = tv->recordingCurrent();
+    s.hasApplications = tv->hasApplications();
     return s;
 }
 
