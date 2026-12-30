@@ -42,6 +42,8 @@ Item {
         "info": { stroke: "M12 12m-8.5 0a8.5 8.5 0 1 0 17.0 0a8.5 8.5 0 1 0-17.0 0 M12 11V16.5", fill: "M12 7.8m-1.2 0a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0" },
         // A page with lines.
         "teletext": { stroke: "M5.5 3.5H18.5V20.5H5.5Z M8.5 7.5H15.5 M8.5 11H15.5 M8.5 14.5H13", fill: "" },
+        // A wide key with rounded ends.
+        "redbutton": { stroke: "", fill: "M7.5 7.5H16.5a4.5 4.5 0 0 1 0 9H7.5a4.5 4.5 0 0 1 0-9Z" },
         // Corners of a full screen.
         "window": { stroke: "M4 9V4H9 M15 4H20V9 M20 15V20H15 M9 20H4V15", fill: "" },
         "close": { stroke: "M6 6L18 18 M18 6L6 18", fill: "" },

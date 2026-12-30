@@ -33,6 +33,9 @@ class TvController : public QObject
     Q_PROPERTY(StreamBroker *broker READ broker CONSTANT)
     Q_PROPERTY(Recorder *recorder READ recorder CONSTANT)
     Q_PROPERTY(TeletextModel *teletext READ teletext CONSTANT)
+    // The channel has HbbTV pages; which ones is known after requestApplications().
+    Q_PROPERTY(bool hasApplications READ hasApplications NOTIFY applicationsChanged)
+    Q_PROPERTY(QVariantMap applications READ applications NOTIFY applicationsChanged)
     // Whether the channel that plays is being recorded.
     Q_PROPERTY(bool recordingCurrent READ recordingCurrent NOTIFY recordingCurrentChanged)
     // A recording plays instead of live TV.
@@ -82,6 +85,9 @@ public:
     StreamBroker *broker() const { return m_broker; }
     Recorder *recorder() const { return m_recorder; }
     TeletextModel *teletext() const { return m_teletext; }
+    bool hasApplications() const { return !m_aitPids.isEmpty(); }
+    QVariantMap applications() const { return m_applications; }
+    Q_INVOKABLE void requestApplications();
     bool recordingCurrent() const { return !m_currentKey.isEmpty() && m_recorder->isRecording(m_currentKey); }
     QString playingFile() const { return m_playingFile; }
     // Starts recording the channel that plays until its programme ends, or stops it.
@@ -207,6 +213,7 @@ signals:
     void messageChanged();
     void statsChanged();
     void nowNextChanged();
+    void applicationsChanged();
     void channelLogoChanged();
     void channelOrderChanged();
     void transportChanged();
@@ -283,6 +290,8 @@ private:
     QPointer<satip::Stream> m_stream; // the session of m_lease
     Recorder *m_recorder;
     TeletextModel *m_teletext;
+    QList<quint16> m_aitPids; // of the current channel
+    QVariantMap m_applications;
     QTimer m_reconnectTimer;
     QTimer m_stallTimer;
     int m_reconnectAttempts = 0;

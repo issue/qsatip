@@ -701,6 +701,10 @@
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
+    <message>
+        <source>Red button (HbbTV)</source>
+        <translation>Rote Taste (HbbTV)</translation>
+    </message>
 </context>
 <context>
     <name>NavRail</name>
@@ -895,6 +899,10 @@
         <source>Small window</source>
         <translation>Kleines Fenster</translation>
     </message>
+    <message>
+        <source>Red button, HbbTV (H)</source>
+        <translation>Rote Taste, HbbTV (H)</translation>
+    </message>
 </context>
 <context>
     <name>Recorder</name>
@@ -1040,6 +1048,53 @@
     <message>
         <source>Delete “%1” from the disk?</source>
         <translation>„%1“ endgültig löschen?</translation>
+    </message>
+</context>
+<context>
+    <name>RedButtonPanel</name>
+    <message>
+        <source>Loading…</source>
+        <translation>Wird geladen…</translation>
+    </message>
+    <message>
+        <source>The page could not be loaded</source>
+        <translation>Die Seite konnte nicht geladen werden</translation>
+    </message>
+    <message>
+        <source>Red</source>
+        <translation>Rot</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Grün</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Gelb</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Blau</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Links</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>Hoch</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>Runter</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Rechts</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Zurück</translation>
     </message>
 </context>
 <context>

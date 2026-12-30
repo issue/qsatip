@@ -129,6 +129,57 @@ private slots:
         QVERIFY(m_tv->streaming()); // still the same session
     }
 
+    // The HbbTV table is only asked for on request.
+    void applications()
+    {
+        // A section in one packet.
+        const auto packet = [](int pid, int tableId, int extension, QByteArray payload) {
+            const int length = 5 + int(payload.size()) + 4;
+            QByteArray s;
+            for (int b : {tableId, 0xB0, length, extension >> 8, extension & 0xff, 0xC1, 0, 0})
+                s += char(b);
+            s += payload;
+            const quint32 crc = si::crc32(s.constData(), s.size());
+            for (int shift : {24, 16, 8, 0})
+                s += char(crc >> shift);
+            QByteArray p;
+            for (int b : {0x47, 0x40 | (pid >> 8), pid & 0xff, 0x10, 0})
+                p += char(b);
+            return (p + s).leftJustified(188, '\xff');
+        };
+        const QByteArray url = "http://tv.example.org/";
+        const QByteArray transport = QByteArray::fromHex("000301") + char(url.size()) + url + char(0);
+        const QByteArray descriptors = QByteArray::fromHex("02") + char(transport.size()) + transport
+            + QByteArray::fromHex("150a") + "index.html";
+        const QByteArray apps = QByteArray::fromHex("00000011000a01f0") + char(descriptors.size()) + descriptors;
+        const QByteArray tables = packet(0, 0x00, 1, QByteArray::fromHex("0007e064"))
+            + packet(100, 0x02, 7, QByteArray::fromHex("e100f00005e0c8f0056f030010e1"));
+        const QByteArray ait = packet(200, 0x74, 0x10, QByteArray::fromHex("f000f0") + char(apps.size()) + apps);
+        m_rtsp->tsSource = [tables, ait, n = 0](const QByteArray &query, int) mutable {
+            QByteArray out = query.contains(",200") ? tables + ait : tables;
+            for (qsizetype i = 3; i < out.size(); i += 188)
+                out[i] = char(0x10 | (n & 0x0f));
+            ++n;
+            return out;
+        };
+        QVERIFY(start(0));
+        QTRY_VERIFY(m_tv->hasApplications());
+        QVERIFY(!m_rtsp->lastQuery().contains("200"));
+        QVERIFY(m_tv->applications().isEmpty());
+
+        m_tv->requestApplications();
+        QTRY_VERIFY(!m_tv->applications().isEmpty());
+        QCOMPARE(m_rtsp->count("SETUP"), 1);
+        QCOMPARE(m_tv->applications().value(u"sid"_s).toInt(), 7);
+        const QVariantMap app = m_tv->applications().value(u"apps"_s).toList().value(0).toMap();
+        QCOMPARE(app.value(u"url"_s).toString(), u"http://tv.example.org/index.html"_s);
+        QCOMPARE(app.value(u"id"_s).toInt(), 10);
+        QCOMPARE(m_tv->applications().value(u"start"_s), app.value(u"url"_s));
+
+        m_tv->play(1);
+        QVERIFY(!m_tv->hasApplications());
+    }
+
     // A server without a free tuner is asked again until it has one.
     void busyServer()
     {

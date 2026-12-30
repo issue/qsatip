@@ -16,6 +16,8 @@ Item {
     signal nowNextClicked()
     signal infoClicked()
     signal teletextClicked()
+    signal redButtonClicked()
+    property bool hasRedButton: false
     signal stayOnTopClicked()
     signal miniClicked()
     signal stopClicked()
@@ -368,6 +370,13 @@ Item {
                     iconName: "teletext"
                     onClicked: controls.teletextClicked()
                     tip: qsTr("Teletext (T)")
+                }
+                BarButton {
+                    visible: controls.hasRedButton
+                    iconName: "redbutton"
+                    iconColor: "#ff5a4f"
+                    onClicked: controls.redButtonClicked()
+                    tip: qsTr("Red button, HbbTV (H)")
                 }
                 BarButton {
                     visible: Tv.playingFile === "" && Tv.currentChannel >= 0

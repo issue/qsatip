@@ -343,6 +343,19 @@ void StreamBroker::detach(Session *s, StreamLease *lease)
         updatePids(s);
 }
 
+void StreamBroker::addPids(StreamLease *lease, const QList<quint16> &pids)
+{
+    Session *s = sessionOf(lease);
+    auto &own = lease->m_tune.pids;
+    if (!s || !own || own->mode == PidList::Mode::All)
+        return;
+    for (quint16 pid : pids) {
+        if (!own->pids.contains(pid))
+            own->pids << pid;
+    }
+    updatePids(s);
+}
+
 void StreamBroker::updatePids(Session *s)
 {
     // The union of what the leases ask for; "all" wins.

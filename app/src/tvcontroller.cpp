@@ -971,6 +971,9 @@ void TvController::startEpgCollection(const TuneRequest &tune)
     if (current && current->service && !current->service->teletext.isEmpty())
         teletextPid = current->service->teletext.first().pid;
     m_teletext->setPid(teletextPid);
+    m_aitPids.clear();
+    m_applications.clear();
+    emit applicationsChanged();
 
     si::Decoder::Callbacks cb;
     cb.eit = [this](const si::Eit &eit) { m_epg->add(eit); };
@@ -978,6 +981,16 @@ void TvController::startEpgCollection(const TuneRequest &tune)
         if (!m_learnedSid || pmt.programNumber != *m_learnedSid)
             return;
         m_pmtScrambled = pmt.scrambled;
+        QList<quint16> aitPids;
+        for (const si::ElementaryStream &es : pmt.streams) {
+            if (es.isAit())
+                aitPids << es.pid;
+        }
+        if (aitPids != m_aitPids) {
+            m_aitPids = aitPids;
+            m_applications.clear();
+            emit applicationsChanged();
+        }
         if (m_teletext->pid())
             return;
         for (const si::ElementaryStream &es : pmt.streams) {
@@ -987,6 +1000,30 @@ void TvController::startEpgCollection(const TuneRequest &tune)
                 break;
             }
         }
+    };
+    cb.ait = [this](const si::Ait &ait) {
+        if (ait.applicationType != si::Ait::HbbTv || !m_aitPids.contains(ait.pid))
+            return;
+        QVariantList list;
+        // The page of the red button: the one that starts by itself, else the first by priority.
+        QString start;
+        int best = -1;
+        for (const si::Application &a : ait.applications) {
+            const QUrl url(a.url);
+            const bool web = url.isValid() && (url.scheme() == u"http" || url.scheme() == u"https");
+            const int rank = a.priority + (a.control == si::Application::AutoStart ? 256 : 0);
+            if (web && rank > best && (a.control == si::Application::AutoStart || a.control == si::Application::Present)) {
+                best = rank;
+                start = url.toString(QUrl::FullyEncoded);
+            }
+            if (web)
+                list << QVariantMap{{u"org"_s, a.organisationId}, {u"id"_s, a.applicationId}, {u"control"_s, a.control},
+                                    {u"priority"_s, a.priority}, {u"name"_s, a.name}, {u"url"_s, a.url}};
+        }
+        const auto stream = m_learnedStream.value_or(QPair<quint16, quint16>{});
+        m_applications = {{u"name"_s, channelName()}, {u"sid"_s, m_learnedSid.value_or(0)}, {u"onid"_s, stream.first},
+                          {u"tsid"_s, stream.second}, {u"start"_s, start}, {u"apps"_s, list}};
+        emit applicationsChanged();
     };
     // For a channel without a known service: its PMT PID is in the request,
     // the PAT names the service of that PMT, the SDT the network and stream.
@@ -1035,6 +1072,7 @@ void TvController::startEpgCollection(const TuneRequest &tune)
     };
     si::Decoder::Options o;
     o.pmt = true;
+    o.ait = true;
     o.nit = false;
     o.eitSchedule = true;
     o.eitOther = true;
@@ -1051,7 +1089,16 @@ void TvController::updateTapPids()
     // The PMT also tells whether the channel is encrypted.
     if (m_learnedPmtPid)
         pids << *m_learnedPmtPid;
+    pids << m_aitPids;
     m_lease->buffer()->setTapPids(pids);
+}
+
+void TvController::requestApplications()
+{
+    if (!m_lease || m_aitPids.isEmpty())
+        return;
+    updateTapPids();
+    m_broker->addPids(m_lease, m_aitPids);
 }
 
 void TvController::drainEpg()

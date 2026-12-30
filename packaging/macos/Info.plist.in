@@ -39,6 +39,11 @@
     <true/>
     <key>NSSupportsAutomaticGraphicsSwitching</key>
     <true/>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoadsInWebContent</key>
+        <true/>
+    </dict>
     <key>NSLocalNetworkUsageDescription</key>
     <string>QSatIP finds SAT&gt;IP servers on your network and receives TV from them.</string>
     @QSATIP_SPARKLE_PLIST@

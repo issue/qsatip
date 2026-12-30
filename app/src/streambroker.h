@@ -70,6 +70,8 @@ public:
     StreamLease *acquire(const QList<satip::Stream::Options> &candidates, const satip::TuneRequest &tune,
                          const QString &label, StreamLease *replace = nullptr);
     void release(StreamLease *lease);
+    // More PIDs for a running lease.
+    void addPids(StreamLease *lease, const QList<quint16> &pids);
 
     // Always ask this server for this frontend (fe=); nullopt for any.
     void setPinnedFrontend(const QString &host, std::optional<int> frontend);

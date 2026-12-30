@@ -24,6 +24,8 @@ class TvPlayer : public Player, public player::Host
     Q_PROPERTY(QVariantList subtitleTracks READ subtitleTracks NOTIFY tracksChanged)
     Q_PROPERTY(int volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY volumeChanged)
+    // No sound for now, whatever muted says.
+    Q_PROPERTY(bool silent READ silent WRITE setSilent NOTIFY volumeChanged)
     // "auto", "16:9", "4:3", "21:9" or "stretch" (fill the item, ignoring the aspect).
     Q_PROPERTY(QString aspect READ aspect WRITE setAspect NOTIFY pictureChanged)
     // Fill the item and crop what sticks out, for 4:3 or letterboxed pictures.
@@ -68,6 +70,8 @@ public:
     void setVolume(int volume);
     bool muted() const { return m_muted; }
     void setMuted(bool muted);
+    bool silent() const { return m_silent; }
+    void setSilent(bool silent);
 
     QString aspect() const { return m_aspect; }
     void setAspect(const QString &aspect);
@@ -163,6 +167,7 @@ private:
     QVariantList m_audioTracks;
     int m_volume = 100;
     bool m_muted = false;
+    bool m_silent = false;
     QString m_aspect = QStringLiteral("auto");
     bool m_fill = false;
     int m_zoom = 0;

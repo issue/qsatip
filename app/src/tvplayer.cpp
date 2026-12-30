@@ -498,7 +498,7 @@ void TvPlayer::cycleAudio()
 
 void TvPlayer::applyVolume()
 {
-    m_player.setVolume(m_muted ? 0.0f : float(m_volume) / 100.0f);
+    m_player.setVolume(m_muted || m_silent ? 0.0f : float(m_volume) / 100.0f);
 }
 
 void TvPlayer::setVolume(int volume)
@@ -516,6 +516,15 @@ void TvPlayer::setMuted(bool muted)
     if (muted == m_muted)
         return;
     m_muted = muted;
+    applyVolume();
+    emit volumeChanged();
+}
+
+void TvPlayer::setSilent(bool silent)
+{
+    if (silent == m_silent)
+        return;
+    m_silent = silent;
     applyVolume();
     emit volumeChanged();
 }

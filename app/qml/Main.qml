@@ -130,6 +130,7 @@ ApplicationWindow {
     }
     // Something over the picture that takes the keys.
     readonly property bool overlayOpen: channelOverlay.visible || tvMenu.visible || teletext.visible
+                                        || redButton.visible
                                         || guide.visible || guideGrid.visible || recordingsPage.visible
     property bool stayOnTop: false
     // A small borderless window on top with only the picture.
@@ -249,7 +250,7 @@ ApplicationWindow {
     }
 
     Shortcut { sequences: ["F", "F11"]; enabled: !window.typing; onActivated: window.toggleFullScreen() }
-    Shortcut { sequence: "G"; enabled: !window.typing; onActivated: window.toggleGuide() }
+    Shortcut { sequence: "G"; enabled: !window.typing && !redButton.visible; onActivated: window.toggleGuide() }
     Shortcut { sequence: "I"; enabled: !window.typing; onActivated: guide.visible ? guide.close() : guide.open() }
     Shortcut { sequence: "Z"; enabled: !window.typing; onActivated: player.fill = !player.fill }
     Shortcut { sequence: "Shift+T"; enabled: !window.typing; onActivated: window.stayOnTop = !window.stayOnTop }
@@ -258,9 +259,10 @@ ApplicationWindow {
         enabled: !window.typing && !teletext.visible
         onActivated: Tv.teletext.available ? teletext.open() : Tv.showMessage(qsTr("This channel has no teletext"))
     }
+    Shortcut { sequence: "H"; enabled: !window.typing; onActivated: redButton.visible ? redButton.close() : redButton.open() }
     Shortcut { sequence: "P"; enabled: !window.typing; onActivated: window.mini = !window.mini }
     Shortcut { sequence: "D"; enabled: !window.typing; onActivated: streamInfo.toggle() }
-    Shortcut { sequence: "R"; enabled: !window.typing; onActivated: Tv.toggleRecording() }
+    Shortcut { sequence: "R"; enabled: !window.typing && !redButton.visible; onActivated: Tv.toggleRecording() }
     Shortcut { sequence: "Ctrl+R"; onActivated: recordingsPage.visible ? recordingsPage.close() : window.openRecordings() }
     Shortcut { sequence: "A"; enabled: !window.typing; onActivated: { player.cycleAudio(); controls.show() } }
     Shortcut { sequence: "S"; enabled: !window.typing; onActivated: { player.cycleSubtitle(); controls.show() } }
@@ -268,8 +270,8 @@ ApplicationWindow {
     Shortcut { sequence: "M"; enabled: !window.typing; onActivated: player.muted = !player.muted }
     Shortcut { sequences: ["+", "="]; enabled: !window.typing; onActivated: player.volume += 5 }
     Shortcut { sequence: "-"; enabled: !window.typing; onActivated: player.volume -= 5 }
-    Shortcut { sequence: "Backspace"; enabled: !window.typing && numberEntry.text === ""; onActivated: Tv.playPrevious() }
-    Shortcut { sequence: "Esc"; enabled: (window.fullScreen || window.mini) && !window.tvMode; onActivated: window.mini ? window.mini = false : window.visibility = Window.Windowed }
+    Shortcut { sequence: "Backspace"; enabled: !window.typing && numberEntry.text === "" && !redButton.visible; onActivated: Tv.playPrevious() }
+    Shortcut { sequence: "Esc"; enabled: (window.fullScreen || window.mini) && !window.tvMode && !redButton.visible; onActivated: window.mini ? window.mini = false : window.visibility = Window.Windowed }
     Shortcut { sequence: "F10"; onActivated: window.tvMode = !window.tvMode }
     Shortcut { sequence: "PgUp"; onActivated: Tv.zap(-1) }
     Shortcut { sequence: "PgDown"; onActivated: Tv.zap(1) }
@@ -399,6 +401,8 @@ ApplicationWindow {
                     player.muted = !player.muted
                 } else if (k === Qt.Key_Settings) {
                     settingsDialog.open()
+                } else if (k === Qt.Key_Red && redButton.available) {
+                    redButton.open()
                 } else if (k === Qt.Key_Red || k === Qt.Key_Green || k === Qt.Key_Yellow || k === Qt.Key_Blue) {
                     if (Tv.teletext.available) teletext.open()
                 } else {
@@ -410,9 +414,15 @@ ApplicationWindow {
             TvPlayer {
                 id: player
                 Component.onCompleted: Tv.player = player
+                silent: redButton.playing
             }
             VideoView {
-                anchors.fill: parent
+                readonly property rect place: redButton.active && !redButton.blocked ? redButton.picture
+                                                                                     : Qt.rect(0, 0, parent.width, parent.height)
+                x: place.x
+                y: place.y
+                width: place.width
+                height: place.height
                 player: player
             }
 
@@ -550,7 +560,9 @@ ApplicationWindow {
                 anchors.fill: parent
                 compact: window.mini
                 guideButton: window.bare
-                blocked: guide.visible
+                blocked: guide.visible || redButton.visible
+                hasRedButton: redButton.available
+                onRedButtonClicked: redButton.open()
                 z: 1
                 onFullScreenClicked: window.toggleFullScreen()
                 onGuideClicked: guideGrid.visible ? guideGrid.close() : guideGrid.open()
@@ -597,6 +609,8 @@ ApplicationWindow {
                                 [qsTr("Recordings"), () => window.openRecordings()]]
                     if (Tv.teletext.available)
                         list.push([qsTr("Teletext"), () => teletext.open()])
+                    if (redButton.available)
+                        list.push([qsTr("Red button (HbbTV)"), () => redButton.open()])
                     if (player.audioTracks.length > 1)
                         list.push([qsTr("Next audio track"), () => { player.cycleAudio(); controls.show() }])
                     if (player.subtitleTracks.length > 0)
@@ -620,6 +634,19 @@ ApplicationWindow {
                     target: Tv
                     function onCurrentChannelChanged() { if (!Tv.teletext.available) teletext.close() }
                 }
+            }
+
+            RedButtonPanel {
+                id: redButton
+                anchors.fill: parent
+                z: 4
+                bare: window.bare
+                blocked: channelOverlay.visible || tvMenu.visible || teletext.visible || guide.visible || guideGrid.visible
+                         || recordingsPage.visible || settingsDialog.visible || scanDialog.visible || serverDialog.visible
+                         || conflictDialog.visible || quitDialog.visible
+                volume: player.muted ? 0 : Math.min(1, player.volume / 100)
+                onVisibleChanged: if (!visible) videoArea.forceActiveFocus()
+                onDoubleClicked: window.toggleFullScreen()
             }
 
             StreamInfo {

@@ -76,6 +76,7 @@ endif()
 qt_add_executable(qsatip
     src/main.cpp
     src/qmltypes.h
+    src/hbbtv.cpp src/hbbtv.h
     src/teletextview.cpp src/teletextview.h
     src/theme.cpp src/theme.h
     src/speaker.cpp src/speaker.h
@@ -83,7 +84,18 @@ qt_add_executable(qsatip
     src/updatecheck.cpp src/updatecheck.h
     src/updater.h
     src/videoview.cpp src/videoview.h
+    src/webpage.h
 )
+# HbbTV pages are shown by the system's browser.
+if(APPLE)
+    enable_language(OBJCXX)
+    target_sources(qsatip PRIVATE src/webpage_mac.mm)
+    set_source_files_properties(src/webpage_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(qsatip PRIVATE "-framework WebKit" "-framework AppKit")
+else()
+    target_sources(qsatip PRIVATE src/webpage.cpp)
+endif()
+qt_add_resources(qsatip web PREFIX /web BASE web FILES web/hbbtv.js)
 target_include_directories(qsatip PRIVATE ${PROJECT_SOURCE_DIR}/third_party/miniaudio)
 if(APPLE)
     target_compile_definitions(qsatip PRIVATE MA_NO_RUNTIME_LINKING)
@@ -169,7 +181,7 @@ qt_add_qml_module(qsatip
     VERSION 1.0
     QML_FILES qml/Main.qml qml/NavRail.qml
         qml/ActionButton.qml qml/UpNext.qml qml/PlayerControls.qml qml/ChannelSidebar.qml qml/ScanDialog.qml qml/TextDialog.qml qml/GuidePanel.qml qml/GuideGrid.qml qml/StreamInfo.qml qml/ChannelLogo.qml qml/LogoDialog.qml qml/SettingsDialog.qml qml/ServerDialog.qml
-        qml/RecordingsPage.qml qml/TeletextPanel.qml qml/ChannelOverlay.qml qml/TvMenu.qml qml/WelcomeDialog.qml qml/AntennaSetup.qml qml/TrayIcon.qml qml/Icon.qml qml/IconButton.qml qml/CloseButton.qml qml/ToolWindow.qml qml/LicenseWindow.qml qml/UpdateBar.qml
+        qml/RecordingsPage.qml qml/TeletextPanel.qml qml/RedButtonPanel.qml qml/ChannelOverlay.qml qml/TvMenu.qml qml/WelcomeDialog.qml qml/AntennaSetup.qml qml/TrayIcon.qml qml/Icon.qml qml/IconButton.qml qml/CloseButton.qml qml/ToolWindow.qml qml/LicenseWindow.qml qml/UpdateBar.qml
 )
 
 # Qt's German texts (buttons, file dialogs), when Qt has them.
