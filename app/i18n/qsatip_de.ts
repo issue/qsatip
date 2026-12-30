@@ -1051,6 +1051,13 @@
     </message>
 </context>
 <context>
+    <name>RedButtonHint</name>
+    <message>
+        <source>Press H for more</source>
+        <translation>Mehr mit Taste H</translation>
+    </message>
+</context>
+<context>
     <name>RedButtonPanel</name>
     <message>
         <source>Loading…</source>

@@ -649,6 +649,14 @@ ApplicationWindow {
                 onDoubleClicked: window.toggleFullScreen()
             }
 
+            RedButtonHint {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 28
+                z: 1
+                possible: redButton.available && player.videoRunning && !controls.visible && !window.overlayOpen && !window.mini
+            }
+
             StreamInfo {
                 id: streamInfo
                 anchors.top: parent.top
