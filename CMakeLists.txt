@@ -91,7 +91,8 @@ elseif(WIN32)
     set(CPACK_CREATE_DESKTOP_LINKS qsatip)
     # Change CPack's template: hook in update.nsh, and show the options page
     # without the PATH choices, only with the desktop icon.
-    set(CPACK_NSIS_DEFINES "!include \"${PROJECT_SOURCE_DIR}/packaging/windows/update.nsh\"")
+    file(TO_NATIVE_PATH ${PROJECT_SOURCE_DIR}/packaging/windows/update.nsh qsatip_update_nsh)
+    set(CPACK_NSIS_DEFINES "!include \"${qsatip_update_nsh}\"")
     file(READ ${CMAKE_ROOT}/Modules/Internal/CPack/NSIS.template.in qsatip_nsis)
     function(qsatip_nsis_replace old new)
         string(FIND "${qsatip_nsis}" "${old}" found)
