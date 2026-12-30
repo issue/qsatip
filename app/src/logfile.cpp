@@ -9,11 +9,13 @@
 #include <QMutex>
 #include <QStandardPaths>
 
+#include <atomic>
+
 namespace {
 
 QMutex mutex;
 QFile *logFile = nullptr;
-QtMessageHandler defaultHandler = nullptr;
+std::atomic<QtMessageHandler> defaultHandler{nullptr};
 
 void writeLog(QtMsgType type, const QMessageLogContext &context, const QString &message)
 {
@@ -29,7 +31,9 @@ void writeLog(QtMsgType type, const QMessageLogContext &context, const QString &
             logFile->flush();
         }
     }
-    defaultHandler(type, context, message);
+    // Not set yet while the handler is being installed.
+    if (const QtMessageHandler handler = defaultHandler)
+        handler(type, context, message);
 }
 
 }
