@@ -119,7 +119,13 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSATIP_BUILD_TESTS=OFF -DSATIP_BUILD_CLI=OFF -DQSATIP_FFMPEG_DIR="${{ github.workspace }}/ffmpeg" -DQSATIP_SIGUPDATE=ON -DQSATIP_SIGUPDATE_KEY=HBFxDLzY/M5ZGvr5egQq4jBiV3Pog75+sNbR7BNJ11Y=
           cmake --build build
       - name: Package
-        run: cd build; cpack
+        run: |
+          cd build
+          cpack
+          if ($LASTEXITCODE) {
+            Get-Content _CPack_Packages/win64/NSIS/NSISOutput.log -Tail 40
+            exit 1
+          }
       - name: Try the installer
         run: packaging/windows/test-installer.ps1 (Get-Item build/qsatip-*.exe).FullName
       - uses: actions/upload-artifact@v7
