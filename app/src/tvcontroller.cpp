@@ -1463,12 +1463,19 @@ void TvController::checkDamage()
     if (m_streamStart.elapsed() < 3000 || now.lost < m_damage.lost || now.gaps < m_damage.gaps
         || now.broken < m_damage.broken) {
         m_damage = now;
+        m_damageSeen = false;
         return;
     }
     if (now.lost == m_damage.lost && now.gaps == m_damage.gaps && now.broken == m_damage.broken)
         return;
     if (m_damageLogged.isValid() && m_damageLogged.elapsed() < 10000)
         return;
+    // A loss is counted before the gap it leaves, so wait for the next round.
+    if (!m_damageSeen) {
+        m_damageSeen = true;
+        return;
+    }
+    m_damageSeen = false;
     qCDebug(lcTv).noquote() << u"damaged: %1 packets lost on the network, %2 gaps, %3 broken from the tuner, "
                               "signal %4 %, quality %5 %, %6"_s
                                   .arg(now.lost - m_damage.lost).arg(now.gaps - m_damage.gaps)

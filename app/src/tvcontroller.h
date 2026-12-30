@@ -318,6 +318,7 @@ private:
         quint64 broken = 0; // TS packets the tuner marked as damaged
     };
     Damage m_damage;
+    bool m_damageSeen = false;
     QElapsedTimer m_damageLogged;
     QString m_restoreChannel;
 };

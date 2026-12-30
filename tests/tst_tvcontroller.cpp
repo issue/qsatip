@@ -171,7 +171,7 @@ private slots:
             m_rtsp->dropEvery = 40;
         else
             m_rtsp->tsSource = [](const QByteArray &, int count) { return packets(count + 1, 100, false).mid(188); };
-        QTest::qWait(2500);
+        QTest::qWait(3500);
     }
 
     // Nothing is missing: nothing in the log.
