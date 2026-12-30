@@ -170,7 +170,7 @@ jobs:
   # The iOS app for the simulator, unsigned.
   ios:
     name: iOS
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       # aqtinstall 3.3 doesn't install Qt 6.12 for iOS either.
