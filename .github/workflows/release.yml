@@ -228,7 +228,7 @@ jobs:
           key: android-deps-${{ env.ANDROID_NDK_VERSION }}-${{ hashFiles('android/build-deps.sh') }}
       - name: Build the core
         run: android/build-core.sh "$(dirname "$QT_ROOT_DIR")"
-      - name: Build the APKs
+      - name: Build the APKs and the bundle
         env:
           KEYSTORE_BASE64: ${{ secrets.QSATIP_KEYSTORE_BASE64 }}
           QSATIP_KEYSTORE_PASSWORD: ${{ secrets.QSATIP_KEYSTORE_PASSWORD }}
@@ -251,11 +251,19 @@ jobs:
             ./gradlew --no-daemon "-Pabi=${abi%:*}" assembleRelease
             cp app/build/outputs/apk/release/app-release*.apk "../qsatip-$version-android-${abi#*:}$suffix.apk"
           done
+          ./gradlew --no-daemon -Pabi=arm64-v8a,armeabi-v7a bundleRelease
+          cp app/build/outputs/bundle/release/app-release.aab "../qsatip-$version-android$suffix.aab"
           rm -f "$RUNNER_TEMP/release.jks"
       - uses: actions/upload-artifact@v7
         with:
           name: android
           path: qsatip-*.apk
+          if-no-files-found: error
+      # For Google Play only, not part of the GitHub release.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: google-play
+          path: qsatip-*.aab
           if-no-files-found: error
 
   release:
@@ -269,6 +277,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
+          pattern: "{macos-apple-silicon,windows,linux,android}"
           path: packages
           merge-multiple: true
       - name: Checksums

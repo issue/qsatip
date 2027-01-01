@@ -80,6 +80,10 @@ OpenSSL and FFmpeg from their released sources, checked against pinned checksums
 `QSATIP_KEYSTORE`, `QSATIP_KEYSTORE_PASSWORD`, `QSATIP_KEY_ALIAS` and `QSATIP_KEY_PASSWORD` are set, and
 unsigned otherwise.
 
+For Google Play, build one bundle with both ABIs:
+
+    ./gradlew -Pabi=arm64-v8a,armeabi-v7a bundleRelease
+
 ## License
 
 Copyright 2026 Baris Altuncay. GPL-3.0-or-later, see [LICENSE](LICENSE).
