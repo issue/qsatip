@@ -260,6 +260,7 @@ jobs:
           ./gradlew --no-daemon -Pabi=arm64-v8a,armeabi-v7a bundleRelease
           cp app/build/outputs/bundle/release/app-release.aab "../qsatip-$version-android$suffix.aab"
           rm -f "$RUNNER_TEMP/release.jks"
+          gzip -c app/build/outputs/mapping/release/mapping.txt > "../mapping-$version.txt.gz"
       - uses: actions/upload-artifact@v7
         with:
           name: android
@@ -270,6 +271,12 @@ jobs:
         with:
           name: google-play
           path: qsatip-*.aab
+          if-no-files-found: error
+      # Turns the names in crash reports back.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-mapping
+          path: mapping-*.txt.gz
           if-no-files-found: error
 
   release:

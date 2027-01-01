@@ -16,5 +16,5 @@
 -keep class org.qtproject.qt.android.** { *; }
 -dontwarn org.qtproject.qt.android.**
 
-# The source is open; readable names help in crash reports.
--dontobfuscate
+# For crash reports; mapping.txt turns the short names back.
+-keepattributes SourceFile,LineNumberTable
