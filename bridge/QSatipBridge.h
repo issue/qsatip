@@ -64,6 +64,8 @@ struct Status
     bool streaming = false;
     // Playing, but no data comes: the picture stands still.
     bool dataMissing = false;
+    // Packets keep getting lost, and useHttp() may help.
+    bool packetLoss = false;
     bool videoRunning = false;
     bool paused = false;
     bool hasSignal = false;
@@ -282,6 +284,8 @@ void setChannelOrder(int order);
 // Applies from the next channel.
 int transport();
 void setTransport(int transport);
+// Changes to HTTP and starts the channel again.
+void useHttp();
 
 // The channels of the current server in the current view; hidden ones
 // only while editing.

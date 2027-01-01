@@ -61,6 +61,8 @@ data class Status(
     val nextTime: String = "",
     val recordingCurrent: Boolean = false,
     val dataMissing: Boolean = false,
+    /** The picture breaks up on the network, and [Core.useHttp] may help. */
+    val packetLoss: Boolean = false,
 )
 
 data class GuideEvent(
@@ -253,6 +255,8 @@ object Core {
     /** 0 RTP over UDP, 1 RTP over TCP, 2 HTTP. */
     fun transport() = call("transport") as Int
     fun setTransport(transport: Int) = call("setTransport", transport)
+    /** Changes to HTTP and starts the channel again. */
+    fun useHttp() = call("useHttp")
 
     // Channels
 
@@ -414,6 +418,7 @@ object Core {
             it.getInt("signalQuality"), it.getDouble("bitrate"), it.getString("nowTitle"),
             it.getString("nowTime"), it.getDouble("nowProgress"), it.getString("nextTitle"),
             it.getString("nextTime"), it.getBoolean("recordingCurrent"), it.getBoolean("dataMissing"),
+            it.getBoolean("packetLoss"),
         )
     }
     /** From the player: the picture shows. info is like "720×576 MPEG-2". */

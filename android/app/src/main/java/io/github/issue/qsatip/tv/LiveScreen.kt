@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -154,6 +155,7 @@ private fun ControlButton(tv: TvState, player: TvPlayer, control: Control, chose
         Control.AHEAD -> Icons.Filled.Forward30 to "Ahead"
         Control.LIVE -> Icons.Filled.SkipNext to "Live"
         Control.RECORD -> if (recording) Icons.Filled.Stop to "Stop recording" else Icons.Filled.FiberManualRecord to "Record"
+        Control.HTTP -> Icons.Filled.Wifi to "Use HTTP"
         Control.SOUND -> Icons.Filled.GraphicEq to "Sound"
         Control.SUBTITLES -> Icons.Filled.Subtitles to "Subtitles"
         Control.GUIDE -> Icons.Filled.CalendarMonth to "Guide"

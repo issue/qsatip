@@ -120,6 +120,10 @@ public:
     QString message() const { return m_message; }
     bool streaming() const;
     bool dataMissing() const { return m_dataMissing; }
+    // Packets keep getting lost on the network, and HTTP may help.
+    bool packetLoss() const;
+    // Plays on over HTTP; back to the transport before if the server refuses it.
+    void useHttp();
     bool hasSignal() const { return m_signal.has_value(); }
     bool locked() const { return m_signal && m_signal->lock; }
     int signalLevel() const { return m_signal ? qRound(m_signal->levelPercent()) : 0; }
@@ -246,6 +250,7 @@ private:
     void learnFromTables(const QString &query, const satip::si::Pat &pat, const satip::si::Sdt &sdt);
     void checkNoPicture();
     void checkDamage();
+    void checkPacketLoss();
     void updateStats();
     void restoreLastChannel();
 
@@ -320,5 +325,10 @@ private:
     Damage m_damage;
     bool m_damageSeen = false;
     QElapsedTimer m_damageLogged;
+    quint64 m_lostBefore = 0;
+    int m_lossScore = 0;
+    bool m_packetLoss = false;
+    std::optional<int> m_beforeHttp; // the transport to go back to if HTTP fails
+    QString m_noHttp;                // the server that refused HTTP
     QString m_restoreChannel;
 };

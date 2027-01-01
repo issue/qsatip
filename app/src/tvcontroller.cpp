@@ -679,6 +679,7 @@ void TvController::play(int channelIndex)
         m_reconnectAttempts = 0;
         m_reconnectTimer.stop();
         m_busySince.invalidate();
+        m_beforeHttp.reset();
         if (m_pendingLoad)
             loadIntoPlayer();
     });
@@ -688,6 +689,15 @@ void TvController::play(int channelIndex)
     connect(lease, &StreamLease::failed, this, [this, lease, hosts](const Error &e) {
         if (lease != m_lease)
             return;
+        const bool busy = e.kind == Error::Kind::ServiceUnavailable || e.kind == Error::Kind::NotEnoughBandwidth;
+        if (m_beforeHttp && !busy && !lease->isReady()) {
+            qCInfo(lcTv) << "no HTTP:" << e.message;
+            m_noHttp = hosts.first();
+            setTransport(*m_beforeHttp);
+            m_beforeHttp.reset();
+            m_reconnectTimer.start(0);
+            return;
+        }
         // It played and the connection went: try again rather than give up.
         const bool lost = e.kind == Error::Kind::Network || e.kind == Error::Kind::Timeout;
         if (lease->isReady() || (lost && m_reconnectAttempts > 0)) {
@@ -696,7 +706,6 @@ void TvController::play(int channelIndex)
         }
         const QStringList others = m_broker->holders(hosts, lease);
         // A server with one tuner refuses a second transponder while a recording runs.
-        const bool busy = e.kind == Error::Kind::ServiceUnavailable || e.kind == Error::Kind::NotEnoughBandwidth;
         if (busy && !others.isEmpty()) {
             setMessage(tr("The tuner is in use: %1").arg(others.join(u", ")));
         } else if (busy) {
@@ -912,6 +921,9 @@ void TvController::watchStream(Stream *stream)
     expectPicture();
     m_stream = stream;
     m_lastBytes = 0;
+    m_lostBefore = 0;
+    m_lossScore = 0;
+    m_packetLoss = false;
     if (!stream)
         return;
     connect(stream, &Stream::stateChanged, this, [this](Stream::State) { emit statsChanged(); });
@@ -1444,6 +1456,7 @@ void TvController::updateStats()
     checkEncrypted();
     checkNoPicture();
     checkDamage();
+    checkPacketLoss();
     emit statsChanged();
 }
 
@@ -1483,6 +1496,45 @@ void TvController::checkDamage()
                                   .arg(m_stream->transportDescription());
     m_damage = now;
     m_damageLogged.start();
+}
+
+// A few losses can happen on any network. This is about those that come in
+// several seconds close to each other.
+void TvController::checkPacketLoss()
+{
+    if (!streaming())
+        return;
+    const RtpCounters rtp = m_stream->statistics().rtp;
+    const quint64 lost = rtp.lost + rtp.resyncs;
+    const bool more = lost > m_lostBefore;
+    m_lostBefore = lost;
+    // A channel change has gaps of its own.
+    if (m_streamStart.elapsed() < 3000)
+        return;
+    m_lossScore = more ? m_lossScore + 3 : qMax(0, m_lossScore - 1);
+    if (m_lossScore >= 9)
+        m_packetLoss = true;
+}
+
+bool TvController::packetLoss() const
+{
+    if (!m_packetLoss || !m_stream)
+        return false;
+    const Stream::Options &o = m_stream->options();
+    // A joined stream can't change, and a recording may hold the only tuner.
+    return (o.transport == Stream::Transport::RtpUnicast || o.transport == Stream::Transport::RtpTcp)
+        && !o.joinStreamId && o.host != m_noHttp && m_broker->holders(o.host, m_lease).isEmpty();
+}
+
+void TvController::useHttp()
+{
+    if (m_transport == Http)
+        return;
+    m_beforeHttp = m_transport;
+    setTransport(Http);
+    reconnect();
+    // Not a lost connection.
+    m_reconnectAttempts = 0;
 }
 
 // After a retune a server sometimes delivers next to nothing, though it

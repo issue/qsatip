@@ -11,6 +11,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QTcpSocket>
 #include <QTest>
 
 using namespace satip;
@@ -219,6 +220,40 @@ private slots:
         m_tv->channels()->sortByName();
         QCOMPARE(m_tv->channelOrder(), int(TvController::MyOrder));
         QCOMPARE(QSettings().value(u"channels/order"_s).toInt(), int(TvController::MyOrder));
+    }
+
+    // Packets lost again and again: HTTP is offered, and plays the same channel.
+    void packetLoss()
+    {
+        m_http->setHandler("/", [](QTcpSocket *socket, const QByteArray &) {
+            socket->write("HTTP/1.1 200 OK\r\nContent-Type: video/MP2T\r\n\r\n" + packets(100, 100, false));
+        });
+        QVERIFY(start(0));
+        QTest::qWait(4500);
+        QVERIFY(!m_tv->packetLoss());
+        m_rtsp->dropEvery = 40;
+        QTRY_VERIFY_WITH_TIMEOUT(m_tv->packetLoss(), 6000);
+        QSignalSpy ready(m_tv.get(), &TvController::streamReady);
+        m_tv->useHttp();
+        QVERIFY(ready.wait(3000));
+        QCOMPARE(m_tv->transport(), int(TvController::Http));
+        QCOMPARE(m_tv->currentChannel(), 0);
+        QVERIFY(!m_tv->packetLoss());
+    }
+
+    // The server has no HTTP: back to what it was, and no second offer.
+    void packetLossWithoutHttp()
+    {
+        QVERIFY(start(0));
+        m_rtsp->dropEvery = 40;
+        QTRY_VERIFY_WITH_TIMEOUT(m_tv->packetLoss(), 9000);
+        QSignalSpy ready(m_tv.get(), &TvController::streamReady);
+        m_tv->useHttp();
+        QVERIFY(ready.wait(5000));
+        QCOMPARE(m_tv->transport(), int(TvController::RtpUdp));
+        QCOMPARE(m_tv->currentChannel(), 0);
+        QTest::qWait(8000);
+        QVERIFY(!m_tv->packetLoss());
     }
 
     void encryptedAfterChange()

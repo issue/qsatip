@@ -64,6 +64,10 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
         player.subtitleLanguage = settings.getString("subtitleLanguage", "") ?: ""
     }
 
+    private var httpDeclined by mutableStateOf(false)
+    /** Offer HTTP, as the picture breaks up. */
+    val offerHttp get() = status.packetLoss && !httpDeclined && playing is PlayerTarget.Live
+
     private var searchOpen by mutableStateOf(false)
     /** The channel search shows; also when it ran while the app was closed. */
     val searching get() = searchOpen || scan.running || scan.hasResult
@@ -151,7 +155,9 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
         }
         if (what and Core.STATUS_CHANGED != 0) {
             val state = Core.status()
-            steps += { status = state }
+            // It goes back by itself if the server has no HTTP.
+            val via = Core.transport()
+            steps += { status = state; transport = via }
         }
         return { steps.forEach { it() } }
     }
@@ -212,6 +218,14 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
         Core.setTransport(value)
         settingsChanged()
     }
+
+    fun useHttp() {
+        Core.useHttp()
+        settingsChanged()
+    }
+
+    /** Until the app starts again. */
+    fun declineHttp() { httpDeclined = true }
 
     fun changeTimeshift(minutes: Int) {
         timeshiftMinutes = minutes

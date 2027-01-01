@@ -397,6 +397,12 @@ void setTransport(int transport)
         core().tv->setTransport(transport);
 }
 
+void useHttp()
+{
+    if (core().tv)
+        core().tv->useHttp();
+}
+
 namespace {
 Channel channelItem(int index, int row)
 {
@@ -1114,6 +1120,7 @@ Status status()
     s.message = str(tv->message());
     s.streaming = tv->streaming();
     s.dataMissing = tv->dataMissing();
+    s.packetLoss = tv->packetLoss();
     s.videoRunning = c.videoRunning;
     s.paused = c.paused;
     s.hasSignal = tv->hasSignal();

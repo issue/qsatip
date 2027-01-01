@@ -31,7 +31,7 @@ enum class Screen { LIVE, CONTROLS, SEARCH, CHANNELS, GUIDE, RECORDINGS, SETTING
 
 enum class Key { UP, DOWN, LEFT, RIGHT, OK, HOLD }
 
-enum class Control { PLAY, BACK, AHEAD, LIVE, RECORD, SOUND, SUBTITLES, GUIDE, CHANNELS, STOP }
+enum class Control { PLAY, BACK, AHEAD, LIVE, RECORD, HTTP, SOUND, SUBTITLES, GUIDE, CHANNELS, STOP }
 
 /** A question with a few answers, at the right of the screen. */
 class Picker(
@@ -352,10 +352,13 @@ class TvUi(
         }
     }
 
-    private fun say(text: String) {
+    private fun say(text: String, ms: Long = 2500) {
         note = text
-        later(NOTE, 2500) { note = "" }
+        later(NOTE, ms) { note = "" }
     }
+
+    /** OK then starts at the button for it. */
+    fun offerHttp() = say("Is the picture breaking up? Press OK to use HTTP.", 8000)
 
     // --- Watching ---
 
@@ -373,7 +376,7 @@ class TvUi(
             Key.DOWN -> zap(-1, first)
             Key.LEFT -> open(Screen.CHANNELS)
             Key.RIGHT -> open(Screen.GUIDE)
-            Key.OK, Key.HOLD -> showControls(Control.PLAY)
+            Key.OK, Key.HOLD -> showControls(if (tv.offerHttp) Control.HTTP else Control.PLAY)
         }
     }
 
@@ -483,6 +486,7 @@ class TvUi(
         }
         if (live && timeline && behind) add(Control.LIVE)
         if (live) add(Control.RECORD)
+        if (tv.offerHttp) add(Control.HTTP)
         if (player.audioTracks.size > 1) add(Control.SOUND)
         if (player.subtitleTracks.isNotEmpty()) add(Control.SUBTITLES)
         if (live) {
@@ -516,6 +520,10 @@ class TvUi(
                 this.control = Control.PLAY
             }
             Control.RECORD -> record()
+            Control.HTTP -> {
+                tv.useHttp()
+                hideControls()
+            }
             Control.SOUND -> {
                 val tracks = player.audioTracks
                 ask(Picker("Sound", tracks.map { it.title }, tracks.indexOfFirst { it.index == player.selectedAudio }) {

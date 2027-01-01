@@ -122,6 +122,7 @@ QJsonObject json(const Status &v)
             {"message", q(v.message)},
             {"streaming", v.streaming},
             {"dataMissing", v.dataMissing},
+            {"packetLoss", v.packetLoss},
             {"videoRunning", v.videoRunning},
             {"paused", v.paused},
             {"hasSignal", v.hasSignal},
@@ -323,6 +324,7 @@ const QHash<QString, Call> &calls()
         {"setChannelOrder", none([](const Args &a) { setChannelOrder(i(a, 0)); })},
         {"transport", [](const Args &) { return QJsonValue(transport()); }},
         {"setTransport", none([](const Args &a) { setTransport(i(a, 0)); })},
+        {"useHttp", none([](const Args &) { useHttp(); })},
         // Channels
         {"channels", [](const Args &) { return array(channels()); }},
         {"setChannelFilter", none([](const Args &a) { setChannelFilter(str(a, 0)); })},

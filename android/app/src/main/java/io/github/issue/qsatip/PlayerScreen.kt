@@ -126,6 +126,8 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
                 }
             }
         }
+        if (tv.offerHttp && !controls && !pictureInPicture)
+            HttpOffer(tv, Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp))
         // The small window has the system's controls.
         AnimatedVisibility(controls && !pictureInPicture, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
@@ -157,6 +159,10 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
                         }
                     }
                     RoundButton(Icons.Filled.Close, "Close") { tv.closePlayer() }
+                }
+                if (tv.offerHttp) {
+                    Spacer(Modifier.height(8.dp))
+                    HttpOffer(tv)
                 }
                 Spacer(Modifier.weight(1f))
                 val timeline = (player.mode == PlayerMode.TIMESHIFT || player.mode == PlayerMode.FILE) &&
@@ -199,6 +205,18 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
                         SubtitleMenu(tv, player, use)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HttpOffer(tv: TvState, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().background(Glass, RoundedCornerShape(20.dp)).padding(start = 16.dp, top = 12.dp, end = 8.dp)) {
+        Text("Is the picture breaking up? HTTP often works better over Wi-Fi.", color = Color.White,
+            style = MaterialTheme.typography.bodyMedium)
+        Row(Modifier.align(Alignment.End)) {
+            TextButton({ tv.declineHttp() }) { Text("Not now", color = Color.White.copy(alpha = 0.7f)) }
+            TextButton({ tv.useHttp() }) { Text("Use HTTP", color = Color.White) }
         }
     }
 }
