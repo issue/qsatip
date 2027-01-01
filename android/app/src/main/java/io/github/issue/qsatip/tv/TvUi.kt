@@ -19,12 +19,14 @@ import io.github.issue.qsatip.Export
 import io.github.issue.qsatip.GuideEvent
 import io.github.issue.qsatip.PlayerMode
 import io.github.issue.qsatip.PlayerTarget
+import io.github.issue.qsatip.R
 import io.github.issue.qsatip.Recording
 import io.github.issue.qsatip.ScanForm
 import io.github.issue.qsatip.Storage
 import io.github.issue.qsatip.TvPlayer
 import io.github.issue.qsatip.TvState
 import io.github.issue.qsatip.playable
+import io.github.issue.qsatip.tr
 import java.io.File
 
 enum class Screen { LIVE, CONTROLS, SEARCH, CHANNELS, GUIDE, RECORDINGS, SETTINGS, LICENSES, SCAN }
@@ -54,7 +56,7 @@ const val HALF_HOUR = 30 * 60_000L
 /** What the guide shows at once. */
 const val GUIDE_SPAN = 5 * HALF_HOUR
 
-private val startChoices = listOf("Last channel", "Channel list", "Guide")
+private val startChoices get() = listOf(tr(R.string.last_channel), tr(R.string.channel_list), tr(R.string.guide))
 internal val rail = listOf(Screen.SEARCH, Screen.CHANNELS, Screen.GUIDE, Screen.RECORDINGS, Screen.SETTINGS)
 
 /** What the TV shows, moved by the remote's keys. Used on the main thread. */
@@ -284,7 +286,7 @@ class TvUi(
             leave()
         } else {
             leaveAsked = now
-            say("Press Back again to leave")
+            say(tr(R.string.press_back_again_to_leave))
         }
     }
 
@@ -358,7 +360,7 @@ class TvUi(
     }
 
     /** OK then starts at the button for it. */
-    fun offerHttp() = say("Is the picture breaking up? Press OK to use HTTP.", 8000)
+    fun offerHttp() = say(tr(R.string.is_the_picture_breaking_up_press), 8000)
 
     // --- Watching ---
 
@@ -450,7 +452,7 @@ class TvUi(
         val number = digits.toInt()
         digits = ""
         val to = playable.firstOrNull { it.number == number }
-        if (to != null) tune(to) else say("No channel $number")
+        if (to != null) tune(to) else say(tr(R.string.no_channel_x, number))
     }
 
     /** The number typed so far, with its channel's name. */
@@ -526,13 +528,13 @@ class TvUi(
             }
             Control.SOUND -> {
                 val tracks = player.audioTracks
-                ask(Picker("Sound", tracks.map { it.title }, tracks.indexOfFirst { it.index == player.selectedAudio }) {
+                ask(Picker(tr(R.string.sound), tracks.map { it.title }, tracks.indexOfFirst { it.index == player.selectedAudio }) {
                     player.selectAudio(tracks[it])
                 })
             }
             Control.SUBTITLES -> {
                 val tracks = player.subtitleTracks
-                ask(Picker("Subtitles", listOf("Off") + tracks.map { it.title },
+                ask(Picker(tr(R.string.subtitles), listOf(tr(R.string.off)) + tracks.map { it.title },
                     tracks.indexOfFirst { it.id == player.selectedSubtitles } + 1) {
                     tv.selectSubtitles(tracks.getOrNull(it - 1))
                 })
@@ -578,7 +580,7 @@ class TvUi(
         } else if (tv.playing is PlayerTarget.Live && pending == null) {
             val was = tv.status.recordingCurrent
             Core.toggleRecording()
-            say(if (was) "Recording stopped" else "Recording ${tv.status.nowTitle.ifEmpty { tv.status.channelName }}")
+            say(if (was) tr(R.string.recording_stopped) else tr(R.string.recording_x, tv.status.nowTitle.ifEmpty { tv.status.channelName }))
         }
     }
 
@@ -635,7 +637,7 @@ class TvUi(
                 when {
                     chosen == null -> if (tv.channelView == 0 && tv.currentServer != null) open(Screen.SCAN)
                     chosen.playable -> tune(chosen)
-                    else -> say("${chosen.name} can't be played")
+                    else -> say(tr(R.string.x_cant_be_played, chosen.name))
                 }
             }
             Key.HOLD -> chosenChannel()?.let { channelMenu(it) }
@@ -647,10 +649,10 @@ class TvUi(
     private fun channelMenu(channel: Channel) {
         val lists = tv.favouriteLists
         if (lists.isEmpty()) {
-            ask(Picker(channel.name, listOf("Add to favourites")) { tv.toggleFavourite(channel) })
+            ask(Picker(channel.name, listOf(tr(R.string.add_to_favourites))) { tv.toggleFavourite(channel) })
             return
         }
-        val options = lists.mapIndexed { i, name -> if (i in channel.favouriteLists) "Remove from $name" else "Add to $name" }
+        val options = lists.mapIndexed { i, name -> if (i in channel.favouriteLists) tr(R.string.remove_from_x, name) else tr(R.string.add_to_x, name) }
         ask(Picker(channel.name, options) { Core.setFavourite(channel.index, it, it !in channel.favouriteLists) })
     }
 
@@ -705,27 +707,27 @@ class TvUi(
         val plan = planned(event)
         when {
             plan == null -> when {
-                !Core.recordEvent(event) -> say("“${event.title}” can't be recorded")
-                event.at(System.currentTimeMillis()) -> say("Recording ${event.title}")
-                tv.recordsWhileClosed -> say("Will record ${event.title}")
+                !Core.recordEvent(event) -> say(tr(R.string.x_cant_be_recorded, event.title))
+                event.at(System.currentTimeMillis()) -> say(tr(R.string.recording_x, event.title))
+                tv.recordsWhileClosed -> say(tr(R.string.will_record_x, event.title))
                 else -> askRecordWhileClosed()
             }
             plan.state == "recording" -> {
                 Core.stopRecording(plan.id)
-                say("Recording stopped")
+                say(tr(R.string.recording_stopped))
             }
             else -> {
                 Core.removeRecording(plan.id, false)
-                say("Won't record ${event.title}")
+                say(tr(R.string.wont_record_x, event.title))
             }
         }
     }
 
     private fun askRecordWhileClosed() =
-        ask(Picker("Record with QSatIP closed?", listOf("Allow", "Not now"),
-            text = "Android asks you to allow alarms for QSatIP. Without it, QSatIP has to be open when a recording starts.") {
+        ask(Picker(tr(R.string.record_with_qsatip_closed), listOf(tr(R.string.allow), tr(R.string.not_now)),
+            text = tr(R.string.android_asks_you_to_allow_alarms)) {
             if (it == 0 && !tv.askRecordWhileClosed())
-                say("This TV has no setting for it")
+                say(tr(R.string.this_tv_has_no_setting_for))
         })
 
     private fun halfHour(time: Long) = time - time % HALF_HOUR
@@ -733,9 +735,9 @@ class TvUi(
     // --- Recordings ---
 
     fun groups() = listOf(
-        RecordingGroup("Recording now", tv.recordings.filter { it.state == "recording" }),
-        RecordingGroup("Recorded", tv.recordings.filter { it.state != "recording" && it.state != "scheduled" }),
-        RecordingGroup("Planned", tv.recordings.filter { it.state == "scheduled" }),
+        RecordingGroup(tr(R.string.recording_now), tv.recordings.filter { it.state == "recording" }),
+        RecordingGroup(tr(R.string.recorded), tv.recordings.filter { it.state != "recording" && it.state != "scheduled" }),
+        RecordingGroup(tr(R.string.planned), tv.recordings.filter { it.state == "scheduled" }),
     ).filter { it.recordings.isNotEmpty() }
 
     fun chosenRecording(): Recording? = groups().let { groups ->
@@ -771,7 +773,7 @@ class TvUi(
 
     private fun play(recording: Recording) {
         if (!File(recording.file).exists()) {
-            say("The recording isn't there. Is its drive connected?")
+            say(tr(R.string.the_recording_isnt_there_is_its))
             return
         }
         if (player.paused)
@@ -784,24 +786,24 @@ class TvUi(
     private fun recordingMenu(r: Recording) {
         val copying = Export.job
         if (copying?.id == r.id) {
-            ask(Picker(r.title, listOf(if (copying.moving) "Stop moving" else "Stop copying")) { Export.stop() })
+            ask(Picker(r.title, listOf(if (copying.moving) tr(R.string.stop_moving) else tr(R.string.stop_copying))) { Export.stop() })
             return
         }
         val answers = buildList<Pair<String, () -> Unit>> {
-            if (r.playable) add("Play" to { play(r) })
+            if (r.playable) add(tr(R.string.play) to { play(r) })
             when (r.state) {
-                "recording" -> add("Stop recording" to { Core.stopRecording(r.id) })
-                "scheduled" -> add("Don't record" to { Core.removeRecording(r.id, false) })
+                "recording" -> add(tr(R.string.stop_recording) to { Core.stopRecording(r.id) })
+                "scheduled" -> add(tr(R.string.dont_record) to { Core.removeRecording(r.id, false) })
                 else -> {
                     if (r.state != "done" && r.endMs > System.currentTimeMillis())
-                        add("Try again" to { Core.retryRecording(r.id) })
+                        add(tr(R.string.try_again) to { Core.retryRecording(r.id) })
                     if (r.files.isNotEmpty()) {
-                        add("Copy to…" to { copy(r, false) })
-                        add("Copy as MP4…" to { copyAsMp4(r) })
-                        add("Move to…" to { copy(r, true) })
+                        add(tr(R.string.copy_to) to { copy(r, false) })
+                        add(tr(R.string.copy_as_mp4) to { copyAsMp4(r) })
+                        add(tr(R.string.move_to) to { copy(r, true) })
                     }
-                    add("Rename…" to { renaming = r })
-                    add("Delete" to { confirmDelete(r) })
+                    add(tr(R.string.rename_2) to { renaming = r })
+                    add(tr(R.string.delete_2) to { confirmDelete(r) })
                 }
             }
         }
@@ -811,9 +813,9 @@ class TvUi(
     private fun copy(r: Recording, move: Boolean) {
         val others = tv.storages.filter { !r.file.startsWith("${it.folder}/") }
         when {
-            Export.job != null -> say("Another recording is being copied")
-            others.isEmpty() -> say("Connect a USB drive first")
-            else -> ask(Picker(if (move) "Move to" else "Copy to", others.map(::describe), text = r.title) {
+            Export.job != null -> say(tr(R.string.another_recording_is_being_copied))
+            others.isEmpty() -> say(tr(R.string.connect_a_usb_drive_first))
+            else -> ask(Picker(if (move) tr(R.string.move_to_2) else tr(R.string.copy_to_2), others.map(::describe), text = r.title) {
                 tv.copy(r, others[it], move) { result -> say(result) }
             })
         }
@@ -823,9 +825,9 @@ class TvUi(
         // QSatIP doesn't play MP4, so it is only for taking along.
         val drives = tv.storages.filter { it.name.isNotEmpty() }
         when {
-            Export.job != null -> say("Another recording is being copied")
-            drives.isEmpty() -> say("Connect a USB drive first")
-            else -> ask(Picker("Copy as MP4 to", drives.map(::describe), text = "For phones, computers and other players.") {
+            Export.job != null -> say(tr(R.string.another_recording_is_being_copied))
+            drives.isEmpty() -> say(tr(R.string.connect_a_usb_drive_first))
+            else -> ask(Picker(tr(R.string.copy_as_mp4_to), drives.map(::describe), text = tr(R.string.for_phones_computers_and_other_players)) {
                 tv.copyAsMp4(r, drives[it]) { result -> say(result) }
             })
         }
@@ -833,37 +835,37 @@ class TvUi(
 
     fun rename(r: Recording, name: String) {
         if (name.isNotBlank() && name.trim() != r.title && !Core.renameRecording(r.id, name))
-            say("There is already a recording with this name")
+            say(tr(R.string.there_is_already_a_recording_with))
     }
 
     private fun confirmDelete(r: Recording) =
-        ask(Picker("Delete “${r.title}”?", listOf("Keep", "Delete recording"), text = "The file is deleted as well.") {
+        ask(Picker(tr(R.string.delete_x, r.title), listOf(tr(R.string.keep), tr(R.string.delete_recording)), text = tr(R.string.the_file_is_deleted_as_well)) {
             if (it == 1) Core.removeRecording(r.id, true)
         })
 
     // --- Settings ---
 
     fun settings() = buildList {
-        add(Setting("Server", tv.currentServer?.name ?: "None found") {
+        add(Setting(tr(R.string.server), tv.currentServer?.name ?: tr(R.string.none_found)) {
             val servers = tv.servers
-            ask(Picker("Server", servers.map { it.name } + "Add a server…", tv.status.currentServer) {
+            ask(Picker(tr(R.string.server), servers.map { it.name } + tr(R.string.add_a_server_2), tv.status.currentServer) {
                 if (it < servers.size) Core.selectServer(it) else addingServer = true
             })
         })
         if (tv.manualServers.isNotEmpty())
-            add(Setting("Servers added by hand", tv.manualServers.joinToString()) {
+            add(Setting(tr(R.string.servers_added_by_hand), tv.manualServers.joinToString()) {
                 val addresses = tv.manualServers
-                ask(Picker("Remove a server", addresses) { Core.removeManualServer(addresses[it]) })
+                ask(Picker(tr(R.string.remove_a_server), addresses) { Core.removeManualServer(addresses[it]) })
             })
         if (tv.currentServer != null)
-            add(Setting("Search for channels", "Finds what the antenna or cable receives") { open(Screen.SCAN) })
-        add(Setting("Channels from the server", "Read its list again") {
+            add(Setting(tr(R.string.search_for_channels), tr(R.string.finds_what_the_antenna_or_cable)) { open(Screen.SCAN) })
+        add(Setting(tr(R.string.channels_from_the_server), tr(R.string.read_its_list_again)) {
             val load = {
                 Core.importServerList()
-                say("Reading the server's channels")
+                say(tr(R.string.reading_the_servers_channels))
             }
             if (Core.askForOrder())
-                ask(Picker("Channels from the server", listOf("Keep my order", "Use the server's order")) {
+                ask(Picker(tr(R.string.channels_from_the_server), listOf(tr(R.string.keep_my_order), tr(R.string.use_the_servers_order))) {
                     tv.changeChannelOrder(it + 1)
                     load()
                 })
@@ -871,47 +873,47 @@ class TvUi(
                 load()
         })
         if (tv.channelOrder != 0)
-            choice("Channel order", listOf("My order", "Server's order"), tv.channelOrder - 1,
-                "Used when the server's list is read again.") { tv.changeChannelOrder(it + 1) }
+            choice(tr(R.string.channel_order), listOf(tr(R.string.my_order), tr(R.string.servers_order)), tv.channelOrder - 1,
+                tr(R.string.used_when_the_servers_list_is)) { tv.changeChannelOrder(it + 1) }
         if (tv.guideUpdate.running)
-            add(Setting("Updating the guide, ${(tv.guideUpdate.progress * 100).toInt()} %", "OK to stop") {
+            add(Setting(tr(R.string.updating_the_guide_x, (tv.guideUpdate.progress * 100).toInt()), tr(R.string.ok_to_stop)) {
                 Core.cancelGuideUpdate()
             })
         else
-            add(Setting("Update the guide", "For all channels") {
-                ask(Picker("Update the guide?", listOf("Update", "Not now"),
-                    text = "This takes a few minutes. TV stops meanwhile.") { if (it == 0) tv.updateGuide() })
+            add(Setting(tr(R.string.update_the_guide), tr(R.string.for_all_channels)) {
+                ask(Picker(tr(R.string.update_the_guide_2), listOf(tr(R.string.update), tr(R.string.not_now)),
+                    text = tr(R.string.this_takes_a_few_minutes_tv)) { if (it == 0) tv.updateGuide() })
             })
-        choice("Start with", startChoices, startWith) { startWith = it; settingsVersion++ }
-        add(Setting("Channel logos", if (tv.logos.enabled) "On" else "Off") { Core.setLogosEnabled(!tv.logos.enabled) })
+        choice(tr(R.string.start_with), startChoices, startWith) { startWith = it; settingsVersion++ }
+        add(Setting(tr(R.string.channel_logos), if (tv.logos.enabled) tr(R.string.on) else tr(R.string.off)) { Core.setLogosEnabled(!tv.logos.enabled) })
         val at = tv.storages.indexOfFirst { it.folder == tv.recordingFolder }
-        add(Setting("Save recordings on", if (at < 0 && tv.recordingFolder.isNotEmpty())
-            "Drive not connected, using the TV's storage" else tv.storages.getOrNull(at)?.let(::describe).orEmpty(),
-            heading = "Recordings") {
-            ask(Picker("Save recordings on", tv.storages.map(::describe), at,
-                if (tv.storages.size > 1) "Recordings made so far stay where they are."
-                else "Connect a USB drive to the TV to choose it here.") { tv.changeStorage(tv.storages[it]) })
+        add(Setting(tr(R.string.save_recordings_on), if (at < 0 && tv.recordingFolder.isNotEmpty())
+            tr(R.string.drive_not_connected_using_the_tvs) else tv.storages.getOrNull(at)?.let(::describe).orEmpty(),
+            heading = tr(R.string.recordings)) {
+            ask(Picker(tr(R.string.save_recordings_on), tv.storages.map(::describe), at,
+                if (tv.storages.size > 1) tr(R.string.recordings_made_so_far_stay_where)
+                else tr(R.string.connect_a_usb_drive_to_the)) { tv.changeStorage(tv.storages[it]) })
         })
         val pads = (listOf(0, 1, 2, 3, 5, 10, 15, 20, 30) + tv.padBefore + tv.padAfter).distinct().sorted()
-        choice("Start recordings early", pads.map { "$it min" }, pads.indexOf(tv.padBefore)) {
+        choice(tr(R.string.start_recordings_early), pads.map { "$it min" }, pads.indexOf(tv.padBefore)) {
             tv.setPadding(pads[it], tv.padAfter)
         }
-        choice("End recordings late", pads.map { "$it min" }, pads.indexOf(tv.padAfter)) {
+        choice(tr(R.string.end_recordings_late), pads.map { "$it min" }, pads.indexOf(tv.padAfter)) {
             tv.setPadding(tv.padBefore, pads[it])
         }
         if (!tv.recordsWhileClosed)
-            add(Setting("Record with QSatIP closed", "Not allowed yet") { askRecordWhileClosed() })
+            add(Setting(tr(R.string.record_with_qsatip_closed_2), tr(R.string.not_allowed_yet)) { askRecordWhileClosed() })
         val minutes = listOf(0, 15, 30, 60)
-        choice("Pause and go back in live TV", minutes.map { if (it == 0) "Off" else "Up to $it min" },
+        choice(tr(R.string.pause_and_go_back_in_live), minutes.map { if (it == 0) tr(R.string.off) else tr(R.string.up_to_x_min, it) },
             minutes.indexOf(tv.timeshiftMinutes).coerceAtLeast(0),
-            "Uses part of the TV's free space. Applies from the next channel.", heading = "Advanced") { tv.changeTimeshift(minutes[it]) }
-        choice("Receive via", listOf("RTP over UDP", "RTP over TCP", "HTTP"), tv.transport,
-            "Try another one when the picture often breaks up. Applies from the next channel.") { tv.changeTransport(it) }
-        add(Setting("Licenses", "GPL-3.0-or-later, and the parts from elsewhere", heading = "About") { wantedScreen = Screen.LICENSES })
+            tr(R.string.uses_part_of_the_tvs_free), heading = tr(R.string.advanced)) { tv.changeTimeshift(minutes[it]) }
+        choice(tr(R.string.receive_via), listOf(tr(R.string.rtp_over_udp), tr(R.string.rtp_over_tcp), "HTTP"), tv.transport,
+            tr(R.string.try_another_one_when_the_picture)) { tv.changeTransport(it) }
+        add(Setting(tr(R.string.licenses), tr(R.string.gpl_3_0_or_later_and), heading = tr(R.string.about)) { wantedScreen = Screen.LICENSES })
     }
 
     private fun describe(storage: Storage) =
-        "${storage.name.ifEmpty { "TV's own storage" }}, ${"%.1f".format(storage.free / 1e9)} GB free"
+        tr(R.string.x_x_gb_free, storage.name.ifEmpty { tr(R.string.tvs_own_storage) }, "%.1f".format(storage.free / 1e9))
 
     /** Read by the settings screen, as this class keeps some settings itself. */
     var settingsVersion by mutableIntStateOf(0)
@@ -942,20 +944,20 @@ class TvUi(
         val found = scan.tvCount + scan.radioCount
         if (scan.hasResult && !scan.running)
             return listOf(
-                Setting("Save $found channels", if (tv.channels.isEmpty()) "" else "Your order, names and favourites stay") {
+                Setting(tr(R.string.save_x_channels, found), if (tv.channels.isEmpty()) "" else tr(R.string.your_order_names_and_favourites_stay)) {
                     Core.saveScan()
                     open(Screen.CHANNELS)
                 },
-                Setting("Discard", "The channel list stays as it is") { confirmDiscard() },
+                Setting(tr(R.string.discard), tr(R.string.the_channel_list_stays_as_it_2)) { confirmDiscard() },
             )
         if (scan.running)
             return listOf(
-                Setting(if (scan.detecting) "Detecting satellites, ${(scan.progress * 100).toInt()} %" else "Stop the search",
-                    if (scan.detecting) "OK to stop" else "You can use other apps meanwhile") { Core.cancelScan() })
+                Setting(if (scan.detecting) tr(R.string.detecting_satellites_x, (scan.progress * 100).toInt()) else tr(R.string.stop_the_search),
+                    if (scan.detecting) tr(R.string.ok_to_stop) else tr(R.string.you_can_use_other_apps_meanwhile_2)) { Core.cancelScan() })
         val form = tv.scanForm
         return buildList {
             if (form.systems.isNotEmpty())
-                choice("Reception", form.systems.map { ScanForm.systemName(it) }, form.systems.indexOf(form.system)) {
+                choice(tr(R.string.reception), form.systems.map { ScanForm.systemName(it) }, form.systems.indexOf(form.system)) {
                     form.chooseSystem(form.systems[it])
                 }
             when (form.system) {
@@ -964,8 +966,8 @@ class TvUi(
             }
             val options = form.options
             if (form.systems.isNotEmpty())
-                add(Setting("Start", if (options != null) "TV stops meanwhile" else
-                    if (form.system == "dvbs" && !form.ownTransponder) "Choose the satellite first" else "Enter the numbers first") {
+                add(Setting(tr(R.string.start), if (options != null) tr(R.string.tv_stops_meanwhile) else
+                    if (form.system == "dvbs" && !form.ownTransponder) tr(R.string.choose_the_satellite_first) else tr(R.string.enter_the_numbers_first)) {
                     if (options != null) {
                         scanAt = 0
                         tv.startSearch(options)
@@ -976,29 +978,29 @@ class TvUi(
 
     private fun MutableList<Setting>.tablesSettings(form: ScanForm) {
         val cable = form.system == "dvbc"
-        choice("Country", listOf(if (cable) "Other: enter a frequency" else "Any: search all channels") +
+        choice(tr(R.string.country), listOf(if (cable) tr(R.string.other_enter_a_frequency) else tr(R.string.any_search_all_channels)) +
             form.countries.map { it.name }, form.countries.indexOfFirst { it.value == form.country } + 1) {
             form.chooseCountry(if (it == 0) "" else form.countries[it - 1].value)
         }
         if (form.country.isNotEmpty()) {
-            choice(if (cable) "Provider" else "Region", form.regions.map { it.name },
+            choice(if (cable) tr(R.string.provider) else tr(R.string.region), form.regions.map { it.name },
                 form.regions.indexOfFirst { it.value == form.region }) { form.region = form.regions[it].value }
         } else if (cable) {
-            number("Frequency", "MHz, such as 346", form.frequency, "All") { form.frequency = it }
-            number("Symbol rate", "kSym/s", form.symbolRate) { form.symbolRate = it }
-            choice("Modulation", ScanForm.modulations.map { it.uppercase() }, form.modulation) { form.modulation = it }
+            number(tr(R.string.frequency), tr(R.string.mhz_such_as_346), form.frequency, tr(R.string.all)) { form.frequency = it }
+            number(tr(R.string.symbol_rate), "kSym/s", form.symbolRate) { form.symbolRate = it }
+            choice(tr(R.string.modulation), ScanForm.modulations.map { it.uppercase() }, form.modulation) { form.modulation = it }
         } else {
-            add(Setting("VHF (band III)", if (form.vhf) "Included" else "Not included") { form.vhf = !form.vhf })
+            add(Setting(tr(R.string.vhf_band_iii), if (form.vhf) tr(R.string.included) else tr(R.string.not_included)) { form.vhf = !form.vhf })
         }
     }
 
     private fun MutableList<Setting>.satelliteSettings(form: ScanForm) {
         val inputs = form.antenna.size
-        add(Setting("Input", "${form.input + 1} of $inputs") {
-            val names = form.antenna.indices.map { "${it + 1}: ${form.satellite(it) ?: "not set"}" }
-            val more = listOf("Add an input") + if (inputs > 1) listOf("Remove the last input") else emptyList()
-            ask(Picker("Input", names + more, form.input,
-                "Set up on the server. Usually 1 to 4 are DiSEqC A to D, and a single LNB is input 1.") {
+        add(Setting(tr(R.string.input), tr(R.string.x_of_x, form.input + 1, inputs)) {
+            val names = form.antenna.indices.map { "${it + 1}: ${form.satellite(it) ?: tr(R.string.not_set)}" }
+            val more = listOf(tr(R.string.add_an_input)) + if (inputs > 1) listOf(tr(R.string.remove_the_last_input)) else emptyList()
+            ask(Picker(tr(R.string.input), names + more, form.input,
+                tr(R.string.set_up_on_the_server_usually)) {
                 when {
                     it < inputs -> form.input = it
                     it == inputs -> { form.setInputs(inputs + 1); form.input = inputs }
@@ -1007,23 +1009,23 @@ class TvUi(
             })
         })
         val at = form.antenna.getOrNull(form.input)?.takeIf { it.used }?.orbital
-        choice("Satellite on input ${form.input + 1}", listOf("Not set") + form.positions.map { "${it.name}  ${it.satellites}" },
+        choice(tr(R.string.satellite_on_input_x, form.input + 1), listOf(tr(R.string.not_set_2)) + form.positions.map { "${it.name}  ${it.satellites}" },
             form.positions.indexOfFirst { it.orbital == at } + 1) {
             form.setSatellite(form.input, form.positions.getOrNull(it - 1))
         }
-        add(Setting("Detect satellites", "Tries every input. TV stops meanwhile") { scanAt = 0; tv.detectSatellites() })
-        choice("Start from", listOf("The satellite's known transponders", "A transponder I enter"), if (form.ownTransponder) 1 else 0) {
+        add(Setting(tr(R.string.detect_satellites), tr(R.string.tries_every_input_tv_stops_meanwhile)) { scanAt = 0; tv.detectSatellites() })
+        choice(tr(R.string.start_from), listOf(tr(R.string.the_satellites_known_transponders), tr(R.string.a_transponder_i_enter)), if (form.ownTransponder) 1 else 0) {
             form.ownTransponder = it == 1
         }
         if (form.ownTransponder) {
-            number("Frequency", "MHz, such as 11494", form.frequency) { form.frequency = it }
-            choice("Polarisation", listOf("Horizontal", "Vertical"), if (form.vertical) 1 else 0) { form.vertical = it == 1 }
-            number("Symbol rate", "kSym/s", form.symbolRate) { form.symbolRate = it }
+            number(tr(R.string.frequency), tr(R.string.mhz_such_as_11494), form.frequency) { form.frequency = it }
+            choice(tr(R.string.polarisation), listOf(tr(R.string.horizontal), tr(R.string.vertical)), if (form.vertical) 1 else 0) { form.vertical = it == 1 }
+            number(tr(R.string.symbol_rate), "kSym/s", form.symbolRate) { form.symbolRate = it }
         }
     }
 
     private fun MutableList<Setting>.number(
-        name: String, unit: String, value: String, empty: String = "Not set", onDone: (String) -> Unit,
+        name: String, unit: String, value: String, empty: String = tr(R.string.not_set_2), onDone: (String) -> Unit,
     ) = add(Setting(name, value.ifBlank { empty }) { asking = NumberQuestion(name, unit, value, onDone) })
 
     /** Detecting satellites changes the inputs. */
@@ -1045,12 +1047,12 @@ class TvUi(
     }
 
     private fun confirmStop() =
-        ask(Picker("Stop the search?", listOf("Keep searching", "Stop"), text = "Press Home to use other apps while it runs.") {
+        ask(Picker(tr(R.string.stop_the_search_2), listOf(tr(R.string.keep_searching), tr(R.string.stop)), text = tr(R.string.press_home_to_use_other_apps)) {
             if (it == 1) Core.cancelScan()
         })
 
     private fun confirmDiscard() =
-        ask(Picker("Discard the channels found?", listOf("Keep", "Discard"), text = "The channel list stays as it is.") {
+        ask(Picker(tr(R.string.discard_the_channels_found), listOf(tr(R.string.keep), tr(R.string.discard)), text = tr(R.string.the_channel_list_stays_as_it)) {
             if (it == 1) {
                 Core.discardScan()
                 scanAt = 0

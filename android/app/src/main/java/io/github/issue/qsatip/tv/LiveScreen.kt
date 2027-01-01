@@ -45,12 +45,14 @@ import androidx.compose.ui.unit.sp
 import io.github.issue.qsatip.ChannelBadge
 import io.github.issue.qsatip.PlayerMode
 import io.github.issue.qsatip.PlayerTarget
+import io.github.issue.qsatip.R
 import io.github.issue.qsatip.TvPicture
 import io.github.issue.qsatip.TvPlayer
 import io.github.issue.qsatip.TvState
 import io.github.issue.qsatip.playingSubtitle
 import io.github.issue.qsatip.playingTitle
 import io.github.issue.qsatip.time
+import io.github.issue.qsatip.tr
 
 /** The picture, and what lies over it while watching. */
 @Composable
@@ -93,11 +95,11 @@ internal fun LiveScreen(tv: TvState, player: TvPlayer, ui: TvUi) {
                 .background(Color(0xBF0C0F15)).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.FiberManualRecord, null, Modifier.size(12.dp), tint = Red)
-                Line("  Recording", Light, 14.sp, FontWeight.Medium)
+                Line(tr(R.string.recording_2), Light, 14.sp, FontWeight.Medium)
             }
         // A still picture that stands on purpose.
         if (watching && player.paused && !controls)
-            Icon(Icons.Filled.Pause, "Paused", Modifier.align(Alignment.TopEnd).padding(end = Edge, top = 27.dp).size(32.dp),
+            Icon(Icons.Filled.Pause, tr(R.string.paused), Modifier.align(Alignment.TopEnd).padding(end = Edge, top = 27.dp).size(32.dp),
                 tint = Light.copy(alpha = 0.7f))
     }
 }
@@ -120,9 +122,10 @@ private fun LiveBanner(tv: TvState, ui: TvUi) {
             if (!status?.nowTime.isNullOrEmpty() || next.isNotEmpty())
                 Row {
                     Line(status?.nowTime ?: "", Soft, 14.sp, modifier = Modifier.weight(1f))
-                    if (next.isNotEmpty())
-                        Line("Next" + (status?.nextTime?.takeIf { it.isNotEmpty() }?.let { ", ${it.substringBefore("–")}" } ?: "") +
-                            ": $next", Soft, 14.sp)
+                    if (next.isNotEmpty()) {
+                        val at = status?.nextTime.orEmpty().substringBefore("–")
+                        Line(if (at.isEmpty()) tr(R.string.next_x, next) else tr(R.string.next_x_x, at, next), Soft, 14.sp)
+                    }
                 }
         }
     }
@@ -147,20 +150,20 @@ private fun ControlButton(tv: TvState, player: TvPlayer, control: Control, chose
     val recording = tv.status.recordingCurrent
     val (icon, label) = when (control) {
         Control.PLAY -> when {
-            player.ended -> Icons.Filled.Replay to "Play again"
-            player.paused -> Icons.Filled.PlayArrow to "Play"
-            else -> Icons.Filled.Pause to "Pause"
+            player.ended -> Icons.Filled.Replay to tr(R.string.play_again)
+            player.paused -> Icons.Filled.PlayArrow to tr(R.string.play)
+            else -> Icons.Filled.Pause to tr(R.string.pause)
         }
-        Control.BACK -> Icons.Filled.Replay10 to "Back"
-        Control.AHEAD -> Icons.Filled.Forward30 to "Ahead"
-        Control.LIVE -> Icons.Filled.SkipNext to "Live"
-        Control.RECORD -> if (recording) Icons.Filled.Stop to "Stop recording" else Icons.Filled.FiberManualRecord to "Record"
-        Control.HTTP -> Icons.Filled.Wifi to "Use HTTP"
-        Control.SOUND -> Icons.Filled.GraphicEq to "Sound"
-        Control.SUBTITLES -> Icons.Filled.Subtitles to "Subtitles"
-        Control.GUIDE -> Icons.Filled.CalendarMonth to "Guide"
-        Control.CHANNELS -> Icons.AutoMirrored.Filled.List to "Channels"
-        Control.STOP -> Icons.Filled.Stop to "Stop"
+        Control.BACK -> Icons.Filled.Replay10 to tr(R.string.back)
+        Control.AHEAD -> Icons.Filled.Forward30 to tr(R.string.ahead)
+        Control.LIVE -> Icons.Filled.SkipNext to tr(R.string.live_2)
+        Control.RECORD -> if (recording) Icons.Filled.Stop to tr(R.string.stop_recording) else Icons.Filled.FiberManualRecord to tr(R.string.record)
+        Control.HTTP -> Icons.Filled.Wifi to tr(R.string.use_http)
+        Control.SOUND -> Icons.Filled.GraphicEq to tr(R.string.sound)
+        Control.SUBTITLES -> Icons.Filled.Subtitles to tr(R.string.subtitles)
+        Control.GUIDE -> Icons.Filled.CalendarMonth to tr(R.string.guide)
+        Control.CHANNELS -> Icons.AutoMirrored.Filled.List to tr(R.string.channels)
+        Control.STOP -> Icons.Filled.Stop to tr(R.string.stop)
     }
     val colour = if (chosen) Dark else Light
     // Only the chosen one says its name, so that all of them fit.
@@ -172,6 +175,6 @@ private fun ControlButton(tv: TvState, player: TvPlayer, control: Control, chose
         if (!chosen)
             return@Row
         val behind = control == Control.LIVE && player.mode == PlayerMode.TIMESHIFT
-        Line(if (behind) "$label, ${time(player.duration - player.position)} behind" else label, colour, 14.sp, FontWeight.Medium)
+        Line(if (behind) tr(R.string.x_x_behind, label, time(player.duration - player.position)) else label, colour, 14.sp, FontWeight.Medium)
     }
 }

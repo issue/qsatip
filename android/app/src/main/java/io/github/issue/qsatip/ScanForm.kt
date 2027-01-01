@@ -13,9 +13,9 @@ class ScanForm {
         val modulations = listOf("256qam", "128qam", "64qam")
 
         fun systemName(system: String) = when (system) {
-            "dvbt" -> "Terrestrial (DVB-T/T2)"
-            "dvbc" -> "Cable (DVB-C)"
-            "dvbs" -> "Satellite (DVB-S/S2)"
+            "dvbt" -> tr(R.string.terrestrial_dvb_t_t2)
+            "dvbc" -> tr(R.string.cable_dvb_c)
+            "dvbs" -> tr(R.string.satellite_dvb_s_s2)
             else -> system
         }
 
@@ -120,14 +120,12 @@ class ScanForm {
     val explanation
         get() = when {
             system == "dvbs" && ownTransponder ->
-                "One known transponder is enough: the search follows the network from there."
-            system == "dvbs" -> "Starts from the known transponders of the satellite and follows the network."
-            system == "dvbc" && country.isNotEmpty() -> "Starts from the known frequencies of the provider."
-            system == "dvbc" -> "With a frequency, the search follows the network from there. Without one it tries " +
-                "every channel, which takes long."
-            system == "dvbt" && country.isNotEmpty() -> "Starts from the known frequencies of the region. The data can " +
-                "be old; if nothing turns up, search all channels instead."
-            system == "dvbt" -> "Tries every channel of the UHF band, and of VHF if switched on."
-            else -> "The server does not say which tuners it has."
+                tr(R.string.one_known_transponder_is_enough_the)
+            system == "dvbs" -> tr(R.string.starts_from_the_known_transponders_of)
+            system == "dvbc" && country.isNotEmpty() -> tr(R.string.starts_from_the_known_frequencies_of)
+            system == "dvbc" -> tr(R.string.with_a_frequency_the_search_follows)
+            system == "dvbt" && country.isNotEmpty() -> tr(R.string.starts_from_the_known_frequencies_of_2)
+            system == "dvbt" -> tr(R.string.tries_every_channel_of_the_uhf)
+            else -> tr(R.string.the_server_does_not_say_which)
         }
 }

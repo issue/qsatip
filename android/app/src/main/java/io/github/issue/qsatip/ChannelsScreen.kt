@@ -71,7 +71,7 @@ fun ChannelsScreen(tv: TvState) {
                 if (searching) {
                     TextField(
                         search, { search = it },
-                        placeholder = { Text("Search channels") },
+                        placeholder = { Text(tr(R.string.search_channels)) },
                         singleLine = true,
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = Color.Transparent,
@@ -85,7 +85,7 @@ fun ChannelsScreen(tv: TvState) {
             },
             navigationIcon = {
                 Box {
-                    IconButton({ viewMenu = true }) { Icon(Icons.Filled.FilterList, "View") }
+                    IconButton({ viewMenu = true }) { Icon(Icons.Filled.FilterList, tr(R.string.view)) }
                     DropdownMenu(viewMenu, { viewMenu = false }) {
                         tv.channelViews.forEachIndexed { view, name ->
                             DropdownMenuItem(
@@ -96,35 +96,35 @@ fun ChannelsScreen(tv: TvState) {
                         }
                         HorizontalDivider()
                         DropdownMenuItem(
-                            text = { Text("New favourites list…") },
+                            text = { Text(tr(R.string.new_favourites_list)) },
                             leadingIcon = { Icon(Icons.Filled.Add, null) },
                             onClick = { viewMenu = false; addingList = true },
                         )
                         if (shownList != null) {
-                            DropdownMenuItem(text = { Text("Rename list…") }, onClick = { viewMenu = false; renamingList = true })
-                            DropdownMenuItem(text = { Text("Delete list…") }, onClick = { viewMenu = false; deletingList = true })
+                            DropdownMenuItem(text = { Text(tr(R.string.rename_list)) }, onClick = { viewMenu = false; renamingList = true })
+                            DropdownMenuItem(text = { Text(tr(R.string.delete_list)) }, onClick = { viewMenu = false; deletingList = true })
                         }
                     }
                 }
             },
             actions = {
                 if (searching) {
-                    IconButton({ searching = false; search = "" }) { Icon(Icons.Filled.Close, "Close search") }
+                    IconButton({ searching = false; search = "" }) { Icon(Icons.Filled.Close, tr(R.string.close_search)) }
                 } else {
-                    IconButton({ searching = true }) { Icon(Icons.Filled.Search, "Search") }
+                    IconButton({ searching = true }) { Icon(Icons.Filled.Search, tr(R.string.search)) }
                 }
                 if (shownList == null && tv.channels.isNotEmpty()) {
                     Box {
-                        IconButton({ sortMenu = true }) { Icon(Icons.Filled.SortByAlpha, "Sort") }
+                        IconButton({ sortMenu = true }) { Icon(Icons.Filled.SortByAlpha, tr(R.string.sort)) }
                         DropdownMenu(sortMenu, { sortMenu = false }) {
-                            DropdownMenuItem(text = { Text("Sort by name") }, onClick = { Core.sortChannelsByName(); sortMenu = false })
-                            DropdownMenuItem(text = { Text("Sort by number") }, onClick = { Core.sortChannelsByNumber(); sortMenu = false })
+                            DropdownMenuItem(text = { Text(tr(R.string.sort_by_name)) }, onClick = { Core.sortChannelsByName(); sortMenu = false })
+                            DropdownMenuItem(text = { Text(tr(R.string.sort_by_number)) }, onClick = { Core.sortChannelsByNumber(); sortMenu = false })
                         }
                     }
                 }
                 if (tv.servers.size > 1) {
                     Box {
-                        IconButton({ serverMenu = true }) { Icon(Icons.Filled.Dns, "Server") }
+                        IconButton({ serverMenu = true }) { Icon(Icons.Filled.Dns, tr(R.string.server)) }
                         DropdownMenu(serverMenu, { serverMenu = false }) {
                             tv.servers.forEachIndexed { row, server ->
                                 DropdownMenuItem(
@@ -140,36 +140,36 @@ fun ChannelsScreen(tv: TvState) {
         )
         when {
             tv.servers.isEmpty() -> EmptyState(
-                "No servers found",
-                "Searching the network. You can also add a server by address in Settings.",
+                tr(R.string.no_servers_found),
+                tr(R.string.searching_the_network_you_can_also),
             )
             tv.channels.isEmpty() && search.isEmpty() && tv.channelView == 0 ->
                 if (tv.status.loadingChannels) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 } else {
                     EmptyState(
-                        "No channels",
-                        "This server has no channel list of its own. Search for the channels it receives.",
-                    ) { Button({ tv.openSearch() }) { Text("Search for channels") } }
+                        tr(R.string.no_channels),
+                        tr(R.string.this_server_has_no_channel_list),
+                    ) { Button({ tv.openSearch() }) { Text(tr(R.string.search_for_channels)) } }
                 }
             tv.channels.isEmpty() && search.isEmpty() && shownList != null -> EmptyState(
-                "No channels in this list",
-                "Add channels by touching and holding them in the channel list.",
+                tr(R.string.no_channels_in_this_list),
+                tr(R.string.add_channels_by_touching_and_holding),
             )
             else -> ChannelList(tv)
         }
     }
 
     if (addingList)
-        TextPrompt("New favourites list", "", "Add", { Core.addFavouriteList(it) }, { addingList = false })
+        TextPrompt(tr(R.string.new_favourites_list_2), "", tr(R.string.add), { Core.addFavouriteList(it) }, { addingList = false })
     if (renamingList && shownList != null)
-        TextPrompt("Rename list", tv.favouriteLists[shownList], "Rename",
+        TextPrompt(tr(R.string.rename_list_2), tv.favouriteLists[shownList], tr(R.string.rename),
             { Core.renameFavouriteList(shownList, it) }, { renamingList = false })
     if (deletingList && shownList != null)
         Confirm(
-            "Delete the list “${tv.favouriteLists[shownList]}”?",
-            "The channels stay in the channel list.",
-            "Delete list",
+            tr(R.string.delete_the_list_x, tv.favouriteLists[shownList]),
+            tr(R.string.the_channels_stay_in_the_channel),
+            tr(R.string.delete_list_2),
             { Core.setChannelView(0); Core.removeFavouriteList(shownList) },
             { deletingList = false },
         )
@@ -177,7 +177,7 @@ fun ChannelsScreen(tv: TvState) {
 
 private fun title(tv: TvState) =
     if (tv.channelView > 0 && tv.channelView < tv.channelViews.size) tv.channelViews[tv.channelView]
-    else tv.currentServer?.name ?: "Channels"
+    else tv.currentServer?.name ?: tr(R.string.channels)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -231,30 +231,30 @@ private fun ChannelList(tv: TvState) {
     if (askingOrder) {
         AlertDialog(
             onDismissRequest = { askingOrder = false; refreshing = false },
-            title = { Text("Load the server's channel list") },
-            text = { Text("Keep your channel order, or use the order of the server's list? You can change this in the settings.") },
-            confirmButton = { TextButton({ askingOrder = false; tv.changeChannelOrder(1); load() }) { Text("Keep my order") } },
-            dismissButton = { TextButton({ askingOrder = false; tv.changeChannelOrder(2); load() }) { Text("Use the server's order") } },
+            title = { Text(tr(R.string.load_the_servers_channel_list)) },
+            text = { Text(tr(R.string.keep_your_channel_order_or_use)) },
+            confirmButton = { TextButton({ askingOrder = false; tv.changeChannelOrder(1); load() }) { Text(tr(R.string.keep_my_order)) } },
+            dismissButton = { TextButton({ askingOrder = false; tv.changeChannelOrder(2); load() }) { Text(tr(R.string.use_the_servers_order)) } },
         )
     }
     renaming?.let { channel ->
         TextPrompt(
-            "Rename channel", channel.name, "Rename",
+            tr(R.string.rename_channel), channel.name, tr(R.string.rename),
             { Core.renameChannel(channel.index, it) }, { renaming = null },
-            message = if (channel.renamed) "The server calls it “${channel.originalName}”. An empty name brings that back." else "",
+            message = if (channel.renamed) tr(R.string.the_server_calls_it_x_an, channel.originalName) else "",
         )
     }
     newListFor?.let { channel ->
-        TextPrompt("New favourites list", "", "Add", {
+        TextPrompt(tr(R.string.new_favourites_list_2), "", tr(R.string.add), {
             val list = Core.addFavouriteList(it) - Core.FIRST_FAVOURITE_VIEW
             Core.setFavourite(channel.index, list, true)
         }, { newListFor = null })
     }
     deleting?.let { channel ->
         Confirm(
-            "Delete “${channel.name}” from the channel list?",
-            "A channel search or the server's list brings it back. To keep it out of sight, hide it instead.",
-            "Delete channel",
+            tr(R.string.delete_x_from_the_channel_list, channel.name),
+            tr(R.string.a_channel_search_or_the_servers),
+            tr(R.string.delete_channel),
             { Core.removeChannel(channel.index) },
             { deleting = null },
         )
@@ -270,7 +270,7 @@ private fun ChannelMenu(
     newList: (Channel) -> Unit,
     delete: (Channel) -> Unit,
 ) {
-    Text("Favourites", Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    Text(tr(R.string.favourites), Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
     tv.favouriteLists.forEachIndexed { list, name ->
         val on = list in channel.favouriteLists
@@ -280,12 +280,12 @@ private fun ChannelMenu(
             onClick = { Core.setFavourite(channel.index, list, !on); close() },
         )
     }
-    DropdownMenuItem(text = { Text("New list…") }, leadingIcon = { Icon(Icons.Filled.Add, null) },
+    DropdownMenuItem(text = { Text(tr(R.string.new_list)) }, leadingIcon = { Icon(Icons.Filled.Add, null) },
         onClick = { close(); newList(channel) })
     HorizontalDivider()
-    DropdownMenuItem(text = { Text("Rename…") }, onClick = { close(); rename(channel) })
-    DropdownMenuItem(text = { Text(if (channel.hidden) "Show" else "Hide") },
+    DropdownMenuItem(text = { Text(tr(R.string.rename_2)) }, onClick = { close(); rename(channel) })
+    DropdownMenuItem(text = { Text(if (channel.hidden) tr(R.string.show) else tr(R.string.hide)) },
         onClick = { Core.setChannelHidden(channel.index, !channel.hidden); close() })
-    DropdownMenuItem(text = { Text("Delete…", color = MaterialTheme.colorScheme.error) }, onClick = { close(); delete(channel) })
+    DropdownMenuItem(text = { Text(tr(R.string.delete), color = MaterialTheme.colorScheme.error) }, onClick = { close(); delete(channel) })
 }
 

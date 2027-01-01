@@ -2147,6 +2147,10 @@
         <source>This channel is encrypted, and the server doesn&apos;t decrypt it.</source>
         <translation>Dieser Sender ist verschlüsselt, und der Server entschlüsselt ihn nicht.</translation>
     </message>
+    <message>
+        <source>No free tuner. Trying again…</source>
+        <translation>Kein freier Tuner. Neuer Versuch…</translation>
+    </message>
 </context>
 <context>
     <name>TvPlayer</name>
@@ -2346,6 +2350,101 @@
     <message>
         <source>The installer did not start.</source>
         <translation>Das Installationsprogramm ist nicht gestartet.</translation>
+    </message>
+</context>
+<context>
+    <name>SignalFinder</name>
+    <message>
+        <source>%1 MHz, horizontal</source>
+        <translation>%1 MHz, horizontal</translation>
+    </message>
+    <message>
+        <source>%1 MHz, vertical</source>
+        <translation>%1 MHz, vertikal</translation>
+    </message>
+    <message>
+        <source>No connection</source>
+        <translation>Keine Verbindung</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Verbindung wird aufgebaut…</translation>
+    </message>
+    <message>
+        <source>No satellite here</source>
+        <translation>Hier ist kein Satellit</translation>
+    </message>
+    <message>
+        <source>There is a signal</source>
+        <translation>Signal vorhanden</translation>
+    </message>
+    <message>
+        <source>%1 found</source>
+        <translation>%1 gefunden</translation>
+    </message>
+    <message>
+        <source>Turned too far</source>
+        <translation>Zu weit gedreht</translation>
+    </message>
+    <message>
+        <source>No known satellite here</source>
+        <translation>Hier ist kein bekannter Satellit</translation>
+    </message>
+    <message>
+        <source>This is %1</source>
+        <translation>Das ist %1</translation>
+    </message>
+    <message>
+        <source>Unknown satellite</source>
+        <translation>Unbekannter Satellit</translation>
+    </message>
+    <message>
+        <source>%1 is further east.</source>
+        <translation>%1 liegt weiter östlich.</translation>
+    </message>
+    <message>
+        <source>%1 is further west.</source>
+        <translation>%1 liegt weiter westlich.</translation>
+    </message>
+    <message>
+        <source>All tuners of the server are in use. Trying again…</source>
+        <translation>Alle Tuner des Servers sind belegt. Neuer Versuch…</translation>
+    </message>
+    <message>
+        <source>The server does not answer. Check the Wi-Fi here. Trying again…</source>
+        <translation>Der Server antwortet nicht. Prüfe das WLAN an dieser Stelle. Neuer Versuch…</translation>
+    </message>
+    <message>
+        <source>Turn the dish slowly and wait a moment after each step.</source>
+        <translation>Drehe die Schüssel langsam und warte nach jedem Schritt kurz.</translation>
+    </message>
+    <message>
+        <source>Keep turning slowly. If it stays like this, it may be another satellite.</source>
+        <translation>Drehe langsam weiter. Bleibt es so, ist es vielleicht ein anderer Satellit.</translation>
+    </message>
+    <message>
+        <source>This is the best point so far. Tighten the screws and check that it stays.</source>
+        <translation>Das ist bisher die beste Stelle. Zieh die Schrauben fest und prüfe, ob es so bleibt.</translation>
+    </message>
+    <message>
+        <source>It was better before: %1 %. Turn back a little.</source>
+        <translation>Es war schon besser: %1 %. Drehe ein wenig zurück.</translation>
+    </message>
+    <message>
+        <source>Turn back a little. The best was %1 %.</source>
+        <translation>Drehe ein wenig zurück. Am besten waren %1 %.</translation>
+    </message>
+    <message>
+        <source>Hold the dish still. This can take a minute.</source>
+        <translation>Halte die Schüssel still. Das kann eine Minute dauern.</translation>
+    </message>
+    <message>
+        <source>It does not say which one it is. Keep turning slowly.</source>
+        <translation>Es ist nicht erkennbar, welcher es ist. Drehe langsam weiter.</translation>
+    </message>
+    <message>
+        <source>The right satellite, but nothing on this transponder. Choose another one.</source>
+        <translation>Der richtige Satellit, aber nichts auf diesem Transponder. Wähle einen anderen.</translation>
     </message>
 </context>
 </TS>

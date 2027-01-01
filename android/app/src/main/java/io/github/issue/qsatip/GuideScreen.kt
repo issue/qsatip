@@ -93,7 +93,7 @@ private fun GuideHome(tv: TvState, open: (GuidePage) -> Unit) {
                 if (searching) {
                     TextField(
                         search, { search = it },
-                        placeholder = { Text("Search programmes") },
+                        placeholder = { Text(tr(R.string.search_programmes)) },
                         singleLine = true,
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = Color.Transparent,
@@ -102,24 +102,24 @@ private fun GuideHome(tv: TvState, open: (GuidePage) -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    Text("Guide")
+                    Text(tr(R.string.guide))
                 }
             },
             actions = {
                 if (searching) {
-                    IconButton({ searching = false; search = "" }) { Icon(Icons.Filled.Close, "Close search") }
+                    IconButton({ searching = false; search = "" }) { Icon(Icons.Filled.Close, tr(R.string.close_search)) }
                 } else {
-                    IconButton({ searching = true }) { Icon(Icons.Filled.Search, "Search") }
+                    IconButton({ searching = true }) { Icon(Icons.Filled.Search, tr(R.string.search)) }
                 }
                 IconButton({ confirmUpdate = true }, enabled = !tv.guideUpdate.running && tv.channels.isNotEmpty()) {
-                    Icon(Icons.Filled.Refresh, "Update guide")
+                    Icon(Icons.Filled.Refresh, tr(R.string.update_guide))
                 }
             },
         )
         when {
             search.isNotEmpty() ->
                 if (results.isEmpty()) {
-                    EmptyState("No results", "Nothing in the guide matches “$search”.")
+                    EmptyState(tr(R.string.no_results), tr(R.string.nothing_in_the_guide_matches_x, search))
                 } else {
                     LazyColumn(Modifier.fillMaxSize()) {
                         items(results, key = { "${it.channelIndex}-${it.startMs}" }) { event ->
@@ -128,10 +128,10 @@ private fun GuideHome(tv: TvState, open: (GuidePage) -> Unit) {
                     }
                 }
             guideChannels.isEmpty() && !tv.guideUpdate.running -> EmptyState(
-                "No programme guide",
-                "The guide comes with the channels you watch, or with an update of all channels.",
+                tr(R.string.no_programme_guide),
+                tr(R.string.the_guide_comes_with_the_channels),
             ) {
-                Button({ confirmUpdate = true }, enabled = tv.channels.isNotEmpty()) { Text("Update guide") }
+                Button({ confirmUpdate = true }, enabled = tv.channels.isNotEmpty()) { Text(tr(R.string.update_guide)) }
             }
             else -> LazyColumn(Modifier.fillMaxSize()) {
                 if (tv.guideUpdate.running)
@@ -145,9 +145,9 @@ private fun GuideHome(tv: TvState, open: (GuidePage) -> Unit) {
     }
     if (confirmUpdate)
         Confirm(
-            "Update the guide of all channels?",
-            "This visits every transponder and takes a few minutes. TV stops meanwhile.",
-            "Update guide",
+            tr(R.string.update_the_guide_of_all_channels),
+            tr(R.string.this_visits_every_transponder_and_takes),
+            tr(R.string.update_guide),
             { tv.updateGuide() },
             { confirmUpdate = false },
         )
@@ -157,13 +157,13 @@ private fun GuideHome(tv: TvState, open: (GuidePage) -> Unit) {
 private fun UpdateProgress(tv: TvState) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Updating the guide", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            TextButton({ Core.cancelGuideUpdate() }) { Text("Cancel") }
+            Text(tr(R.string.updating_the_guide), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            TextButton({ Core.cancelGuideUpdate() }) { Text(tr(R.string.cancel)) }
         }
         Progress(tv.guideUpdate.progress)
         if (tv.guideUpdate.status.isNotEmpty())
             Footnote(tv.guideUpdate.status, Modifier.padding(top = 4.dp))
-        Footnote("You can use other apps meanwhile.", Modifier.padding(top = 4.dp))
+        Footnote(tr(R.string.you_can_use_other_apps_meanwhile), Modifier.padding(top = 4.dp))
     }
 }
 
@@ -175,14 +175,14 @@ private fun ChannelGuide(tv: TvState, channel: Channel, open: (GuidePage) -> Uni
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(channel.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr(R.string.back)) } },
             actions = {
                 if (channel.playable)
-                    IconButton({ tv.play(channel) }) { Icon(Icons.Filled.PlayArrow, "Watch") }
+                    IconButton({ tv.play(channel) }) { Icon(Icons.Filled.PlayArrow, tr(R.string.watch)) }
             },
         )
         if (events.isEmpty()) {
-            EmptyState("No programmes", "Nothing known for ${channel.name} yet.")
+            EmptyState(tr(R.string.no_programmes), tr(R.string.nothing_known_for_x_yet, channel.name))
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 events.groupBy { it.day }.forEach { (day, dayEvents) ->
@@ -237,7 +237,7 @@ private fun EventDetails(tv: TvState, event: GuideEvent, back: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
             title = {},
-            navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr(R.string.back)) } },
         )
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -253,13 +253,13 @@ private fun EventDetails(tv: TvState, event: GuideEvent, back: () -> Unit) {
             if (channel != null && event.running && channel.playable)
                 Button({ tv.play(channel) }, Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.PlayArrow, null)
-                    Text("Watch", Modifier.padding(start = 8.dp))
+                    Text(tr(R.string.watch), Modifier.padding(start = 8.dp))
                 }
             if (event.endMs > System.currentTimeMillis()) {
                 if (planned) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.FiberManualRecord, null, tint = MaterialTheme.colorScheme.error)
-                        Text(if (event.running) "Being recorded" else "Recording planned",
+                        Text(if (event.running) tr(R.string.being_recorded) else tr(R.string.recording_planned),
                             Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.titleSmall)
                     }
@@ -270,7 +270,7 @@ private fun EventDetails(tv: TvState, event: GuideEvent, back: () -> Unit) {
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) {
                         Icon(Icons.Filled.FiberManualRecord, null)
-                        Text("Record", Modifier.padding(start = 8.dp))
+                        Text(tr(R.string.record), Modifier.padding(start = 8.dp))
                     }
                 }
             }
@@ -285,5 +285,5 @@ private fun facts(event: GuideEvent) = buildList {
     add("${event.day}, ${event.timeText}")
     add("${event.minutes} min")
     if (event.genre.isNotEmpty()) add(event.genre)
-    if (event.age > 0) add("from ${event.age}")
+    if (event.age > 0) add(tr(R.string.from_x, event.age))
 }.joinToString(" · ")

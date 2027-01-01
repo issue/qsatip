@@ -46,7 +46,7 @@ object Export {
     /** FAT32, the usual format of USB drives, takes no larger files. */
     private const val FILE_LIMIT = (1L shl 32) - 1
     private const val BLOCK = 1 shl 20
-    private const val TOO_LARGE = "Over 4 GB, too large for one file on this drive"
+    private val TOO_LARGE get() = tr(R.string.over_4_gb_too_large_for)
 
     private val main = Handler(android.os.Looper.getMainLooper())
     @Volatile private var stopped = false
@@ -72,11 +72,11 @@ object Export {
             val target = File(folder)
             target.mkdirs()
             if (!target.isDirectory)
-                throw Failed("The drive isn't connected")
+                throw Failed(tr(R.string.the_drive_isnt_connected))
             // Left when a drive was pulled out during a copy.
             target.listFiles { file -> file.name.endsWith(".copy") }?.forEach { it.delete() }
             if (target.usableSpace < size + BLOCK)
-                throw Failed("Not enough space on the drive")
+                throw Failed(tr(R.string.not_enough_space_on_the_drive))
             val name = freeName(target, if (move) files.first().nameWithoutExtension else name(recording))
             val made = mutableListOf<File>()
             try {
@@ -114,7 +114,7 @@ object Export {
                 if (about.exists())
                     about.copyTo(File("${made.first().path}.json").also { made += it }, overwrite = true)
                 if (move && !Core.recordingMoved(recording.id, made.first().path))
-                    throw Failed("The recording is in use")
+                    throw Failed(tr(R.string.the_recording_is_in_use))
                 if (!move)
                     Core.recordingCopied(recording.id, made.first().path)
             } catch (e: Exception) {
@@ -146,12 +146,12 @@ object Export {
             val target = File(folder)
             target.mkdirs()
             if (!target.isDirectory)
-                throw Failed("The drive isn't connected")
+                throw Failed(tr(R.string.the_drive_isnt_connected))
             if (isTooLarge(recording, 0.95, target.path))
-                throw Failed("Over 4 GB, too large for an MP4 on this drive. Copy it as it is instead.")
+                throw Failed(tr(R.string.over_4_gb_too_large_for_2))
             target.listFiles { file -> file.name.endsWith(".copy") }?.forEach { it.delete() }
             if (target.usableSpace < recording.files.sumOf { File(it).length() })
-                throw Failed("Not enough space on the drive")
+                throw Failed(tr(R.string.not_enough_space_on_the_drive))
             val name = name(recording)
             val whole = generateSequence(1) { it + 1 }
                 .map { File(target, if (it == 1) "$name.mp4" else "$name ($it).mp4") }.first { !it.exists() }
@@ -204,9 +204,9 @@ object Export {
         when (nativeMp4(recording.file, file.fd, recording.title)) {
             0 -> return
             1 -> throw IOException("stopped")
-            2 -> throw Failed("Not enough space on the drive")
+            2 -> throw Failed(tr(R.string.not_enough_space_on_the_drive))
             3 -> throw Failed(TOO_LARGE)
-            4 -> throw Failed("This channel's video can't go into an MP4. Copy it as it is instead.")
+            4 -> throw Failed(tr(R.string.this_channels_video_cant_go_into))
             else -> throw IOException("no MP4")
         }
     }
@@ -242,14 +242,14 @@ object Export {
         thread(name = "export") {
             val result = try {
                 work()
-                if (move) "Moved ${recording.title}" else "Copied ${recording.title}"
+                if (move) tr(R.string.moved_x, recording.title) else tr(R.string.copied_x, recording.title)
             } catch (e: Exception) {
                 Log.w("qsatip", "export: $e")
                 when {
-                    stopped -> "Stopped"
+                    stopped -> tr(R.string.stopped)
                     e is Failed -> e.message!!
-                    (e.cause as? ErrnoException)?.errno == OsConstants.ENOSPC -> "Not enough space on the drive"
-                    else -> "${recording.title} couldn't be copied"
+                    (e.cause as? ErrnoException)?.errno == OsConstants.ENOSPC -> tr(R.string.not_enough_space_on_the_drive)
+                    else -> tr(R.string.x_couldnt_be_copied, recording.title)
                 }
             }
             main.post {

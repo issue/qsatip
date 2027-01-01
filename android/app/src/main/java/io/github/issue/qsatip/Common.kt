@@ -189,7 +189,7 @@ fun TextPrompt(
     onDone: (String) -> Unit,
     onDismiss: () -> Unit,
     message: String = "",
-    label: String = "Name",
+    label: String = tr(R.string.name),
     number: Boolean = false,
 ) {
     // The cursor at the end, to add to the name or delete from it.
@@ -211,7 +211,7 @@ fun TextPrompt(
             }
         },
         confirmButton = { TextButton(done) { Text(confirm) } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
     )
 }
 
@@ -225,7 +225,7 @@ fun Confirm(title: String, text: String, confirm: String, onConfirm: () -> Unit,
         confirmButton = {
             TextButton({ onConfirm(); onDismiss() }) { Text(confirm, color = MaterialTheme.colorScheme.error) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onDismiss) { Text(tr(R.string.cancel)) } },
     )
 }
 

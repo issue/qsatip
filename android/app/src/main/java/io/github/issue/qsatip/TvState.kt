@@ -324,7 +324,7 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
     /** Adds it to the first favourites list, made when there is none. */
     fun toggleFavourite(channel: Channel) {
         if (favouriteLists.isEmpty()) {
-            val list = Core.addFavouriteList("Favourites") - Core.FIRST_FAVOURITE_VIEW
+            val list = Core.addFavouriteList(tr(R.string.favourites)) - Core.FIRST_FAVOURITE_VIEW
             Core.setFavourite(channel.index, list, true)
         } else {
             Core.setFavourite(channel.index, 0, 0 !in channel.favouriteLists)

@@ -78,32 +78,32 @@ fun RecordingsScreen(tv: TvState) {
     val finished = tv.recordings.filter { it.state != "recording" && it.state != "scheduled" }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Recordings") })
+        TopAppBar(title = { Text(tr(R.string.recordings)) })
         if (tv.recordings.isEmpty()) {
             EmptyState(
-                "No recordings",
-                "Record what plays with the button in the player, or plan a programme in the Guide.",
+                tr(R.string.no_recordings),
+                tr(R.string.record_what_plays_with_the_button),
             )
             return@Column
         }
         Export.job?.let { job ->
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Saving a copy of ${job.title}", style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                    Text(tr(R.string.saving_a_copy_of_x, job.title), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
                     LinearProgressIndicator({ job.progress }, Modifier.fillMaxWidth().padding(top = 6.dp))
                 }
-                TextButton({ Export.stop() }) { Text("Stop") }
+                TextButton({ Export.stop() }) { Text(tr(R.string.stop)) }
             }
         }
         LazyColumn(Modifier.fillMaxSize()) {
-            for ((title, list) in listOf("Recording now" to running, "Planned" to planned, "Recordings" to finished)) {
+            for ((title, list) in listOf(tr(R.string.recording_now) to running, tr(R.string.planned) to planned, tr(R.string.recordings) to finished)) {
                 if (list.isEmpty())
                     continue
                 item(key = "header-$title") { SectionHeader(title) }
                 items(list, key = { it.id }) { r ->
                     Box {
-                        RecordingRow(r, tv.storageOf(r)?.let { it.name.ifEmpty { "This device" } }, Modifier.combinedClickable(
+                        RecordingRow(r, tv.storageOf(r)?.let { it.name.ifEmpty { tr(R.string.this_device) } }, Modifier.combinedClickable(
                             onClick = { tv.play(r) },
                             onLongClick = { menuFor = r },
                         ))
@@ -116,18 +116,17 @@ fun RecordingsScreen(tv: TvState) {
             }
             if (planned.isNotEmpty() && !allowed)
                 item {
-                    Footnote("Planned recordings only start while QSatIP is open. Allow alarms for it, and they start " +
-                        "with the app closed too.", Modifier.padding(top = 12.dp))
-                    TextButton({ tv.askRecordWhileClosed() }, Modifier.padding(horizontal = 4.dp)) { Text("Allow") }
+                    Footnote(tr(R.string.planned_recordings_only_start_while_qsatip), Modifier.padding(top = 12.dp))
+                    TextButton({ tv.askRecordWhileClosed() }, Modifier.padding(horizontal = 4.dp)) { Text(tr(R.string.allow)) }
                 }
         }
     }
 
     renaming?.let { r ->
-        TextPrompt("Rename recording", r.title, "Rename", { Core.renameRecording(r.id, it) }, { renaming = null })
+        TextPrompt(tr(R.string.rename_recording), r.title, tr(R.string.rename), { Core.renameRecording(r.id, it) }, { renaming = null })
     }
     deleting?.let { r ->
-        Confirm("Delete “${r.title}”?", "The file is deleted as well.", "Delete recording",
+        Confirm(tr(R.string.delete_x, r.title), tr(R.string.the_file_is_deleted_as_well), tr(R.string.delete_recording),
             { Core.removeRecording(r.id, true) }, { deleting = null })
     }
 }
@@ -137,26 +136,26 @@ private fun RecordingMenu(tv: TvState, r: Recording, close: () -> Unit, save: (R
     rename: (Recording) -> Unit, delete: (Recording) -> Unit) {
     val context = LocalContext.current
     if (r.playable)
-        DropdownMenuItem(text = { Text("Play") }, onClick = { close(); tv.play(r) })
+        DropdownMenuItem(text = { Text(tr(R.string.play)) }, onClick = { close(); tv.play(r) })
     if (Export.job?.id == r.id)
         return
     if (r.files.isNotEmpty() && r.state != "recording") {
-        DropdownMenuItem(text = { Text("Share…") }, onClick = { close(); Export.share(context, r) })
+        DropdownMenuItem(text = { Text(tr(R.string.share)) }, onClick = { close(); Export.share(context, r) })
         if (Export.job == null)
-            DropdownMenuItem(text = { Text("Save a copy…") }, onClick = { close(); save(r) })
+            DropdownMenuItem(text = { Text(tr(R.string.save_a_copy)) }, onClick = { close(); save(r) })
         if (Export.job == null)
-            DropdownMenuItem(text = { Text("Save as MP4…") }, onClick = { close(); saveMp4(r) })
+            DropdownMenuItem(text = { Text(tr(R.string.save_as_mp4)) }, onClick = { close(); saveMp4(r) })
     }
     if (r.state != "scheduled")
-        DropdownMenuItem(text = { Text("Rename…") }, onClick = { close(); rename(r) })
+        DropdownMenuItem(text = { Text(tr(R.string.rename_2)) }, onClick = { close(); rename(r) })
     when (r.state) {
-        "recording" -> DropdownMenuItem(text = { Text("Stop") }, onClick = { Core.stopRecording(r.id); close() })
-        "scheduled" -> DropdownMenuItem(text = { Text("Cancel recording") },
+        "recording" -> DropdownMenuItem(text = { Text(tr(R.string.stop)) }, onClick = { Core.stopRecording(r.id); close() })
+        "scheduled" -> DropdownMenuItem(text = { Text(tr(R.string.cancel_recording)) },
             onClick = { Core.removeRecording(r.id, false); close() })
         else -> {
             if ((r.state == "failed" || r.state == "missed") && r.endMs > System.currentTimeMillis())
-                DropdownMenuItem(text = { Text("Try again") }, onClick = { Core.retryRecording(r.id); close() })
-            DropdownMenuItem(text = { Text("Delete…", color = MaterialTheme.colorScheme.error) }, onClick = { close(); delete(r) })
+                DropdownMenuItem(text = { Text(tr(R.string.try_again)) }, onClick = { Core.retryRecording(r.id); close() })
+            DropdownMenuItem(text = { Text(tr(R.string.delete), color = MaterialTheme.colorScheme.error) }, onClick = { close(); delete(r) })
         }
     }
 }

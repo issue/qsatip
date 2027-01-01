@@ -39,7 +39,9 @@ import androidx.compose.ui.unit.sp
 import io.github.issue.qsatip.Channel
 import io.github.issue.qsatip.ChannelBadge
 import io.github.issue.qsatip.EmptyState
+import io.github.issue.qsatip.R
 import io.github.issue.qsatip.TvState
+import io.github.issue.qsatip.tr
 import kotlinx.coroutines.delay
 
 private const val ROWS = 6
@@ -58,7 +60,7 @@ internal fun GuideGrid(tv: TvState, ui: TvUi) {
     }
     Box(Modifier.fillMaxSize().background(Color(0xF00A0D13)).padding(start = Left, end = Edge, top = 27.dp, bottom = 20.dp)) {
         if (channels.isEmpty()) {
-            EmptyState("No channels", "The guide shows the channels of the list you last looked at.")
+            EmptyState(tr(R.string.no_channels), tr(R.string.the_guide_shows_the_channels_of))
             return@Box
         }
         val row = ui.guideRow.coerceAtMost(channels.lastIndex)
@@ -93,9 +95,9 @@ private fun Header(ui: TvUi, channel: Channel, now: Long, modifier: Modifier) {
     val event = ui.chosenEvent()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Line(listOfNotNull(channel.name, event?.day).joinToString(" · "), Soft, 14.sp)
-        Line(event?.title ?: "No programme known", Light, 25.sp, FontWeight.Medium)
+        Line(event?.title ?: tr(R.string.no_programme_known), Light, 25.sp, FontWeight.Medium)
         if (event == null) {
-            Line("OK to watch", Hint, 14.sp, FontWeight.Medium)
+            Line(tr(R.string.ok_to_watch), Hint, 14.sp, FontWeight.Medium)
             return@Column
         }
         Line(listOf(event.timeText, "${event.minutes} min", event.genre).filter { it.isNotEmpty() }.joinToString(" · "), Soft, 14.sp)
@@ -104,9 +106,9 @@ private fun Header(ui: TvUi, channel: Channel, now: Long, modifier: Modifier) {
             Text(text, color = Soft, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         val planned = ui.planned(event) != null
         Line(when {
-            event.at(now) -> if (planned) "Being recorded. OK to watch, hold OK to stop recording" else "OK to watch, hold OK to record"
-            planned -> "Will be recorded. OK to cancel"
-            else -> "OK to record"
+            event.at(now) -> if (planned) tr(R.string.being_recorded_ok_to_watch_hold) else tr(R.string.ok_to_watch_hold_ok_to)
+            planned -> tr(R.string.will_be_recorded_ok_to_cancel)
+            else -> tr(R.string.ok_to_record)
         }, Hint, 14.sp, FontWeight.Medium)
     }
 }
@@ -122,7 +124,7 @@ private fun GuideRow(ui: TvUi, channel: Channel, chosen: Boolean, now: Long) {
             val start = ui.guideStart
             val events = ui.events[channel.index].orEmpty().filter { it.endMs > start && it.startMs < start + GUIDE_SPAN }
             if (events.isEmpty())
-                Cell("No programme known", chosen, false, false, Modifier.fillMaxSize())
+                Cell(tr(R.string.no_programme_known), chosen, false, false, Modifier.fillMaxSize())
             events.forEach { event ->
                 val from = ((event.startMs - start) / GUIDE_SPAN).toFloat().coerceIn(0f, 1f)
                 val to = ((event.endMs - start) / GUIDE_SPAN).toFloat().coerceIn(0f, 1f)

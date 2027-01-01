@@ -14,7 +14,9 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QMetaObject>
+#include <QTranslator>
 
 #include <jni.h>
 
@@ -433,7 +435,8 @@ qsatip::Stream openCurrentStream()
 
 extern "C" {
 
-JNIEXPORT void JNICALL Java_io_github_issue_qsatip_Core_nativeStart(JNIEnv *env, jclass cls, jstring pluginDir)
+JNIEXPORT void JNICALL Java_io_github_issue_qsatip_Core_nativeStart(JNIEnv *env, jclass cls, jstring pluginDir,
+                                                                              jstring language)
 {
     if (coreClass)
         return;
@@ -442,12 +445,17 @@ JNIEXPORT void JNICALL Java_io_github_issue_qsatip_Core_nativeStart(JNIEnv *env,
     onChangedMethod = env->GetStaticMethodID(cls, "onChanged", "(I)V");
     onStreamMethod = env->GetStaticMethodID(cls, "onStream", "()V");
     qputenv("QT_PLUGIN_PATH", QByteArray::fromStdString(fromJava(env, pluginDir)));
+    const QLocale locale(q(fromJava(env, language)));
 
     std::mutex mutex;
     std::condition_variable started;
     bool ready = false;
     std::thread([&] {
+        QLocale::setDefault(locale);
         start(changed, nullptr);
+        static QTranslator translator;
+        if (translator.load(locale, QStringLiteral("qsatip"), QStringLiteral("_"), QStringLiteral(":/i18n")))
+            QCoreApplication::installTranslator(&translator);
         setStreamHandler(streamStarted, nullptr);
         {
             std::lock_guard lock(mutex);

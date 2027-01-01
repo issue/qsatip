@@ -54,14 +54,14 @@ class RecordingService : Service() {
         private fun currentWork(): Work? {
             val guide = Core.guideUpdate()
             if (guide.running)
-                return Work("Updating the guide", guide.status, (guide.progress * 100).toInt())
+                return Work(tr(R.string.updating_the_guide), guide.status, (guide.progress * 100).toInt())
             val scan = Core.scanState()
-            val found = "${scan.tvCount} TV and ${scan.radioCount} radio channels found"
+            val found = tr(R.string.x_tv_and_x_radio_channels, scan.tvCount, scan.radioCount)
             return when {
-                scan.detecting -> Work("Detecting satellites", scan.status, (scan.progress * 100).toInt())
-                scan.running -> Work("Searching for channels", found, (scan.progress * 100).toInt())
+                scan.detecting -> Work(tr(R.string.detecting_satellites), scan.status, (scan.progress * 100).toInt())
+                scan.running -> Work(tr(R.string.searching_for_channels), found, (scan.progress * 100).toInt())
                 // Android may end the app without the service, and what was found with it.
-                scan.hasResult -> Work("Channel search finished", "$found. Tap to save them.", 100, running = false)
+                scan.hasResult -> Work(tr(R.string.channel_search_finished), tr(R.string.x_tap_to_save_them, found), 100, running = false)
                 else -> null
             }
         }
@@ -165,7 +165,7 @@ class RecordingService : Service() {
         super.onCreate()
         instance = this
         // Without a sound, but not of low importance: many phones hide those on the lock screen.
-        val channel = NotificationChannel(CHANNEL, "Recordings, guide and search", NotificationManager.IMPORTANCE_DEFAULT)
+        val channel = NotificationChannel(CHANNEL, tr(R.string.recordings_guide_and_search), NotificationManager.IMPORTANCE_DEFAULT)
         channel.setSound(null, null)
         channel.enableVibration(false)
         channel.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -260,10 +260,10 @@ class RecordingService : Service() {
         val builder = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(when {
-                titles.isNotEmpty() -> "Recording"
-                copying.isNotEmpty() -> "Copying"
+                titles.isNotEmpty() -> tr(R.string.recording)
+                copying.isNotEmpty() -> tr(R.string.copying)
                 work != null -> work.title
-                else -> "A recording is about to start"
+                else -> tr(R.string.a_recording_is_about_to_start)
             })
             .setContentText(work?.text ?: titles.joinToString().ifEmpty { copying })
             .setContentIntent(PendingIntent.getActivity(this, 0,
@@ -286,7 +286,7 @@ class RecordingService : Service() {
             val stop = PendingIntent.getService(this, 0,
                 Intent(this, RecordingService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
             builder.addAction(Notification.Action.Builder(
-                Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel), "Stop", stop).build())
+                Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel), tr(R.string.stop), stop).build())
         }
         return builder.build()
     }

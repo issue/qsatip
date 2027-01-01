@@ -76,57 +76,56 @@ private fun ScanSettings(tv: TvState, form: ScanForm, openAntenna: () -> Unit) {
     BackHandler { tv.closeSearch() }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopAppBar(
-            title = { Text("Search for channels") },
-            navigationIcon = { IconButton({ tv.closeSearch() }) { Icon(Icons.Filled.Close, "Close") } },
-            actions = { TextButton({ options?.let { tv.startSearch(it) } }, enabled = options != null) { Text("Start") } },
+            title = { Text(tr(R.string.search_for_channels)) },
+            navigationIcon = { IconButton({ tv.closeSearch() }) { Icon(Icons.Filled.Close, tr(R.string.close)) } },
+            actions = { TextButton({ options?.let { tv.startSearch(it) } }, enabled = options != null) { Text(tr(R.string.start)) } },
         )
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             if (form.systems.isNotEmpty())
-                Pick("Reception", form.systems.map { ScanForm.systemName(it) }, form.systems.indexOf(form.system)) {
+                Pick(tr(R.string.reception), form.systems.map { ScanForm.systemName(it) }, form.systems.indexOf(form.system)) {
                     form.chooseSystem(form.systems[it])
                 }
             when (form.system) {
                 "dvbt", "dvbc" -> {
                     val cable = form.system == "dvbc"
-                    val any = if (cable) "Other: enter a frequency" else "Any: search all channels"
-                    Pick("Country", listOf(any) + form.countries.map { it.name },
+                    val any = if (cable) tr(R.string.other_enter_a_frequency) else tr(R.string.any_search_all_channels)
+                    Pick(tr(R.string.country), listOf(any) + form.countries.map { it.name },
                         form.countries.indexOfFirst { it.value == form.country } + 1) {
                         form.chooseCountry(if (it == 0) "" else form.countries[it - 1].value)
                     }
                     if (form.country.isNotEmpty()) {
-                        Pick(if (cable) "Provider" else "Region", form.regions.map { it.name },
+                        Pick(if (cable) tr(R.string.provider) else tr(R.string.region), form.regions.map { it.name },
                             form.regions.indexOfFirst { it.value == form.region }) { form.region = form.regions[it].value }
                     } else if (cable) {
-                        NumberField("Frequency, such as 346", "MHz", form.frequency) { form.frequency = it }
-                        NumberField("Symbol rate", "kSym/s", form.symbolRate) { form.symbolRate = it }
-                        Pick("Modulation", ScanForm.modulations.map { it.uppercase() }, form.modulation) { form.modulation = it }
+                        NumberField(tr(R.string.frequency_such_as_346), "MHz", form.frequency) { form.frequency = it }
+                        NumberField(tr(R.string.symbol_rate), "kSym/s", form.symbolRate) { form.symbolRate = it }
+                        Pick(tr(R.string.modulation), ScanForm.modulations.map { it.uppercase() }, form.modulation) { form.modulation = it }
                     } else {
-                        ListItem(trailingContent = { Switch(form.vhf, { form.vhf = it }) }) { Text("Include VHF (band III)") }
+                        ListItem(trailingContent = { Switch(form.vhf, { form.vhf = it }) }) { Text(tr(R.string.include_vhf_band_iii)) }
                     }
                 }
                 "dvbs" -> {
-                    Pick("Input", form.antenna.indices.map { "${it + 1}: ${form.satellite(it) ?: "not set"}" }, form.input) {
+                    Pick(tr(R.string.input), form.antenna.indices.map { "${it + 1}: ${form.satellite(it) ?: tr(R.string.not_set)}" }, form.input) {
                         form.input = it
                     }
                     ListItem(
                         onClick = openAntenna,
-                        supportingContent = { Text("Which satellite each input receives") },
-                    ) { Text("Antenna") }
+                        supportingContent = { Text(tr(R.string.which_satellite_each_input_receives)) },
+                    ) { Text(tr(R.string.antenna)) }
                     ListItem(trailingContent = { Switch(form.ownTransponder, { form.ownTransponder = it }) }) {
-                        Text("From a transponder I enter")
+                        Text(tr(R.string.from_a_transponder_i_enter))
                     }
                     if (form.ownTransponder) {
-                        NumberField("Frequency, such as 11494", "MHz", form.frequency) { form.frequency = it }
-                        Pick("Polarisation", listOf("Horizontal", "Vertical"), if (form.vertical) 1 else 0) { form.vertical = it == 1 }
-                        NumberField("Symbol rate", "kSym/s", form.symbolRate) { form.symbolRate = it }
+                        NumberField(tr(R.string.frequency_such_as_11494), "MHz", form.frequency) { form.frequency = it }
+                        Pick(tr(R.string.polarisation), listOf(tr(R.string.horizontal), tr(R.string.vertical)), if (form.vertical) 1 else 0) { form.vertical = it == 1 }
+                        NumberField(tr(R.string.symbol_rate), "kSym/s", form.symbolRate) { form.symbolRate = it }
                     }
                 }
             }
             Footnote(form.explanation, Modifier.padding(top = 8.dp))
             if (tv.scan.status.isNotEmpty())
                 Text(tv.scan.status, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
-            Footnote("TV stops during the search." + if (tv.channels.isEmpty()) "" else " Saving keeps your order, names " +
-                "and favourites for channels already in the list. New channels go to the end.",
+            Footnote(tr(R.string.tv_stops_during_the_search) + if (tv.channels.isEmpty()) "" else tr(R.string.saving_keeps_your_order_names_and),
                 Modifier.padding(vertical = 12.dp))
         }
     }
@@ -144,21 +143,21 @@ private fun ScanProgress(tv: TvState) {
     }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(if (scan.running) "Searching" else "Channels found") },
+            title = { Text(if (scan.running) tr(R.string.searching) else tr(R.string.channels_found)) },
             actions = {
                 if (scan.running) {
-                    TextButton({ Core.cancelScan() }) { Text("Stop") }
+                    TextButton({ Core.cancelScan() }) { Text(tr(R.string.stop)) }
                 } else {
-                    TextButton({ discarding = true }) { Text("Discard") }
+                    TextButton({ discarding = true }) { Text(tr(R.string.discard)) }
                     TextButton({ Core.saveScan(); tv.closeSearch() }, enabled = scan.tvCount + scan.radioCount > 0) {
-                        Text("Save ${scan.tvCount + scan.radioCount}")
+                        Text(tr(R.string.save_x, scan.tvCount + scan.radioCount))
                     }
                 }
             },
         )
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
             Text(
-                "${scan.tvCount} TV, ${scan.radioCount} radio on ${scan.transponderCount} transponders",
+                tr(R.string.x_tv_x_radio_on_x, scan.tvCount, scan.radioCount, scan.transponderCount),
                 style = MaterialTheme.typography.titleMedium,
             )
             Spacer(Modifier.height(12.dp))
@@ -168,11 +167,11 @@ private fun ScanProgress(tv: TvState) {
             if (scan.running) {
                 val reported = scan.signalLevel > 0 || scan.signalQuality > 0
                 Spacer(Modifier.height(12.dp))
-                SignalBar("Signal", scan.signalLevel, scan.locked, reported)
-                SignalBar("Quality", scan.signalQuality, scan.locked, reported)
+                SignalBar(tr(R.string.signal), scan.signalLevel, scan.locked, reported)
+                SignalBar(tr(R.string.quality), scan.signalQuality, scan.locked, reported)
             }
             if (scan.running)
-                Text("You can use other apps meanwhile.", Modifier.padding(top = 8.dp),
+                Text(tr(R.string.you_can_use_other_apps_meanwhile), Modifier.padding(top = 8.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         HorizontalDivider()
@@ -182,7 +181,7 @@ private fun ScanProgress(tv: TvState) {
     }
     if (discarding)
         Confirm(
-            "Discard the channels found?", "The channel list stays as it is.", "Discard",
+            tr(R.string.discard_the_channels_found), tr(R.string.the_channel_list_stays_as_it), tr(R.string.discard),
             { Core.discardScan(); tv.closeSearch() }, { discarding = false },
         )
 }
@@ -215,23 +214,22 @@ private fun AntennaPage(tv: TvState, form: ScanForm, back: () -> Unit) {
     BackHandler { if (!busy) back() }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("Antenna") },
+            title = { Text(tr(R.string.antenna)) },
             navigationIcon = {
-                IconButton(back, enabled = !busy) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                IconButton(back, enabled = !busy) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr(R.string.back)) }
             },
         )
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
             form.antenna.forEachIndexed { i, a ->
-                Pick("Input ${i + 1}", listOf("Not used") + positions.map { it.name },
+                Pick(tr(R.string.input_x, i + 1), listOf(tr(R.string.not_used)) + positions.map { it.name },
                     if (a.used) positions.indexOfFirst { it.orbital == a.orbital } + 1 else 0,
                     enabled = !busy, details = listOf("") + positions.map { it.satellites },
-                    shown = form.satellite(i) ?: "Not used") { form.setSatellite(i, positions.getOrNull(it - 1)) }
+                    shown = form.satellite(i) ?: tr(R.string.not_used)) { form.setSatellite(i, positions.getOrNull(it - 1)) }
             }
-            Footnote("What each input means is set up on the server: DiSEqC, Unicable, a rotor position. Usually inputs " +
-                "1 to 4 are DiSEqC A to D, and with a single LNB only input 1 is used.")
+            Footnote(tr(R.string.what_each_input_means_is_set))
             Row(Modifier.padding(horizontal = 4.dp)) {
-                TextButton({ form.setInputs(form.antenna.size + 1) }, enabled = !busy && form.antenna.size < 255) { Text("Add input") }
-                TextButton({ form.setInputs(form.antenna.size - 1) }, enabled = !busy && form.antenna.size > 1) { Text("Remove last input") }
+                TextButton({ form.setInputs(form.antenna.size + 1) }, enabled = !busy && form.antenna.size < 255) { Text(tr(R.string.add_input)) }
+                TextButton({ form.setInputs(form.antenna.size - 1) }, enabled = !busy && form.antenna.size > 1) { Text(tr(R.string.remove_last_input)) }
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             if (tv.scan.detecting) {
@@ -239,14 +237,14 @@ private fun AntennaPage(tv: TvState, form: ScanForm, back: () -> Unit) {
                     Progress(tv.scan.progress)
                     Text(tv.scan.status, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
                 }
-                TextButton({ Core.cancelScan() }, Modifier.padding(horizontal = 4.dp)) { Text("Stop") }
+                TextButton({ Core.cancelScan() }, Modifier.padding(horizontal = 4.dp)) { Text(tr(R.string.stop)) }
             } else {
-                TextButton({ tv.detectSatellites() }, Modifier.padding(horizontal = 4.dp), enabled = !busy) { Text("Detect satellites") }
+                TextButton({ tv.detectSatellites() }, Modifier.padding(horizontal = 4.dp), enabled = !busy) { Text(tr(R.string.detect_satellites)) }
                 if (tv.scan.status.isNotEmpty())
                     Text(tv.scan.status, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium)
-                Footnote("Tries each input and sets the satellite it receives.")
-                TextButton({ tv.openFinder() }, Modifier.padding(horizontal = 4.dp), enabled = !busy) { Text("Signal finder") }
-                Footnote("Helps to point the dish.")
+                Footnote(tr(R.string.tries_each_input_and_sets_the))
+                TextButton({ tv.openFinder() }, Modifier.padding(horizontal = 4.dp), enabled = !busy) { Text(tr(R.string.signal_finder)) }
+                Footnote(tr(R.string.helps_to_point_the_dish))
             }
         }
     }
@@ -298,6 +296,6 @@ fun Pick(
                 }
             }
         },
-        confirmButton = { TextButton({ open = false }) { Text("Cancel") } },
+        confirmButton = { TextButton({ open = false }) { Text(tr(R.string.cancel)) } },
     )
 }

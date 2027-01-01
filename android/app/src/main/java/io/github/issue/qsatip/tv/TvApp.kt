@@ -53,9 +53,11 @@ import io.github.issue.qsatip.AddServer
 import io.github.issue.qsatip.Core
 import io.github.issue.qsatip.Export
 import io.github.issue.qsatip.LicensesPage
+import io.github.issue.qsatip.R
 import io.github.issue.qsatip.TextPrompt
 import io.github.issue.qsatip.TvPlayer
 import io.github.issue.qsatip.TvState
+import io.github.issue.qsatip.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -100,7 +102,7 @@ fun TvApp(tv: TvState, player: TvPlayer, ui: TvUi) {
                 Surface(Modifier.fillMaxSize()) { Box(Modifier.padding(Edge, 27.dp)) { LicensesPage { ui.back() } } }
             ui.picker?.let { PickerPanel(it, ui.pickerAt) }
             val copying = Export.job?.takeIf { screen == Screen.RECORDINGS && ui.picker == null }
-                ?.let { "${if (it.moving) "Moving" else "Copying"} ${it.title}, ${(it.progress * 100).toInt()} %" }
+                ?.let { val percent = (it.progress * 100).toInt(); if (it.moving) tr(R.string.moving_x_x, it.title, percent) else tr(R.string.copying_x_x, it.title, percent) }
             val note = ui.typed.ifEmpty { ui.note.ifEmpty { copying.orEmpty() } }
             if (note.isNotEmpty())
                 Text(note, Modifier.align(Alignment.TopEnd).padding(top = 27.dp, end = Edge)
@@ -110,10 +112,10 @@ fun TvApp(tv: TvState, player: TvPlayer, ui: TvUi) {
         if (ui.addingServer)
             AddServer { ui.addingServer = false }
         ui.asking?.let { q ->
-            TextPrompt(q.title, q.value, "OK", q.onDone, { ui.asking = null }, label = q.label, number = true)
+            TextPrompt(q.title, q.value, tr(R.string.ok), q.onDone, { ui.asking = null }, label = q.label, number = true)
         }
         ui.renaming?.let { r ->
-            TextPrompt("Rename recording", r.title, "Rename", { ui.rename(r, it) }, { ui.renaming = null })
+            TextPrompt(tr(R.string.rename_recording), r.title, tr(R.string.rename), { ui.rename(r, it) }, { ui.renaming = null })
         }
     }
 }
@@ -122,12 +124,12 @@ fun TvApp(tv: TvState, player: TvPlayer, ui: TvUi) {
 private fun Fade(visible: Boolean, content: @Composable () -> Unit) =
     AnimatedVisibility(visible, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) { content() }
 
-private val menu = listOf(
-    "Search" to Icons.Filled.Search,
-    "Live TV" to Icons.Filled.Tv,
-    "Guide" to Icons.Filled.CalendarMonth,
-    "Recordings" to Icons.Filled.FiberManualRecord,
-    "Settings" to Icons.Filled.Settings,
+private val menu get() = listOf(
+    tr(R.string.search) to Icons.Filled.Search,
+    tr(R.string.live_tv) to Icons.Filled.Tv,
+    tr(R.string.guide) to Icons.Filled.CalendarMonth,
+    tr(R.string.recordings) to Icons.Filled.FiberManualRecord,
+    tr(R.string.settings) to Icons.Filled.Settings,
 )
 
 /** The menu at the left: icons, with names once it is entered. */

@@ -132,23 +132,22 @@ fun LicensesPage(back: () -> Unit) {
 private fun LicenseList(back: () -> Unit, open: (LicensedPart) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("Licenses") },
-            navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            title = { Text(tr(R.string.licenses)) },
+            navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr(R.string.back)) } },
         )
         LazyColumn(Modifier.fillMaxSize()) {
             item { Row(appPart, open) }
             item {
-                Footnote("QSatIP is free software: you can share and change it under the GNU General Public " +
-                    "License, version 3 or later.")
+                Footnote(tr(R.string.qsatip_is_free_software_you_can))
             }
             item { SectionHeader("Qt") }
             items(qtParts) { Row(it, open) }
             item { Footnote(QtNote) }
-            item { SectionHeader("Playback") }
+            item { SectionHeader(tr(R.string.playback)) }
             items(playbackParts) { Row(it, open) }
             item { SectionHeader("Android") }
             items(androidParts) { Row(it, open) }
-            item { SectionHeader("Data") }
+            item { SectionHeader(tr(R.string.data)) }
             items(dataParts) { Row(it, open) }
             item { Footnote("", Modifier.padding(bottom = 24.dp)) }
         }
@@ -178,7 +177,7 @@ private fun LicensePage(part: LicensedPart, back: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(part.name) },
-            navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            navigationIcon = { IconButton(back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr(R.string.back)) } },
         )
         // For a remote or a keyboard: up and down scroll the text.
         val list = rememberLazyListState()
@@ -200,13 +199,13 @@ private fun LicensePage(part: LicensedPart, back: () -> Unit) {
             state = list,
         ) {
             if (part.license != SeeText)
-                item { ListItem(trailingContent = { Text(part.license) }) { Text("License") } }
+                item { ListItem(trailingContent = { Text(part.license) }) { Text(tr(R.string.license)) } }
             if (part.version.isNotEmpty())
-                item { ListItem(trailingContent = { Text(part.version) }) { Text("Version") } }
+                item { ListItem(trailingContent = { Text(part.version) }) { Text(tr(R.string.version)) } }
             if (part.source.isNotEmpty()) {
                 item {
                     TextButton({ context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(part.source))) }) {
-                        Text("Source code")
+                        Text(tr(R.string.source_code))
                     }
                 }
             }

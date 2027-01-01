@@ -100,22 +100,21 @@ private fun FinderSetup(tv: TvState, choice: FinderChoice) {
     BackHandler { tv.closeFinder() }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("Signal finder") },
-            navigationIcon = { IconButton({ tv.closeFinder() }) { Icon(Icons.Filled.Close, "Close") } },
+            title = { Text(tr(R.string.signal_finder)) },
+            navigationIcon = { IconButton({ tv.closeFinder() }) { Icon(Icons.Filled.Close, tr(R.string.close)) } },
         )
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            Pick("Satellite", choice.satellites.map { it.name }, choice.satellite,
+            Pick(tr(R.string.satellite), choice.satellites.map { it.name }, choice.satellite,
                 details = choice.satellites.map { it.satellites }) { choice.chooseSatellite(it) }
-            Pick("Input", choice.antenna.indices.map { "Input ${it + 1}" }, choice.input) { choice.chooseInput(it) }
-            Pick("Transponder", choice.transponders, choice.transponder) { choice.transponder = it }
-            Footnote("Shows how well the dish receives this satellite while you turn it. TV stops meanwhile, and the " +
-                "screen stays on.")
-            Footnote("The phone needs Wi-Fi at the dish.")
+            Pick(tr(R.string.input), choice.antenna.indices.map { tr(R.string.input_x, it + 1) }, choice.input) { choice.chooseInput(it) }
+            Pick(tr(R.string.transponder), choice.transponders, choice.transponder) { choice.transponder = it }
+            Footnote(tr(R.string.shows_how_well_the_dish_receives))
+            Footnote(tr(R.string.the_phone_needs_wi_fi_at))
             Button(
                 { tv.startFinder(choice.input + 1, choice.satellites[choice.satellite].orbital, choice.transponder) },
                 Modifier.fillMaxWidth().padding(16.dp),
                 enabled = choice.transponders.isNotEmpty(),
-            ) { Text("Start") }
+            ) { Text(tr(R.string.start)) }
         }
     }
 }
@@ -143,35 +142,35 @@ private fun Finder(tv: TvState) {
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text("Signal finder") },
+            title = { Text(tr(R.string.signal_finder)) },
             navigationIcon = {
-                IconButton({ Core.stopFinder() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                IconButton({ Core.stopFinder() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr(R.string.back)) }
             },
             actions = {
                 IconButton({ tv.changeFinderSound(!tv.finderSound) }) {
-                    if (tv.finderSound) Icon(Icons.AutoMirrored.Filled.VolumeUp, "Turn the sound off")
-                    else Icon(Icons.AutoMirrored.Filled.VolumeOff, "Turn the sound on")
+                    if (tv.finderSound) Icon(Icons.AutoMirrored.Filled.VolumeUp, tr(R.string.turn_the_sound_off))
+                    else Icon(Icons.AutoMirrored.Filled.VolumeOff, tr(R.string.turn_the_sound_on))
                 }
             },
         )
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp)) {
-            Text("${finder.satellite}, input ${finder.input}", style = MaterialTheme.typography.titleMedium)
+            Text(tr(R.string.x_input_x, finder.satellite, finder.input), style = MaterialTheme.typography.titleMedium)
             Text(finder.transponder, style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             val colour = if (finder.phase == "found") SignalGood else SignalWeak
-            Value("Signal", finder.level, finder.reported, 104.sp, 28.dp, colour, finder.best)
+            Value(tr(R.string.signal), finder.level, finder.reported, 104.sp, 28.dp, colour, finder.best)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (finder.best > 0) "Best so far ${finder.best} %" else "", Modifier.weight(1f),
+                Text(if (finder.best > 0) tr(R.string.best_so_far_x, finder.best) else "", Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyLarge)
-                TextButton({ Core.resetFinderBest() }, enabled = finder.best > 0) { Text("Reset") }
+                TextButton({ Core.resetFinderBest() }, enabled = finder.best > 0) { Text(tr(R.string.reset)) }
             }
-            Value("Quality", finder.quality, finder.reported, 44.sp, 14.dp, colour)
+            Value(tr(R.string.quality), finder.quality, finder.reported, 44.sp, 14.dp, colour)
             Spacer(Modifier.height(20.dp))
             StatusBox(finder)
             Spacer(Modifier.height(12.dp))
             TextButton({ Core.checkSatellite() }, Modifier.align(Alignment.CenterHorizontally),
-                enabled = !finder.checking && finder.phase != "waiting") { Text("Which satellite is this?") }
+                enabled = !finder.checking && finder.phase != "waiting") { Text(tr(R.string.which_satellite_is_this)) }
         }
     }
 }

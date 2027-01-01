@@ -266,7 +266,7 @@ class TvPlayer(private val context: Context) {
             val name = languages[i].takeIf { it.isNotEmpty() }
                 ?.let { Locale.forLanguageTag(it).displayLanguage.replaceFirstChar { c -> c.titlecase() } }
                 ?.takeIf { it.isNotEmpty() && it != languages[i] }
-                ?: "Track ${i + 1}"
+                ?: tr(R.string.track_x, i + 1)
             AudioTrack(indexes[i], listOf(name, details[i]).filter { it.isNotEmpty() }.joinToString(" · "))
         }
         main.post {
@@ -278,11 +278,11 @@ class TvPlayer(private val context: Context) {
     @Suppress("unused")
     private fun onSubtitleTracks(ids: IntArray, languages: Array<String>, hearing: BooleanArray, pages: IntArray, selected: Int) {
         val tracks = ids.indices.map { i ->
-            val name = languageName(languages[i]) ?: "Subtitles ${i + 1}"
+            val name = languageName(languages[i]) ?: tr(R.string.subtitles_x, i + 1)
             val parts = mutableListOf(name)
             if (hearing[i])
-                parts += "for the hard of hearing"
-            parts += if (pages[i] != 0) "Teletext ${pages[i].toString(16)}" else "DVB"
+                parts += tr(R.string.for_the_hard_of_hearing)
+            parts += if (pages[i] != 0) tr(R.string.teletext_x, pages[i].toString(16)) else "DVB"
             SubtitleTrack(ids[i], languages[i], parts.joinToString(" · "))
         }
         main.post {

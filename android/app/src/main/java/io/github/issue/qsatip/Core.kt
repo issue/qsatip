@@ -228,7 +228,8 @@ object Core {
             System.loadLibrary("${name}_$abi")
         }
         // Qt's plugins are files in the app's library folder.
-        nativeStart(context.applicationInfo.nativeLibraryDir)
+        nativeStart(context.applicationInfo.nativeLibraryDir,
+            context.applicationContext.resources.configuration.locales[0].toLanguageTag())
     }
 
     /** Called on the main thread whenever a stream starts, after a zap or a reconnect too. */
@@ -488,6 +489,6 @@ object Core {
 
     private fun logoChoice(o: JSONObject) = LogoChoice(o.getString("path"), o.getString("url"), o.getString("country"))
 
-    @JvmStatic private external fun nativeStart(pluginDir: String)
+    @JvmStatic private external fun nativeStart(pluginDir: String, language: String)
     @JvmStatic private external fun nativeCall(name: String, args: String): String
 }

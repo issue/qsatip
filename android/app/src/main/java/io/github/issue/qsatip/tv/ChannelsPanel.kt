@@ -56,7 +56,9 @@ import io.github.issue.qsatip.Channel
 import io.github.issue.qsatip.ChannelBadge
 import io.github.issue.qsatip.Core
 import io.github.issue.qsatip.EmptyState
+import io.github.issue.qsatip.R
 import io.github.issue.qsatip.TvState
+import io.github.issue.qsatip.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -68,11 +70,11 @@ internal fun ChannelsPanel(tv: TvState, ui: TvUi) {
     if (tv.servers.isEmpty() || (tv.channels.isEmpty() && tv.channelView == 0)) {
         Box(Modifier.fillMaxSize().background(Dark).padding(start = Left, end = Edge), contentAlignment = Alignment.Center) {
             when {
-                tv.servers.isEmpty() -> EmptyState("No servers found",
-                    "Searching the network. You can also add a server by address: press left, then open Settings.")
+                tv.servers.isEmpty() -> EmptyState(tr(R.string.no_servers_found),
+                    tr(R.string.searching_the_network_you_can_also_2))
                 tv.status.loadingChannels -> CircularProgressIndicator(color = Light)
-                else -> EmptyState("No channels",
-                    "This server has no channel list of its own. Press OK to search for the channels it receives.")
+                else -> EmptyState(tr(R.string.no_channels),
+                    tr(R.string.this_server_has_no_channel_list_2))
             }
         }
         return
@@ -89,13 +91,13 @@ internal fun ChannelsPanel(tv: TvState, ui: TvUi) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxHeight().width(460.dp).background(Panel).padding(start = Left, end = 14.dp, top = 27.dp)) {
             Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.Bottom) {
-                Line(tv.channelViews.getOrElse(tv.channelView) { "Channels" }, Light, 21.sp, FontWeight.Medium,
+                Line(tv.channelViews.getOrElse(tv.channelView) { tr(R.string.channels) }, Light, 21.sp, FontWeight.Medium,
                     Modifier.weight(1f))
                 tv.channelViews.getOrNull(ui.nextView)?.let { Line("$it ▸", Hint, 14.sp) }
             }
             Spacer(Modifier.height(12.dp))
             if (tv.channels.isEmpty())
-                Text("No channels in this list. To add one, hold OK on it in another list.",
+                Text(tr(R.string.no_channels_in_this_list_to),
                     Modifier.padding(horizontal = 14.dp), color = Soft, fontSize = 15.sp)
             val list = rememberLazyListState(maxOf(0, ui.channelAt - 3))
             Follow(list, ui.channelAt)
@@ -140,7 +142,7 @@ internal fun SearchPanel(tv: TvState, ui: TvUi) {
                 Icon(Icons.Filled.Search, null, Modifier.size(20.dp), tint = Soft)
                 Box(Modifier.weight(1f)) {
                     if (ui.searchText.isEmpty())
-                        Line("Search channels", Soft, 16.sp)
+                        Line(tr(R.string.search_channels), Soft, 16.sp)
                     BasicTextField(
                         ui.searchText, ui::search, Modifier.fillMaxWidth().focusRequester(field),
                         textStyle = TextStyle(color = Light, fontSize = 16.sp),
@@ -153,7 +155,7 @@ internal fun SearchPanel(tv: TvState, ui: TvUi) {
             }
             Spacer(Modifier.height(12.dp))
             if (text.isNotEmpty() && ui.foundFor == text && ui.found.isEmpty())
-                Text("No channel with “$text”", Modifier.padding(horizontal = 14.dp), color = Soft, fontSize = 15.sp)
+                Text(tr(R.string.no_channel_with_x, text), Modifier.padding(horizontal = 14.dp), color = Soft, fontSize = 15.sp)
             val list = rememberLazyListState()
             Follow(list, maxOf(0, ui.foundAt))
             LazyColumn(state = list, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -209,9 +211,9 @@ private fun Details(ui: TvUi, channel: Channel, modifier: Modifier) {
         }
         val next = events.getOrNull(at + 1)?.takeIf { at >= 0 }
         if (next != null)
-            Line("Next, ${clock(next.startMs)}: ${next.title}", Soft, 14.sp)
+            Line(tr(R.string.next_x_x, clock(next.startMs), next.title), Soft, 14.sp)
         else if (channel.nextTitle.isNotEmpty())
-            Line("Next: ${channel.nextTitle}", Soft, 14.sp)
+            Line(tr(R.string.next_x, channel.nextTitle), Soft, 14.sp)
     }
 }
 

@@ -15,7 +15,7 @@ fun storages(context: Context): List<Storage> {
     // The app may write to its own folder on each without asking.
     return context.getExternalFilesDirs(Environment.DIRECTORY_MOVIES).filterNotNull().map { dir ->
         val own = Environment.isExternalStorageEmulated(dir)
-        val name = if (own) "" else manager.getStorageVolume(dir)?.getDescription(context) ?: "Drive"
+        val name = if (own) "" else manager.getStorageVolume(dir)?.getDescription(context) ?: tr(R.string.drive)
         Storage(name, "${dir.path}/qsatip", dir.usableSpace)
     }
 }

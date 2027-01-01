@@ -44,9 +44,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.issue.qsatip.EmptyState
+import io.github.issue.qsatip.R
 import io.github.issue.qsatip.Recording
 import io.github.issue.qsatip.TvState
 import io.github.issue.qsatip.playable
+import io.github.issue.qsatip.tr
 import java.text.DateFormat
 import java.util.Date
 
@@ -55,14 +57,14 @@ internal fun RecordingCards(tv: TvState, ui: TvUi) {
     Box(Modifier.fillMaxSize().background(Color(0xE60A0D13)).padding(start = Left - 8.dp, top = 27.dp)) {
         val chosen = ui.chosenRecording()
         if (chosen == null) {
-            EmptyState("No recordings", "Press OK while watching to record, or choose a programme in the guide.")
+            EmptyState(tr(R.string.no_recordings), tr(R.string.press_ok_while_watching_to_record))
             return@Box
         }
         val groups = ui.groups()
         val groupAt = ui.groupAt.coerceAtMost(groups.lastIndex)
         val at = ui.recordingAt.coerceAtMost(groups[groupAt].recordings.lastIndex)
         Column {
-            Header(chosen, tv.storageOf(chosen)?.let { it.name.ifEmpty { "TV's own storage" } }, tv.recordsWhileClosed, Modifier.height(168.dp).padding(start = 8.dp, end = Edge))
+            Header(chosen, tv.storageOf(chosen)?.let { it.name.ifEmpty { tr(R.string.tvs_own_storage) } }, tv.recordsWhileClosed, Modifier.height(168.dp).padding(start = 8.dp, end = Edge))
             val rows = rememberLazyListState()
             Follow(rows, groupAt, before = 0)
             LazyColumn(state = rows, verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -100,10 +102,10 @@ private fun Header(r: Recording, place: String?, recordsWhileClosed: Boolean, mo
             Text(text, color = if (problem) Red else Soft, fontSize = 14.sp, lineHeight = 19.sp, maxLines = 3,
                 overflow = TextOverflow.Ellipsis)
         Line(when {
-            r.playable -> "OK to play, hold OK for more"
-            r.state == "scheduled" && recordsWhileClosed -> "OK to cancel"
-            r.state == "scheduled" -> "OK to cancel. QSatIP has to be open to record"
-            else -> "OK for more"
+            r.playable -> tr(R.string.ok_to_play_hold_ok_for)
+            r.state == "scheduled" && recordsWhileClosed -> tr(R.string.ok_to_cancel)
+            r.state == "scheduled" -> tr(R.string.ok_to_cancel_qsatip_has_to)
+            else -> tr(R.string.ok_for_more)
         }, Hint, 14.sp, FontWeight.Medium)
     }
 }
@@ -139,7 +141,7 @@ internal fun SettingsPanel(ui: TvUi) {
     ui.settingsVersion
     val context = LocalContext.current
     val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
-    SidePanel("Settings", "QSatIP $version") { SettingRows(ui.settings(), ui.settingAt, !ui.railOpen) }
+    SidePanel(tr(R.string.settings), "QSatIP $version") { SettingRows(ui.settings(), ui.settingAt, !ui.railOpen) }
 }
 
 @Composable
@@ -179,7 +181,7 @@ private fun SettingRows(settings: List<Setting>, at: Int, active: Boolean) {
 /** What to search for channels with. */
 @Composable
 internal fun ScanPanel(tv: TvState, ui: TvUi) {
-    SidePanel("Search for channels", tv.currentServer?.name.orEmpty()) {
+    SidePanel(tr(R.string.search_for_channels), tv.currentServer?.name.orEmpty()) {
         val text = if (tv.scan.status.isNotEmpty()) tv.scan.status else tv.scanForm.explanation
         Text(text, Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp), color = Soft, fontSize = 14.sp, lineHeight = 19.sp)
         SettingRows(ui.scanSettings(), ui.scanAt, true)
@@ -193,10 +195,10 @@ internal fun ScanFound(tv: TvState, ui: TvUi) {
     Row(Modifier.fillMaxSize().background(Dark).padding(horizontal = Edge, vertical = 27.dp),
         horizontalArrangement = Arrangement.spacedBy(40.dp)) {
         Column(Modifier.width(380.dp)) {
-            Line(if (scan.running) "Searching for channels" else "Channels found", Light, 28.sp, FontWeight.Medium,
+            Line(if (scan.running) tr(R.string.searching_for_channels) else tr(R.string.channels_found), Light, 28.sp, FontWeight.Medium,
                 Modifier.padding(horizontal = 14.dp))
             Spacer(Modifier.height(10.dp))
-            Line("${scan.tvCount} TV, ${scan.radioCount} radio on ${scan.transponderCount} transponders", Soft, 15.sp,
+            Line(tr(R.string.x_tv_x_radio_on_x, scan.tvCount, scan.radioCount, scan.transponderCount), Soft, 15.sp,
                 modifier = Modifier.padding(horizontal = 14.dp))
             Spacer(Modifier.height(16.dp))
             Bar(scan.progress, Modifier.fillMaxWidth().padding(horizontal = 14.dp), height = 4.dp)
@@ -205,9 +207,9 @@ internal fun ScanFound(tv: TvState, ui: TvUi) {
             if (scan.running) {
                 Spacer(Modifier.height(16.dp))
                 val reported = scan.signalLevel > 0 || scan.signalQuality > 0
-                SignalBar("Signal", scan.signalLevel, scan.locked, reported)
+                SignalBar(tr(R.string.signal), scan.signalLevel, scan.locked, reported)
                 Spacer(Modifier.height(8.dp))
-                SignalBar("Quality", scan.signalQuality, scan.locked, reported)
+                SignalBar(tr(R.string.quality), scan.signalQuality, scan.locked, reported)
             }
             Spacer(Modifier.height(24.dp))
             SettingRows(ui.scanSettings(), ui.scanAt, true)

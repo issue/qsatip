@@ -153,12 +153,12 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
                     if (live) {
                         val recording = tv.status.recordingCurrent
                         RoundButton(if (recording) Icons.Filled.Stop else Icons.Filled.FiberManualRecord,
-                            if (recording) "Stop recording" else "Record",
+                            if (recording) tr(R.string.stop_recording) else tr(R.string.record),
                             tint = if (recording) Color(0xFFFF5252) else Color.White) {
                             Core.toggleRecording(); touch()
                         }
                     }
-                    RoundButton(Icons.Filled.Close, "Close") { tv.closePlayer() }
+                    RoundButton(Icons.Filled.Close, tr(R.string.close)) { tv.closePlayer() }
                 }
                 if (tv.offerHttp) {
                     Spacer(Modifier.height(8.dp))
@@ -177,14 +177,14 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (timeline)
-                        RoundButton(Icons.Filled.Replay10, "Back 10 seconds", size = 56) { player.skip(-10.0); touch() }
+                        RoundButton(Icons.Filled.Replay10, tr(R.string.back_10_seconds), size = 56) { player.skip(-10.0); touch() }
                     RoundButton(
                         when {
                             player.ended -> Icons.Filled.Replay
                             player.paused -> Icons.Filled.PlayArrow
                             else -> Icons.Filled.Pause
                         },
-                        if (player.paused || player.ended) "Play" else "Pause", size = 56,
+                        if (player.paused || player.ended) tr(R.string.play) else tr(R.string.pause), size = 56,
                     ) {
                         if (player.ended) {
                             player.seek(0.0)
@@ -195,7 +195,7 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
                         touch()
                     }
                     if (timeline)
-                        RoundButton(Icons.Filled.Forward30, "Ahead 30 seconds", size = 56,
+                        RoundButton(Icons.Filled.Forward30, tr(R.string.ahead_30_seconds), size = 56,
                             enabled = !(player.mode == PlayerMode.TIMESHIFT && player.atLiveEdge)) {
                             player.skip(30.0); touch()
                         }
@@ -212,11 +212,11 @@ fun PlayerScreen(tv: TvState, player: TvPlayer, target: PlayerTarget, pictureInP
 @Composable
 private fun HttpOffer(tv: TvState, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().background(Glass, RoundedCornerShape(20.dp)).padding(start = 16.dp, top = 12.dp, end = 8.dp)) {
-        Text("Is the picture breaking up? HTTP often works better over Wi-Fi.", color = Color.White,
+        Text(tr(R.string.is_the_picture_breaking_up_http), color = Color.White,
             style = MaterialTheme.typography.bodyMedium)
         Row(Modifier.align(Alignment.End)) {
-            TextButton({ tv.declineHttp() }) { Text("Not now", color = Color.White.copy(alpha = 0.7f)) }
-            TextButton({ tv.useHttp() }) { Text("Use HTTP", color = Color.White) }
+            TextButton({ tv.declineHttp() }) { Text(tr(R.string.not_now), color = Color.White.copy(alpha = 0.7f)) }
+            TextButton({ tv.useHttp() }) { Text(tr(R.string.use_http), color = Color.White) }
         }
     }
 }
@@ -312,7 +312,7 @@ private fun Timeline(player: TvPlayer, touch: () -> Unit, use: (Boolean) -> Unit
                 TextButton({ player.goLive(); touch() }, enabled = !player.atLiveEdge) {
                     Icon(Icons.Filled.FiberManualRecord, null, Modifier.size(10.dp),
                         tint = if (player.atLiveEdge) Color(0xFFFF5252) else Color.White)
-                    Text(" Live", color = if (player.atLiveEdge) Color(0xFFFF5252) else Color.White, style = style)
+                    Text(tr(R.string.live), color = if (player.atLiveEdge) Color(0xFFFF5252) else Color.White, style = style)
                 }
             } else {
                 Text(time(at), color = Color.White, style = style)
@@ -351,10 +351,10 @@ private fun SubtitleMenu(tv: TvState, player: TvPlayer, use: (Boolean) -> Unit) 
     var open by remember { mutableStateOf(false) }
     if (open) InUse(use)
     Box {
-        RoundButton(Icons.Filled.Subtitles, "Subtitles", size = 56) { open = true }
+        RoundButton(Icons.Filled.Subtitles, tr(R.string.subtitles), size = 56) { open = true }
         DropdownMenu(open, { open = false }) {
             DropdownMenuItem(
-                text = { Text("Off") },
+                text = { Text(tr(R.string.off)) },
                 trailingIcon = { if (player.selectedSubtitles < 0) Icon(Icons.Filled.Check, null) },
                 onClick = { tv.selectSubtitles(null); open = false },
             )
@@ -411,7 +411,7 @@ private fun AudioMenu(player: TvPlayer, use: (Boolean) -> Unit) {
     var open by remember { mutableStateOf(false) }
     if (open) InUse(use)
     Box {
-        RoundButton(Icons.Filled.GraphicEq, "Sound", size = 56) { open = true }
+        RoundButton(Icons.Filled.GraphicEq, tr(R.string.sound), size = 56) { open = true }
         DropdownMenu(open, { open = false }) {
             player.audioTracks.forEach { track ->
                 DropdownMenuItem(

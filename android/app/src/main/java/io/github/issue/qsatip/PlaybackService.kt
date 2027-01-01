@@ -68,7 +68,7 @@ class PlaybackService : Service() {
         fun toggleAction(context: Context, paused: Boolean): RemoteAction {
             val icon = Icon.createWithResource(context,
                 if (paused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause)
-            val title = if (paused) "Play" else "Pause"
+            val title = if (paused) tr(R.string.play) else tr(R.string.pause)
             return RemoteAction(icon, title, title, intent(context, if (paused) ACTION_PLAY else ACTION_PAUSE))
         }
 
@@ -99,7 +99,7 @@ class PlaybackService : Service() {
         instance = this
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Playback", NotificationManager.IMPORTANCE_LOW))
+            NotificationChannel(CHANNEL, tr(R.string.playback), NotificationManager.IMPORTANCE_LOW))
 
         session = MediaSession(this, "qsatip").apply {
             setCallback(object : MediaSession.Callback() {
@@ -202,9 +202,9 @@ class PlaybackService : Service() {
 
     private fun notification(now: Info): Notification {
         val toggle = if (now.paused)
-            action(android.R.drawable.ic_media_play, "Play", ACTION_PLAY)
+            action(android.R.drawable.ic_media_play, tr(R.string.play), ACTION_PLAY)
         else
-            action(android.R.drawable.ic_media_pause, "Pause", ACTION_PAUSE)
+            action(android.R.drawable.ic_media_pause, tr(R.string.pause), ACTION_PAUSE)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(now.title)
@@ -213,7 +213,7 @@ class PlaybackService : Service() {
             .setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(toggle)
-            .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, "Stop", ACTION_STOP))
+            .addAction(action(android.R.drawable.ic_menu_close_clear_cancel, tr(R.string.stop), ACTION_STOP))
             .setStyle(Notification.MediaStyle()
                 .setMediaSession(session.sessionToken)
                 .setShowActionsInCompactView(0, 1))

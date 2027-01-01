@@ -271,10 +271,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val tabs = listOf(
-        "Channels" to Icons.Filled.Tv,
-        "Guide" to Icons.Filled.CalendarMonth,
-        "Recordings" to Icons.Filled.FiberManualRecord,
-        "Settings" to Icons.Filled.Settings,
+    private val tabs get() = listOf(
+        tr(R.string.channels) to Icons.Filled.Tv,
+        tr(R.string.guide) to Icons.Filled.CalendarMonth,
+        tr(R.string.recordings) to Icons.Filled.FiberManualRecord,
+        tr(R.string.settings) to Icons.Filled.Settings,
     )
 }
