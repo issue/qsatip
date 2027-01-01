@@ -12,6 +12,8 @@ it sends nothing to the developer.
   [tv-logo/tv-logos](https://github.com/tv-logo/tv-logos) collection on GitHub.
 - **Scan tables, if you update them.** On the desktop, updating the transponder lists downloads them
   from [linuxtv.org](https://linuxtv.org/downloads/dtv-scan-tables/).
+- **Update check, if you allow it.** On the desktop, the app asks GitHub whether there is a new
+  version.
 
 GitHub and linuxtv.org see the request like any website does, including your IP address. Their own
 privacy policies apply.
@@ -25,4 +27,4 @@ your device. The app's log stays on the device too, unless you share it yourself
 
 Questions about this policy: open an issue at https://github.com/issue/qsatip/issues.
 
-Last changed: 24 December 2026
+Last changed: 1 January 2027
