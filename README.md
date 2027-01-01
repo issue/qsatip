@@ -84,6 +84,8 @@ For Google Play, build one bundle with both ABIs:
 
     ./gradlew -Pabi=arm64-v8a,armeabi-v7a bundleRelease
 
+Google Play takes each version code once. For another upload of the same version, add `-PbuildNumber=1`.
+
 ## License
 
 Copyright 2026 Baris Altuncay. GPL-3.0-or-later, see [LICENSE](LICENSE).

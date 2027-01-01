@@ -3,7 +3,10 @@
 // The version comes from CMakeLists.txt, as for the other apps.
 val appVersion = Regex("""project\(qsatip VERSION ([0-9.]+)""")
     .find(rootDir.resolve("../CMakeLists.txt").readText())!!.groupValues[1]
-val appVersionCode = appVersion.split(".").map(String::toInt).let { (a, b, c) -> a * 10000 + b * 100 + c }
+// -PbuildNumber=1 to 9 for another upload of the same version to Google Play, which takes each code once.
+val buildNumber = (findProperty("buildNumber") as String? ?: "0").toInt().also { require(it in 0..9) }
+val appVersionCode = appVersion.split(".").map(String::toInt)
+    .let { (a, b, c) -> (a * 10000 + b * 100 + c) * 10 + buildNumber }
 
 plugins {
     id("com.android.application")

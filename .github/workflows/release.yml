@@ -14,6 +14,11 @@ on:
         type: choice
         options: [all, android, macos, windows, linux]
         default: all
+      build:
+        description: Android build number, for another upload of the same version to Google Play
+        type: choice
+        options: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']
+        default: '0'
 
 permissions:
   contents: read
@@ -234,6 +239,7 @@ jobs:
           QSATIP_KEYSTORE_PASSWORD: ${{ secrets.QSATIP_KEYSTORE_PASSWORD }}
           QSATIP_KEY_ALIAS: ${{ secrets.QSATIP_KEY_ALIAS }}
           QSATIP_KEY_PASSWORD: ${{ secrets.QSATIP_KEY_PASSWORD }}
+          ORG_GRADLE_PROJECT_buildNumber: ${{ inputs.build || '0' }}
         run: |
           version=$(grep -oP 'project\(qsatip VERSION \K[0-9.]+' CMakeLists.txt)
           if [ -n "$KEYSTORE_BASE64" ]; then
