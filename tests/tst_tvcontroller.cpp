@@ -309,6 +309,21 @@ private slots:
         QCOMPARE(m_tv->transport(), int(TvController::RtpTcp));
     }
 
+    void clock24()
+    {
+        const QLocale before;
+        QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
+        const QDateTime time = QDateTime(QDate(2027, 1, 2), QTime(20, 15)).toUTC();
+        const auto text = [&] { return m_tv->clockText(time); };
+        QVERIFY(text().contains(u"PM"));
+        m_tv->setClock24(true);
+        QCOMPARE(text(), u"20:15"_s);
+        QLocale::setDefault(QLocale(QLocale::German));
+        m_tv->setClock24(false);
+        QVERIFY(text().startsWith(u"8:15"));
+        QLocale::setDefault(before);
+    }
+
     // The server has no HTTP: back to what it was, and no second offer.
     void packetLossWithoutHttp()
     {

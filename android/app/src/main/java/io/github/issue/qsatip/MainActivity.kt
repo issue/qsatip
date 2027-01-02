@@ -147,6 +147,17 @@ class MainActivity : ComponentActivity() {
         Core.pauseFinder(false)
     }
 
+    // The settings for both may have been open in between.
+    override fun onResume() {
+        super.onResume()
+        Core.updateLocale()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        Core.updateLocale()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent) =
         remote?.onKey(event) == true || super.dispatchKeyEvent(event)
 

@@ -317,6 +317,19 @@ void start(ChangeHandler handler, void *context)
               | FinderChanged);
 }
 
+void languageChanged()
+{
+    if (core().tv)
+        core().changed(ServersChanged | ChannelsChanged | StatusChanged | GuideChanged | ScanChanged | RecordingsChanged
+                       | LogosChanged | FinderChanged);
+}
+
+void setClock24(bool on)
+{
+    if (core().tv)
+        core().tv->setClock24(on);
+}
+
 std::vector<Server> servers()
 {
     std::vector<Server> list;

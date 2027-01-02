@@ -1091,13 +1091,30 @@ void TvController::updateNowNext()
     emit nowNextChanged();
 }
 
+void TvController::setClock24(bool on)
+{
+    if (m_clock24 == on)
+        return;
+    m_clock24 = on;
+    emit nowNextChanged();
+    emit guideChanged();
+}
+
+QString TvController::clockText(const QDateTime &time) const
+{
+    const QLocale l;
+    QString format = l.timeFormat(QLocale::ShortFormat);
+    // The language's own format, unless the device asks for the other clock.
+    if (m_clock24 && *m_clock24 == format.contains(u'a', Qt::CaseInsensitive))
+        format = *m_clock24 ? QStringLiteral("HH:mm") : QStringLiteral("h:mm AP");
+    return l.toString(time.toLocalTime().time(), format);
+}
+
 QString TvController::nowTime() const
 {
     if (!m_nowNext.now.isValid())
         return {};
-    const QLocale l;
-    return QStringLiteral("%1–%2").arg(l.toString(m_nowNext.now.start.toLocalTime().time(), QLocale::ShortFormat),
-                                       l.toString(m_nowNext.now.end().toLocalTime().time(), QLocale::ShortFormat));
+    return QStringLiteral("%1–%2").arg(clockText(m_nowNext.now.start), clockText(m_nowNext.now.end()));
 }
 
 double TvController::nowProgress() const
@@ -1111,7 +1128,7 @@ QString TvController::nextTime() const
 {
     if (!m_nowNext.next.isValid())
         return {};
-    return QLocale().toString(m_nowNext.next.start.toLocalTime().time(), QLocale::ShortFormat);
+    return clockText(m_nowNext.next.start);
 }
 
 QString TvController::channelLogo() const
@@ -1141,7 +1158,6 @@ QVariantMap TvController::eventMap(const EpgEvent &e) const
 {
     const QLocale l;
     const QDateTime start = e.start.toLocalTime();
-    const QDateTime end = e.end().toLocalTime();
     const QDateTime now = QDateTime::currentDateTimeUtc();
     const bool running = e.start <= now && now < e.end();
     const QDate today = QDate::currentDate();
@@ -1154,9 +1170,8 @@ QVariantMap TvController::eventMap(const EpgEvent &e) const
             {QStringLiteral("shortText"), e.shortText},
             {QStringLiteral("longText"), e.longText},
             {QStringLiteral("day"), day},
-            {QStringLiteral("startTime"), l.toString(start.time(), QLocale::ShortFormat)},
-            {QStringLiteral("timeText"), QStringLiteral("%1–%2").arg(l.toString(start.time(), QLocale::ShortFormat),
-                                                                     l.toString(end.time(), QLocale::ShortFormat))},
+            {QStringLiteral("startTime"), clockText(e.start)},
+            {QStringLiteral("timeText"), QStringLiteral("%1–%2").arg(clockText(e.start), clockText(e.end()))},
             {QStringLiteral("minutes"), e.duration / 60},
             {QStringLiteral("genre"), EpgStore::genreName(e.genre)},
             {QStringLiteral("age"), e.minimumAge},

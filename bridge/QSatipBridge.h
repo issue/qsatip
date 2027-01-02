@@ -264,6 +264,11 @@ using ChangeHandler = void (*)(void *context, int changes);
 // Starts Qt and the core. Call once, on the thread Qt is to run on.
 void start(ChangeHandler handler, void *context);
 
+// The texts changed: everything is to be read again.
+void languageChanged();
+// Times with 24 hours or AM and PM, whatever the language does.
+void setClock24(bool on);
+
 std::vector<Server> servers();
 void selectServer(int row);
 // An IP address, host:port or the URL of desc.xml.

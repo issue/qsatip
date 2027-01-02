@@ -133,6 +133,9 @@ public:
     double bitrate() const { return m_bitrate; }
     QString statsText() const;
     QString nowTitle() const { return m_nowNext.now.title; }
+    // For Android, whose 24-hour setting QLocale doesn't know.
+    void setClock24(bool on);
+    QString clockText(const QDateTime &time) const;
     QString nowTime() const;
     double nowProgress() const;
     QString nextTitle() const { return m_nowNext.next.title; }
@@ -335,5 +338,6 @@ private:
     QString m_httpTrial;    // the key of the channel that tries HTTP
     QString m_ownHost;      // the channel's server, without those that stand in
     QSet<QString> m_noHttp; // servers that don't play over HTTP
+    std::optional<bool> m_clock24;
     QString m_restoreChannel;
 };

@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.text.format.DateFormat
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -228,8 +229,16 @@ object Core {
             System.loadLibrary("${name}_$abi")
         }
         // Qt's plugins are files in the app's library folder.
-        nativeStart(context.applicationInfo.nativeLibraryDir,
-            context.applicationContext.resources.configuration.locales[0].toLanguageTag())
+        nativeStart(context.applicationInfo.nativeLibraryDir, language())
+        updateLocale()
+    }
+
+    private fun language() = app!!.resources.configuration.locales[0].toLanguageTag()
+
+    /** The language and the 24-hour clock can change while the app runs. */
+    fun updateLocale() {
+        call("setLanguage", language())
+        call("setClock24", DateFormat.is24HourFormat(app))
     }
 
     /** Called on the main thread whenever a stream starts, after a zap or a reconnect too. */

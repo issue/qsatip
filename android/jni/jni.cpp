@@ -301,6 +301,25 @@ bool b(const Args &a, int n) { return a.at(n).toBool(); }
 double d(const Args &a, int n) { return a.at(n).toDouble(); }
 std::string str(const Args &a, int n) { return s(a.at(n)); }
 
+// English has no file, so then none is installed.
+void loadTranslation(const QLocale &locale)
+{
+    static QTranslator translator;
+    QCoreApplication::removeTranslator(&translator);
+    if (translator.load(locale, QStringLiteral("qsatip"), QStringLiteral("_"), QStringLiteral(":/i18n")))
+        QCoreApplication::installTranslator(&translator);
+}
+
+void setLanguage(const QString &tag)
+{
+    const QLocale locale(tag);
+    if (locale == QLocale())
+        return;
+    QLocale::setDefault(locale);
+    loadTranslation(locale);
+    languageChanged();
+}
+
 // For calls that return nothing.
 template<typename F>
 Call none(F f)
@@ -316,6 +335,8 @@ const QHash<QString, Call> &calls()
     static const QHash<QString, Call> table{
         // Servers
         {"servers", [](const Args &) { return array(servers()); }},
+        {"setLanguage", none([](const Args &a) { setLanguage(q(str(a, 0))); })},
+        {"setClock24", none([](const Args &a) { setClock24(b(a, 0)); })},
         {"selectServer", none([](const Args &a) { selectServer(i(a, 0)); })},
         {"addServer", none([](const Args &a) { addServer(str(a, 0)); })},
         {"manualServers", [](const Args &) { return QJsonValue(strings(manualServers())); }},
@@ -453,9 +474,7 @@ JNIEXPORT void JNICALL Java_io_github_issue_qsatip_Core_nativeStart(JNIEnv *env,
     std::thread([&] {
         QLocale::setDefault(locale);
         start(changed, nullptr);
-        static QTranslator translator;
-        if (translator.load(locale, QStringLiteral("qsatip"), QStringLiteral("_"), QStringLiteral(":/i18n")))
-            QCoreApplication::installTranslator(&translator);
+        loadTranslation(locale);
         setStreamHandler(streamStarted, nullptr);
         {
             std::lock_guard lock(mutex);
