@@ -273,6 +273,10 @@ class TvUi(
             scanning -> if (tv.scan.running) confirmStop() else confirmDiscard()
             screen == Screen.LICENSES || screen == Screen.SCAN -> wantedScreen = Screen.SETTINGS
             screen == Screen.CONTROLS -> hideControls()
+            screen == Screen.LIVE && offeringHttp -> {
+                hideNote()
+                tv.declineHttp()
+            }
             screen == Screen.LIVE && tv.playing is PlayerTarget.File -> stop()
             screen == Screen.LIVE && banner && player.showing -> banner = false
             screen == Screen.LIVE || (screen == Screen.CHANNELS && tv.playing == null) -> askLeave()
@@ -355,12 +359,33 @@ class TvUi(
     }
 
     private fun say(text: String, ms: Long = 2500) {
+        offeringHttp = false
         note = text
-        later(NOTE, ms) { note = "" }
+        later(NOTE, ms) { hideNote() }
     }
 
-    /** OK then starts at the button for it. */
-    fun offerHttp() = say(tr(R.string.is_the_picture_breaking_up_press), 8000)
+    private fun hideNote() {
+        cancel(NOTE)
+        note = ""
+        offeringHttp = false
+    }
+
+    /** The note that offers HTTP shows: OK starts at the button for it, Back declines. */
+    private var offeringHttp = false
+    private var httpOfferedFor: Int? = null
+
+    /** Once per channel, and only over the picture, where OK and Back mean it. */
+    fun offerHttp(offer: Boolean) {
+        val index = channel?.index
+        if (!offer) {
+            if (offeringHttp)
+                hideNote()
+        } else if (index != httpOfferedFor) {
+            httpOfferedFor = index
+            say(tr(R.string.is_the_picture_breaking_up_press), 8000)
+            offeringHttp = true
+        }
+    }
 
     // --- Watching ---
 
@@ -378,7 +403,7 @@ class TvUi(
             Key.DOWN -> zap(-1, first)
             Key.LEFT -> open(Screen.CHANNELS)
             Key.RIGHT -> open(Screen.GUIDE)
-            Key.OK, Key.HOLD -> showControls(if (tv.offerHttp) Control.HTTP else Control.PLAY)
+            Key.OK, Key.HOLD -> showControls(if (offeringHttp) Control.HTTP else Control.PLAY)
         }
     }
 
@@ -488,7 +513,8 @@ class TvUi(
         }
         if (live && timeline && behind) add(Control.LIVE)
         if (live) add(Control.RECORD)
-        if (tv.offerHttp) add(Control.HTTP)
+        // Not away from under the remote.
+        if (live && (tv.offerHttp || control == Control.HTTP)) add(Control.HTTP)
         if (player.audioTracks.size > 1) add(Control.SOUND)
         if (player.subtitleTracks.isNotEmpty()) add(Control.SUBTITLES)
         if (live) {

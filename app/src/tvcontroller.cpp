@@ -46,7 +46,7 @@ TvController::TvController(QObject *parent)
             if (index < 0)
                 return std::nullopt;
             const M3uEntry entry = entryFor(index);
-            const auto options = optionsFor(entry);
+            const auto options = optionsFor(entry, m_transport);
             if (!options)
                 return std::nullopt;
             const TuneRequest tune = entry.tune.value_or(TuneRequest{});
@@ -249,6 +249,7 @@ QString TvController::statsText() const
 void TvController::setTransport(int transport)
 {
     transport = qBound(0, transport, 2);
+    m_httpTrial.clear();
     if (transport == m_transport)
         return;
     m_transport = transport;
@@ -574,7 +575,7 @@ M3uEntry TvController::entryFor(int channelIndex) const
     return m_store.entry(channelIndex, server ? server->host() : QString());
 }
 
-std::optional<Stream::Options> TvController::optionsFor(const M3uEntry &entry) const
+std::optional<Stream::Options> TvController::optionsFor(const M3uEntry &entry, int transport) const
 {
     Stream::Options o;
     o.host = entry.url.host();
@@ -586,9 +587,9 @@ std::optional<Stream::Options> TvController::optionsFor(const M3uEntry &entry) c
             o.joinStreamId = entry.streamId;
             return o;
         }
-        if (m_transport == RtpTcp) {
+        if (transport == RtpTcp) {
             o.transport = Stream::Transport::RtpTcp;
-        } else if (m_transport == Http) {
+        } else if (transport == Http) {
             // The HTTP port is not announced; servers that move it (SatPI)
             // serve the description on the same port.
             o.transport = Stream::Transport::Http;
@@ -632,7 +633,10 @@ void TvController::play(int channelIndex)
     m_busySince.invalidate();
     const M3uEntry entryValue = entryFor(channelIndex);
     const M3uEntry *entry = &entryValue;
-    const auto options = optionsFor(*entry);
+    if (channel->key != m_httpTrial)
+        m_httpTrial.clear();
+    const bool trial = !m_httpTrial.isEmpty();
+    const auto options = optionsFor(*entry, trial ? int(Http) : m_transport);
     if (!options) {
         setMessage(tr("Cannot play %1").arg(entry->rawUrl));
         return;
@@ -667,7 +671,9 @@ void TvController::play(int channelIndex)
     }
     startEpgCollection(tune);
 
-    const QList<Stream::Options> fallbacks = fallbacksFor(*options, tune);
+    m_ownHost = options->host;
+    // Another server's HTTP says nothing about this one's.
+    const QList<Stream::Options> fallbacks = trial ? QList<Stream::Options>{} : fallbacksFor(*options, tune);
     StreamLease *lease = m_broker->acquire(QList<Stream::Options>{*options} + fallbacks, tune, tr("Live TV"), m_lease);
     m_lease = lease;
     updateTapPids();
@@ -679,7 +685,6 @@ void TvController::play(int channelIndex)
         m_reconnectAttempts = 0;
         m_reconnectTimer.stop();
         m_busySince.invalidate();
-        m_beforeHttp.reset();
         if (m_pendingLoad)
             loadIntoPlayer();
     });
@@ -690,12 +695,9 @@ void TvController::play(int channelIndex)
         if (lease != m_lease)
             return;
         const bool busy = e.kind == Error::Kind::ServiceUnavailable || e.kind == Error::Kind::NotEnoughBandwidth;
-        if (m_beforeHttp && !busy && !lease->isReady()) {
-            qCInfo(lcTv) << "no HTTP:" << e.message;
-            m_noHttp = hosts.first();
-            setTransport(*m_beforeHttp);
-            m_beforeHttp.reset();
-            m_reconnectTimer.start(0);
+        if (!m_httpTrial.isEmpty() && !busy) {
+            m_noHttp.insert(m_ownHost);
+            leaveHttp(e.message);
             return;
         }
         // It played and the connection went: try again rather than give up.
@@ -707,6 +709,7 @@ void TvController::play(int channelIndex)
         const QStringList others = m_broker->holders(hosts, lease);
         // A server with one tuner refuses a second transponder while a recording runs.
         if (busy && !others.isEmpty()) {
+            m_httpTrial.clear();
             setMessage(tr("The tuner is in use: %1").arg(others.join(u", ")));
         } else if (busy) {
             // Someone else has it, or the server hasn't noticed yet that they left.
@@ -716,6 +719,10 @@ void TvController::play(int channelIndex)
                 qCInfo(lcTv) << "no free tuner, trying again";
                 setMessage(tr("No free tuner. Trying again…"));
                 m_reconnectTimer.start(3000);
+                return;
+            }
+            if (!m_httpTrial.isEmpty()) {
+                leaveHttp(e.message);
                 return;
             }
             setMessage(tr("No free tuner"));
@@ -1197,7 +1204,7 @@ void TvController::updateGuide()
     QSet<QString> seen;
     for (int i = 0; i < m_store.channels.size(); ++i) {
         const M3uEntry entry = entryFor(i);
-        const auto options = optionsFor(entry);
+        const auto options = optionsFor(entry, m_transport);
         if (!entry.tune || !options || options->joinStreamId || options->transport == Stream::Transport::MulticastReceive)
             continue;
         TuneRequest tune = *entry.tune;
@@ -1368,6 +1375,11 @@ void TvController::scheduleReconnect(const QString &why)
 {
     if (m_currentKey.isEmpty() || m_reconnectTimer.isActive())
         return;
+    if (!m_httpTrial.isEmpty()) {
+        m_noHttp.insert(m_ownHost);
+        leaveHttp(why);
+        return;
+    }
     static const int delays[] = {2, 5, 10, 20, 30};
     const int delay = delays[qMin(m_reconnectAttempts, 4)];
     qCInfo(lcTv) << "connection lost:" << why << "- again in" << delay << "s";
@@ -1415,6 +1427,7 @@ void TvController::stop()
 {
     m_reconnectTimer.stop();
     m_stallTimer.stop();
+    m_httpTrial.clear();
     m_reconnectAttempts = 0;
     setDataMissing(false);
     if (m_player)
@@ -1454,6 +1467,7 @@ void TvController::updateStats()
     m_bitrate = bytes >= m_lastBytes ? double(bytes - m_lastBytes) * 8 / 1e6 : 0;
     m_lastBytes = bytes;
     checkEncrypted();
+    checkHttpTrial();
     checkNoPicture();
     checkDamage();
     checkPacketLoss();
@@ -1511,9 +1525,12 @@ void TvController::checkPacketLoss()
     // A channel change has gaps of its own.
     if (m_streamStart.elapsed() < 3000)
         return;
-    m_lossScore = more ? m_lossScore + 3 : qMax(0, m_lossScore - 1);
+    // Half a minute without losses, and it is over.
+    m_lossScore = more ? qMin(30, m_lossScore + 3) : qMax(0, m_lossScore - 1);
     if (m_lossScore >= 9)
         m_packetLoss = true;
+    else if (m_lossScore == 0)
+        m_packetLoss = false;
 }
 
 bool TvController::packetLoss() const
@@ -1522,19 +1539,44 @@ bool TvController::packetLoss() const
         return false;
     const Stream::Options &o = m_stream->options();
     // A joined stream can't change, and a recording may hold the only tuner.
+    // While another server stands in, its HTTP says nothing about this one's.
     return (o.transport == Stream::Transport::RtpUnicast || o.transport == Stream::Transport::RtpTcp)
-        && !o.joinStreamId && o.host != m_noHttp && m_broker->holders(o.host, m_lease).isEmpty();
+        && !o.joinStreamId && o.host == m_ownHost && !m_noHttp.contains(o.host)
+        && m_broker->holders(o.host, m_lease).isEmpty();
 }
 
 void TvController::useHttp()
 {
-    if (m_transport == Http)
+    if (!m_stream || m_currentKey.isEmpty() || m_stream->options().transport == Stream::Transport::Http)
         return;
-    m_beforeHttp = m_transport;
-    setTransport(Http);
+    m_httpTrial = m_currentKey;
     reconnect();
     // Not a lost connection.
     m_reconnectAttempts = 0;
+}
+
+// Some servers answer with a web page or nothing at all, so HTTP is only
+// kept once the channel plays.
+void TvController::checkHttpTrial()
+{
+    if (m_httpTrial.isEmpty() || !streaming() || m_stream->options().transport != Stream::Transport::Http
+        || m_reconnectTimer.isActive())
+        return;
+    if ((m_videoShown || m_encrypted) && m_stream->statistics().bytes > 0) {
+        setTransport(Http);
+    } else if (m_streamStart.elapsed() >= 12000) {
+        m_noHttp.insert(m_ownHost);
+        leaveHttp(QStringLiteral("no picture"));
+    }
+}
+
+// Back to the transport in the settings.
+void TvController::leaveHttp(const QString &why)
+{
+    qCInfo(lcTv) << "no HTTP:" << why;
+    m_httpTrial.clear();
+    m_busySince.invalidate();
+    m_reconnectTimer.start(0);
 }
 
 // After a retune a server sometimes delivers next to nothing, though it

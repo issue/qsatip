@@ -256,7 +256,7 @@ object Core {
     /** 0 RTP over UDP, 1 RTP over TCP, 2 HTTP. */
     fun transport() = call("transport") as Int
     fun setTransport(transport: Int) = call("setTransport", transport)
-    /** Changes to HTTP and starts the channel again. */
+    /** Tries the channel over HTTP, and keeps to it if it plays. */
     fun useHttp() = call("useHttp")
 
     // Channels

@@ -155,7 +155,7 @@ class TvState(private val player: TvPlayer, private val settings: SharedPreferen
         }
         if (what and Core.STATUS_CHANGED != 0) {
             val state = Core.status()
-            // It goes back by itself if the server has no HTTP.
+            // It changes by itself once a channel plays over HTTP.
             val via = Core.transport()
             steps += { status = state; transport = via }
         }

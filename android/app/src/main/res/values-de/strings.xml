@@ -264,7 +264,7 @@
     <string name="last_channel">Letzter Sender</string>
     <string name="channel_list">Senderliste</string>
     <string name="press_back_again_to_leave">Zum Beenden noch einmal Zurück drücken</string>
-    <string name="is_the_picture_breaking_up_press">Ist das Bild gestört? Mit OK zu HTTP wechseln.</string>
+    <string name="is_the_picture_breaking_up_press">Ist das Bild gestört? Zweimal OK wechselt zu HTTP, Zurück lässt alles, wie es ist.</string>
     <string name="no_channel_x">Kein Sender %1$s</string>
     <string name="recording_stopped">Aufnahme beendet</string>
     <string name="recording_x">%1$s wird aufgenommen</string>

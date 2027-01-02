@@ -265,7 +265,7 @@
     <string name="last_channel">Last channel</string>
     <string name="channel_list">Channel list</string>
     <string name="press_back_again_to_leave">Press Back again to leave</string>
-    <string name="is_the_picture_breaking_up_press">Is the picture breaking up? Press OK to use HTTP.</string>
+    <string name="is_the_picture_breaking_up_press">Is the picture breaking up? Press OK twice to use HTTP, or Back to keep it as it is.</string>
     <string name="no_channel_x">No channel %1$s</string>
     <string name="recording_stopped">Recording stopped</string>
     <string name="recording_x">Recording %1$s</string>

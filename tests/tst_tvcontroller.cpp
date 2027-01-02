@@ -236,9 +236,77 @@ private slots:
         QSignalSpy ready(m_tv.get(), &TvController::streamReady);
         m_tv->useHttp();
         QVERIFY(ready.wait(3000));
-        QCOMPARE(m_tv->transport(), int(TvController::Http));
+        // Only kept once it plays.
+        QCOMPARE(m_tv->transport(), int(TvController::RtpUdp));
+        m_tv->videoStarted();
+        QTRY_COMPARE_WITH_TIMEOUT(m_tv->transport(), int(TvController::Http), 3000);
         QCOMPARE(m_tv->currentChannel(), 0);
         QVERIFY(!m_tv->packetLoss());
+    }
+
+    // The offer goes when the losses stop.
+    void packetLossOver()
+    {
+        QVERIFY(start(0));
+        m_rtsp->dropEvery = 40;
+        QTRY_VERIFY_WITH_TIMEOUT(m_tv->packetLoss(), 9000);
+        m_rtsp->dropEvery = 0;
+        QTRY_VERIFY_WITH_TIMEOUT(!m_tv->packetLoss(), 35000);
+    }
+
+    // A web page instead of the channel: back to RTP, with the page ended or not.
+    void packetLossWithWebPage_data()
+    {
+        QTest::addColumn<bool>("ends");
+        QTest::newRow("ended") << true;
+        QTest::newRow("open") << false;
+    }
+
+    void packetLossWithWebPage()
+    {
+        QFETCH(bool, ends);
+        m_http->setHandler("/", [ends](QTcpSocket *socket, const QByteArray &) {
+            socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<html>" + QByteArray(1000, 'G'));
+            if (ends)
+                socket->disconnectFromHost();
+        });
+        QVERIFY(start(0));
+        m_rtsp->dropEvery = 40;
+        QTRY_VERIFY_WITH_TIMEOUT(m_tv->packetLoss(), 9000);
+        const int setups = m_rtsp->count("SETUP");
+        m_tv->useHttp();
+        QTRY_COMPARE_WITH_TIMEOUT(m_rtsp->count("SETUP"), setups + 1, 16000);
+        QTRY_VERIFY(m_tv->streaming());
+        QCOMPARE(m_tv->transport(), int(TvController::RtpUdp));
+        QCOMPARE(QSettings().value(u"stream/transport"_s, 0).toInt(), int(TvController::RtpUdp));
+    }
+
+    // HTTP chosen in the settings while the channel still plays over RTP.
+    void packetLossWithHttpChosen()
+    {
+        m_http->setHandler("/", [](QTcpSocket *socket, const QByteArray &) {
+            socket->write("HTTP/1.1 200 OK\r\nContent-Type: video/MP2T\r\n\r\n" + packets(100, 100, false));
+        });
+        QVERIFY(start(0));
+        m_tv->setTransport(TvController::Http);
+        m_rtsp->dropEvery = 40;
+        QTRY_VERIFY_WITH_TIMEOUT(m_tv->packetLoss(), 9000);
+        m_tv->useHttp();
+        QTRY_VERIFY_WITH_TIMEOUT(m_http->requests("/") > 0, 3000);
+    }
+
+    // A choice in the settings while HTTP is tried stays, whatever fails later.
+    void transportChosenWhileTryingHttp()
+    {
+        QVERIFY(start(0));
+        m_rtsp->dropEvery = 40;
+        QTRY_VERIFY_WITH_TIMEOUT(m_tv->packetLoss(), 9000);
+        m_tv->useHttp();
+        m_tv->setTransport(TvController::RtpTcp);
+        m_rtsp->setupStatus = 404;
+        m_tv->play(1);
+        QTest::qWait(3000);
+        QCOMPARE(m_tv->transport(), int(TvController::RtpTcp));
     }
 
     // The server has no HTTP: back to what it was, and no second offer.

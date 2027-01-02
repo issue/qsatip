@@ -20,6 +20,7 @@
 #include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QTimer>
 
 class Player;
@@ -122,7 +123,8 @@ public:
     bool dataMissing() const { return m_dataMissing; }
     // Packets keep getting lost on the network, and HTTP may help.
     bool packetLoss() const;
-    // Plays on over HTTP; back to the transport before if the server refuses it.
+    // Tries the channel over HTTP. The setting changes once it plays, or else
+    // it goes back to the transport before.
     void useHttp();
     bool hasSignal() const { return m_signal.has_value(); }
     bool locked() const { return m_signal && m_signal->lock; }
@@ -220,7 +222,7 @@ signals:
     void guideChanged();
 
 private:
-    std::optional<satip::Stream::Options> optionsFor(const satip::M3uEntry &entry) const;
+    std::optional<satip::Stream::Options> optionsFor(const satip::M3uEntry &entry, int transport) const;
     // Other servers for the same transponder, in the order to try them.
     QList<satip::Stream::Options> fallbacksFor(const satip::Stream::Options &options, const satip::TuneRequest &tune) const;
     void applyPins();
@@ -251,6 +253,8 @@ private:
     void checkNoPicture();
     void checkDamage();
     void checkPacketLoss();
+    void checkHttpTrial();
+    void leaveHttp(const QString &why);
     void updateStats();
     void restoreLastChannel();
 
@@ -328,7 +332,8 @@ private:
     quint64 m_lostBefore = 0;
     int m_lossScore = 0;
     bool m_packetLoss = false;
-    std::optional<int> m_beforeHttp; // the transport to go back to if HTTP fails
-    QString m_noHttp;                // the server that refused HTTP
+    QString m_httpTrial;    // the key of the channel that tries HTTP
+    QString m_ownHost;      // the channel's server, without those that stand in
+    QSet<QString> m_noHttp; // servers that don't play over HTTP
     QString m_restoreChannel;
 };
