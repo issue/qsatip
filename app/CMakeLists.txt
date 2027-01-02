@@ -144,8 +144,8 @@ elseif(QSATIP_SIGUPDATE)
         message(FATAL_ERROR "QSATIP_SIGUPDATE needs QSATIP_SIGUPDATE_KEY")
     endif()
     FetchContent_Declare(sigupdate
-        URL https://github.com/issue/sigupdate/releases/download/v0.1.1/sigupdate-0.1.1-windows-x64.zip
-        URL_HASH SHA256=9d45c4ec9d3d34df8a981f711b2550ba3c34a563b2693a0eb764ee098c7d942e)
+        URL https://github.com/issue/sigupdate/releases/download/v0.1.2/sigupdate-0.1.2-windows-x64.zip
+        URL_HASH SHA256=ca6437f1a69c64e4922b5bdc3dc1b0e3356831566f015b076b856741c1f5e6db)
     FetchContent_MakeAvailable(sigupdate)
     target_sources(qsatip PRIVATE src/updater_windows.cpp)
     target_include_directories(qsatip PRIVATE ${sigupdate_SOURCE_DIR}/include)
