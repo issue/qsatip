@@ -300,4 +300,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft \
-            --title "QSatIP ${GITHUB_REF_NAME#v}" --generate-notes packages/*
+            --title "QSatIP ${GITHUB_REF_NAME#v}" --generate-notes \
+            --notes "> **Not ready:** packaging/release.sh ${GITHUB_REF_NAME#v} notarizes the dmg, adds the update feeds and publishes." \
+            packages/*
