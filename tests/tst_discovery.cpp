@@ -65,10 +65,23 @@ private slots:
 
     // The first searches get no answer (on macOS: dropped while the local
     // network prompt is open). Searching goes on until a server answers.
+    void searchesUntilAServerAnswers_data()
+    {
+        QTest::addColumn<int>("delay");
+        QTest::newRow("quick") << 0;
+        // The next search is planned before the server is known.
+        QTest::newRow("slow description") << 300;
+    }
+
     void searchesUntilAServerAnswers()
     {
+        QFETCH(int, delay);
         FakeHttpServer http;
-        http.setFile("/desc.xml", readTestFile("satpi/desc-dvbt.xml"));
+        http.setHandler("/desc.xml", [delay](QTcpSocket *socket, const QByteArray &) {
+            QTimer::singleShot(delay, socket, [socket] {
+                FakeHttpServer::writeResponse(socket, 200, "text/xml", readTestFile("satpi/desc-dvbt.xml"));
+            });
+        });
         FakeSsdpResponder ssdp;
         ssdp.location = http.baseUrl() + "/desc.xml";
         ssdp.answer = false;

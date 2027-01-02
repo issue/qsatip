@@ -271,6 +271,13 @@ void Discovery::Private::apply(const QList<ServerRegistry::Event> &events)
         case ServerRegistry::Event::Type::Added:
             if (const ServerInfo *info = registry.find(e.uuid)) {
                 qCDebug(lcSsdp) << "server added" << info->displayName() << e.uuid << info->location;
+                // The next search was planned when nobody had answered yet,
+                // and can be a minute away.
+                if (!info->manual && !sendFailed && followUps > 0 && retryTimer.remainingTime() > 2000) {
+                    --followUps;
+                    retryDelayMs = 0;
+                    retryTimer.start(2000);
+                }
                 emit q->serverAdded(*info);
             }
             break;
